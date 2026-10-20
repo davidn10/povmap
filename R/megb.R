@@ -440,7 +440,8 @@ megb <- function(fixed,
     transformation    = transformation,
     conf_level        = conf_level,
     na.rm             = na.rm,
-    benchmark_weights = benchmark_weights
+    benchmark_weights = benchmark_weights,
+    benchmark_level   = benchmark_level
   )
 
   # ── 1b. Local benchmark helper ────────────────────────────────────────────────

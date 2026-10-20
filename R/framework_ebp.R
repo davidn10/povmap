@@ -68,8 +68,8 @@ framework_ebp <- function(fixed, pop_data, pop_domains, pop_subdomains, smp_data
 
   # Deletion of NA
   if (na.rm == TRUE) {
-    pop_data <- na.omit(pop_data)
-    smp_data <- na.omit(smp_data)
+    pop_data <- .na_drop(pop_data, pop_vars, "population", "ebp")
+    smp_data <- .na_drop(smp_data, smp_vars, "sample", "ebp")
   } else if (any(is.na(pop_data)) || any(is.na(smp_data))) {
     stop(strwrap(prefix = " ", initial = "",
                  "EBP does not work with missing values. Set na.rm = TRUE in

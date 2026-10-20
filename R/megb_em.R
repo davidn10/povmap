@@ -150,7 +150,9 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
   rm(checked_inputs)
 
   if (na.rm) {
-    comp_smp <- complete.cases(smp_data)
+    comp_smp <- .na_complete_rows(smp_data, c(dom_name, colnames(X)))   # domain and covariates only
+    if (!all(comp_smp))
+      warning(sprintf("megb_em: na.rm = TRUE removed %d of %d sample rows with missing values in the domain or the covariates.", sum(!comp_smp), length(comp_smp)), call. = FALSE)
     smp_data <- smp_data[comp_smp, ]
     Y        <- Y[comp_smp]
     X        <- X[comp_smp, , drop = FALSE]

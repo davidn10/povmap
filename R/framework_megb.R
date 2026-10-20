@@ -7,7 +7,8 @@ framework_megb <- function(fixed,
                            transformation,
                            conf_level,
                            na.rm,
-                           benchmark_weights = NULL) {
+                           benchmark_weights = NULL,
+                           benchmark_level = NULL) {
 
   # Parse formula
   split      <- strsplit(as.character(fixed[-1]), "~", fixed = TRUE)
@@ -38,8 +39,9 @@ framework_megb <- function(fixed,
 
   # NA handling
   if (na.rm) {
-    smp_data <- na.omit(smp_data)
-    pop_data <- na.omit(pop_data)
+    # NA removal restricted to the columns megb uses (outcome, covariates, domain, weights, benchmark variables); NAs elsewhere are ignored
+    smp_data <- .na_drop(smp_data, c(outcome, cov_all, domains, smp_weights, benchmark_weights, benchmark_level), "sample", "megb")
+    pop_data <- .na_drop(pop_data, c(covariates, domains, pop_weights, benchmark_level), "population", "megb")
   } else {
     if (any(is.na(smp_data[[domains]])) || any(is.na(pop_data[[domains]])))
       stop(paste("Domain variable", domains,
@@ -49,6 +51,7 @@ framework_megb <- function(fixed,
   # Filter zero-weight population observations
   pop_weights_name <- pop_weights
   if (!is.null(pop_weights)) {
+    .warn_nonpositive_weight(pop_data[[pop_weights]], "population", "megb")
     pop_data         <- pop_data[pop_data[[pop_weights]] > 0, ]
     pop_weights_vec  <- pop_data[[pop_weights]]
   } else {

@@ -49,13 +49,17 @@ nnebp <- function(fixed, pop_data, pop_domains, smp_data, smp_domains,
   
   # Handle NA values if requested
   if (na.rm) {
-    na_idx_smp <- stats::complete.cases(smp_data)
+    na_idx_smp <- .na_complete_rows(smp_data, c(all.vars(fixed), smp_domains, weights))   # not the whole frame
+    if (!all(na_idx_smp))
+      warning(sprintf("nnebp: na.rm = TRUE removed %d of %d sample rows with missing values in the model variables, the domain or the weights.", sum(!na_idx_smp), length(na_idx_smp)), call. = FALSE)
     smp_data <- smp_data[na_idx_smp, ]
     
     # Also handle NAs in population data if needed
     pop_vars <- all.vars(fixed)[-1]  # Exclude response variable
     pop_vars <- pop_vars[pop_vars %in% names(pop_data)]
     na_idx_pop <- stats::complete.cases(pop_data[, c(pop_domains, pop_vars)])
+    if (!all(na_idx_pop))
+      warning(sprintf("nnebp: na.rm = TRUE removed %d of %d population rows with missing values in the model variables or the domain.", sum(!na_idx_pop), length(na_idx_pop)), call. = FALSE)
     pop_data <- pop_data[na_idx_pop, ]
   }
   
