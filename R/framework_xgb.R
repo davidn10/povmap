@@ -50,7 +50,7 @@ if (!is.null(benchmark_level) && !benchmark_level %in% colnames(smp_data)) {
   }
 
   # A missing benchmark group in the population keeps the rows (those domains are left unbenchmarked, factor 1) and warns
-  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "xgb", drop_mixed = isTRUE(na.rm))
+  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "xgb", fill = isTRUE(na.rm))
 
   # Extracting relevant subsets of data
   X_smp <- smp_data[c(covariates,domains,sub_domains)]

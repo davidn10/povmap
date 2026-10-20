@@ -31,20 +31,38 @@
   invisible(n)
 }
 
-# Population rows with a missing benchmark group are KEPT (their domains are not benchmarked: factor 1) and counted in a warning. A domain that has rows with a
-# non-missing group as well cannot be benchmarked consistently; with drop_mixed = TRUE (na.rm = TRUE) the missing-group rows of such domains are removed, with a second warning.
-.na_pop_benchmark_group <- function(pop_data, domains, benchmark_level, fn, drop_mixed = FALSE) {
+# Missing benchmark group in the population frame.
+#  - A domain with two or more distinct non-missing groups stops with an error, whatever na.rm is: the benchmark group must be constant within a domain.
+#  - fill = TRUE (na.rm = TRUE): a row with a missing group in a domain whose other rows all share one group gets that group (counted in a warning); rows are never removed.
+#  - A domain in which every row has a missing group is KEPT and left unbenchmarked (factor 1); those rows are counted in a warning. With fill = FALSE (na.rm = FALSE) no row is changed.
+.na_pop_benchmark_group <- function(pop_data, domains, benchmark_level, fn, fill = FALSE) {
   if (is.null(benchmark_level) || !benchmark_level %in% colnames(pop_data)) return(pop_data)
-  miss <- is.na(pop_data[[benchmark_level]])
+  g    <- pop_data[[benchmark_level]]
+  miss <- is.na(g)
+  dom  <- as.character(pop_data[[domains]])
+  ng   <- tapply(as.character(g[!miss]), dom[!miss], function(z) length(unique(z)))
+  bad  <- names(ng)[ng > 1L]
+  if (length(bad))
+    stop(sprintf("%s: %d domain(s) have more than one benchmark group in the population data (%s%s); the benchmark group must be constant within a domain.",
+                 fn, length(bad), paste(utils::head(bad, 3), collapse = ", "), if (length(bad) > 3) ", ..." else ""), call. = FALSE)
   if (!any(miss)) return(pop_data)
-  warning(sprintf("%s: %d population rows have a missing benchmark group and are not benchmarked.", fn, sum(miss)), call. = FALSE)
-  if (drop_mixed) {
-    dom   <- as.character(pop_data[[domains]])
-    mixed <- miss & dom %in% unique(dom[!miss])
-    if (any(mixed)) {
-      warning(sprintf("%s: %d of those rows are in domains that also have rows with a benchmark group; they were removed.", fn, sum(mixed)), call. = FALSE)
-      pop_data <- pop_data[!mixed, , drop = FALSE]
+  if (!fill) {                                                                      # na.rm = FALSE: nothing is changed, so a domain with both missing and non-missing groups cannot be benchmarked
+    mixed <- unique(dom[miss][dom[miss] %in% dom[!miss]])
+    if (length(mixed))
+      stop(sprintf("%s: %d domain(s) have population rows with a missing benchmark group and rows with a group (%s%s); set na.rm = TRUE to assign the group of the domain.",
+                   fn, length(mixed), paste(utils::head(mixed, 3), collapse = ", "), if (length(mixed) > 3) ", ..." else ""), call. = FALSE)
+  }
+  if (fill) {
+    dn   <- unique(dom[!miss])                                                       # domains that have rows with a group: all those rows share one group
+    one  <- g[!miss][match(dn, dom[!miss])]                                          # that group, in the column's own type
+    fill_ix <- which(miss & dom %in% dn)
+    if (length(fill_ix)) {
+      pop_data[[benchmark_level]][fill_ix] <- one[match(dom[fill_ix], dn)]
+      warning(sprintf("%s: %d population rows with a missing benchmark group were assigned the group of their domain.", fn, length(fill_ix)), call. = FALSE)
+      miss <- is.na(pop_data[[benchmark_level]])
     }
   }
+  if (any(miss))
+    warning(sprintf("%s: %d population rows have a missing benchmark group and are not benchmarked.", fn, sum(miss)), call. = FALSE)
   pop_data
 }

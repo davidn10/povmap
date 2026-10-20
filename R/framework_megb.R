@@ -49,7 +49,7 @@ framework_megb <- function(fixed,
   }
 
   # A missing benchmark group in the population keeps the rows (those domains are left unbenchmarked, factor 1) and warns
-  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "megb", drop_mixed = isTRUE(na.rm))
+  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "megb", fill = isTRUE(na.rm))
 
   # Filter zero-weight population observations
   pop_weights_name <- pop_weights

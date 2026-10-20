@@ -131,9 +131,31 @@ test_that("NA population weights (na.rm = FALSE) are removed with the non-positi
     seed = 3, cv_nfold = 3, gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 20), predict_sampled = "full", predict_unsampled = "full")))
   expect_match(paste(r$warnings, collapse = " "), "megb: removed 3 of 384 population rows with a non-positive or missing weight"); expect_false(anyNA(r$value$ind$Mean))
 })
-test_that("xgb: an NA benchmark group in the population keeps the rows and warns, then xgb's own guard stops because that group has no benchmark target (as it does for any group without a target)", {
+test_that("xgb: an all-missing benchmark group in the population keeps the rows and warns, then xgb's own guard stops because that group has no benchmark target (as it does for any group without a target)", {
   skip_if_not_installed("xgboost"); M <- .na_data(); M$pop$reg[M$pop$dom %in% c("d05", "d23")] <- NA
   w <- character(); err <- tryCatch(withCallingHandlers(.xgb_fit(M, benchmark = c(R1 = 0.5, R2 = 0.2, R3 = 0.1), benchmark_level = "reg", benchmark_type = "ratio"),
     warning = function(c) { w <<- c(w, conditionMessage(c)); invokeRestart("muffleWarning") }), error = function(e) conditionMessage(e))
   expect_match(paste(w, collapse = " "), "xgb: 32 population rows have a missing benchmark group and are not benchmarked"); expect_match(err, "no target for the reg group")
+})
+
+## ---- mixed benchmark groups in a domain ---------------------------------------------------------------------------------
+.bm_fit <- function(M, P, na = TRUE) suppressMessages(povmap::megb(fixed = y ~ x1 + x2, smp_data = M$smp, smp_weights = "wt", pop_data = P, pop_weights = "w", domains = "dom", transformation = "no", mse = FALSE, na.rm = na,
+  seed = 3, cv_nfold = 3, gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 20), predict_sampled = "full", predict_unsampled = "full",
+  benchmark = c(R1 = 0.5, R2 = 0.2, R3 = 0.1), benchmark_level = "reg", benchmark_type = "ratio"))
+test_that("benchmark group, case 1: some rows missing in a domain whose other rows share one group: with na.rm = TRUE the rows get that group (warning with the count), nothing is removed", {
+  skip_if_not_installed("xgboost"); M <- .na_data(); ref <- .w_msgs(.bm_fit(M, M$pop))
+  P <- M$pop; ix <- which(P$dom == "d02")[1:4]; ix2 <- which(P$dom == "d20")[1:3]; P$reg[c(ix, ix2)] <- NA            # d02 sampled, d20 unsampled; the other rows of each carry one group
+  r <- .w_msgs(.bm_fit(M, P)); expect_match(paste(r$warnings, collapse = " "), "megb: 7 population rows with a missing benchmark group were assigned the group of their domain")
+  expect_false(any(grepl("not benchmarked", r$warnings))); expect_identical(r$value$ind, ref$value$ind)             # same data after the fill: identical results, no row removed
+  expect_error(.bm_fit(M, P, na = FALSE), "set na.rm = TRUE to assign the group")        # na.rm = FALSE: no fill, and a domain with missing and non-missing groups is refused with a clear message
+})
+test_that("benchmark group, case 2: a domain with two or more distinct groups stops with a clear error, whatever na.rm", {
+  skip_if_not_installed("xgboost"); M <- .na_data(); P <- M$pop; ix <- which(P$dom == "d03")[1:3]; P$reg[ix] <- "R3"; P$reg[which(P$dom == "d03")[4]] <- NA
+  expect_error(.bm_fit(M, P, na = TRUE), "megb: 1 domain.s. have more than one benchmark group in the population data .d03.")
+  expect_error(.bm_fit(M, P, na = FALSE), "more than one benchmark group")
+})
+test_that("benchmark group, case 3: a domain whose rows are all missing stays unbenchmarked (factor 1) and is counted", {
+  skip_if_not_installed("xgboost"); M <- .na_data(); P <- M$pop; P$reg[P$dom == "d23"] <- NA
+  r <- .w_msgs(.bm_fit(M, P)); expect_match(paste(r$warnings, collapse = " "), "megb: 16 population rows have a missing benchmark group and are not benchmarked"); expect_false(any(grepl("assigned the group", r$warnings)))
+  i <- r$value$ind; expect_equal(i$Mean_bench[i$Domain == "d23"], i$Mean[i$Domain == "d23"], tolerance = 1e-12)
 })
