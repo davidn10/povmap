@@ -25,8 +25,26 @@
 
 # Population rows with a non-positive weight are removed by the frameworks; warn with the count.
 .warn_nonpositive_weight <- function(w, what, fn) {
-  n <- sum(w <= 0, na.rm = TRUE)
+  n <- sum(is.na(w) | w <= 0)                # non-positive or missing: the filters keep which(w > 0), so an NA weight does not create an NA row
   if (n > 0)
-    warning(sprintf("%s: removed %d of %d %s rows with a non-positive weight.", fn, n, length(w), what), call. = FALSE)
+    warning(sprintf("%s: removed %d of %d %s rows with a non-positive or missing weight.", fn, n, length(w), what), call. = FALSE)
   invisible(n)
+}
+
+# Population rows with a missing benchmark group are KEPT (their domains are not benchmarked: factor 1) and counted in a warning. A domain that has rows with a
+# non-missing group as well cannot be benchmarked consistently; with drop_mixed = TRUE (na.rm = TRUE) the missing-group rows of such domains are removed, with a second warning.
+.na_pop_benchmark_group <- function(pop_data, domains, benchmark_level, fn, drop_mixed = FALSE) {
+  if (is.null(benchmark_level) || !benchmark_level %in% colnames(pop_data)) return(pop_data)
+  miss <- is.na(pop_data[[benchmark_level]])
+  if (!any(miss)) return(pop_data)
+  warning(sprintf("%s: %d population rows have a missing benchmark group and are not benchmarked.", fn, sum(miss)), call. = FALSE)
+  if (drop_mixed) {
+    dom   <- as.character(pop_data[[domains]])
+    mixed <- miss & dom %in% unique(dom[!miss])
+    if (any(mixed)) {
+      warning(sprintf("%s: %d of those rows are in domains that also have rows with a benchmark group; they were removed.", fn, sum(mixed)), call. = FALSE)
+      pop_data <- pop_data[!mixed, , drop = FALSE]
+    }
+  }
+  pop_data
 }

@@ -42,12 +42,15 @@ if (!is.null(benchmark_level) && !benchmark_level %in% colnames(smp_data)) {
   # Deletion of NA
   if (na.rm == TRUE) {
     # NA removal restricted to the columns xgb uses (covariates, domain, subdomain, weights, benchmark variables, variance_y)
-    pop_data <- .na_drop(pop_data, c(covariates, domains, sub_domains, benchmark_level, pop_weights), "population", "xgb")
+    pop_data <- .na_drop(pop_data, c(covariates, domains, sub_domains, pop_weights), "population", "xgb")      # the benchmark group is not a drop column of the population (see below)
     smp_data <- .na_drop(smp_data, c(outcome, covariates, domains, sub_domains, smp_weights, benchmark_level, benchmark_weights, variance_y), "sample", "xgb")
   } else if (any(is.na(pop_data[,domains])) || any(is.na(smp_data[,domains]))) {
     stop(strwrap(prefix = " ", initial = "",
                  "The domain variable in the sample or population data contains missing values."))
   }
+
+  # A missing benchmark group in the population keeps the rows (those domains are left unbenchmarked, factor 1) and warns
+  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "xgb", drop_mixed = isTRUE(na.rm))
 
   # Extracting relevant subsets of data
   X_smp <- smp_data[c(covariates,domains,sub_domains)]
@@ -81,8 +84,8 @@ if (!is.null(benchmark_level) && !benchmark_level %in% colnames(smp_data)) {
   
       # drop census observations with 0 population 
   .warn_nonpositive_weight(pop_data[, pop_weights_name], "population", "xgb")
-  X_pop <- X_pop[pop_data[,pop_weights_name]>0,]
-  pop_data <- pop_data[pop_data[,pop_weights_name]>0,]
+  X_pop <- X_pop[which(pop_data[,pop_weights_name]>0),]
+  pop_data <- pop_data[which(pop_data[,pop_weights_name]>0),]
 
   
   if (!is.null(pop_weights)) {

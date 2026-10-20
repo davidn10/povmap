@@ -41,18 +41,21 @@ framework_megb <- function(fixed,
   if (na.rm) {
     # NA removal restricted to the columns megb uses (outcome, covariates, domain, weights, benchmark variables); NAs elsewhere are ignored
     smp_data <- .na_drop(smp_data, c(outcome, cov_all, domains, smp_weights, benchmark_weights, benchmark_level), "sample", "megb")
-    pop_data <- .na_drop(pop_data, c(covariates, domains, pop_weights, benchmark_level), "population", "megb")
+    pop_data <- .na_drop(pop_data, c(covariates, domains, pop_weights), "population", "megb")      # the benchmark group is not a drop column of the population (see below)
   } else {
     if (any(is.na(smp_data[[domains]])) || any(is.na(pop_data[[domains]])))
       stop(paste("Domain variable", domains,
                  "contains missing values. Set na.rm = TRUE to remove them."))
   }
 
+  # A missing benchmark group in the population keeps the rows (those domains are left unbenchmarked, factor 1) and warns
+  pop_data <- .na_pop_benchmark_group(pop_data, domains, benchmark_level, "megb", drop_mixed = isTRUE(na.rm))
+
   # Filter zero-weight population observations
   pop_weights_name <- pop_weights
   if (!is.null(pop_weights)) {
     .warn_nonpositive_weight(pop_data[[pop_weights]], "population", "megb")
-    pop_data         <- pop_data[pop_data[[pop_weights]] > 0, ]
+    pop_data         <- pop_data[which(pop_data[[pop_weights]] > 0), ]
     pop_weights_vec  <- pop_data[[pop_weights]]
   } else {
     pop_weights_vec  <- rep(1, nrow(pop_data))
