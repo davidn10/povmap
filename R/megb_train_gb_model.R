@@ -64,7 +64,15 @@ train_gbmodel <- function(model_type, features_train, response_train,
       if (cv_folds == "domain" && !is.null(groups)) {
         g  <- as.character(groups); ug <- unique(g)
         if (length(ug) < K) stop("cv_nfold = ", K, " exceeds the number of domains (", length(ug), ").")
-        fd <- sample(rep_len(seq_len(K), length(ug)))     # K folds of whole domains
+        if (isTRUE(getOption("megb.fixed_cv", FALSE))) {
+          # Deterministic EM (experimental): the same domain-to-fold assignment at every call, drawn from
+          # options(megb.cv_seed) with the caller's RNG state left untouched, and a fixed booster seed.
+          .cs <- as.integer(getOption("megb.cv_seed", 1L))
+          .had <- exists(".Random.seed", envir = globalenv()); if (.had) .old <- get(".Random.seed", envir = globalenv())
+          set.seed(.cs); fd <- sample(rep_len(seq_len(K), length(ug)))
+          if (.had) assign(".Random.seed", .old, envir = globalenv()) else rm(".Random.seed", envir = globalenv())
+          if (!("seed" %in% names(xgb_params))) xgb_params$seed <- .cs
+        } else fd <- sample(rep_len(seq_len(K), length(ug)))     # K folds of whole domains
         .folds <- lapply(seq_len(K), function(k) which(g %in% ug[fd == k]))
       }
       .keep <- isTRUE(keep_fold_models)
