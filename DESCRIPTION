@@ -73,6 +73,5 @@ Suggests:
     graphics,
     lightgbm,
     mixtools,
-    emdi,
     withr
 VignetteBuilder: R.rsp

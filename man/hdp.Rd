@@ -202,7 +202,7 @@ proposed by \cite{Molina and Rao (2020)}. A parametric bootstrap method
 is used to estimate the mean squared errors.
 }
 \examples{
-if (requireNamespace("sae", quietly = TRUE) && requireNamespace("emdi", quietly = TRUE)) {
+if (requireNamespace("sae", quietly = TRUE)) {
 \donttest{
 # Loading data - population and sample data
 data("eusilcA_pop")
@@ -214,15 +214,15 @@ povmap_model1 <- hdp(
     unempl_ben + age_ben + surv_ben + sick_ben + dis_ben + rent + fam_allow +
     house_allow + cap_inv + tax_adj, pop_data = eusilcA_pop,
   pop_domains = "district", smp_data = eusilcA_smp, smp_domains = "district",
-  na.rm = TRUE
+  na.rm = TRUE, L = 2
 )
-# Example 2:  MSE=TRUE
+# Example 2: MSE = TRUE (small L and B to keep the example fast)
 povmap_model2 <- hdp(
   fixed = eqIncome ~ gender + eqsize + cash + self_empl +
     unempl_ben + age_ben + surv_ben + sick_ben + dis_ben + rent + fam_allow +
     house_allow + cap_inv + tax_adj, pop_data = eusilcA_pop,
   pop_domains = "district", smp_data = eusilcA_smp, smp_domains = "district",
-  na.rm = TRUE, MSE=TRUE
+  na.rm = TRUE, MSE = TRUE, L = 2, B = 2
 )
 }
 }

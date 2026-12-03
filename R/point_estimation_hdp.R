@@ -410,12 +410,9 @@ mqre_g <- function(fixed, framework, transformation_par, Qi, var.weights, maxit,
     }
   }
 
-  if (!requireNamespace("emdi", quietly = TRUE)) {
-    stop("Package 'emdi' is needed for this hdp() option. Please install it.", call. = FALSE)
-  }
   res.fh <- tapply(resid, area.s, mean)
   dta.fh <- data.frame(res.fh = as.numeric(res.fh), vardir.fh = as.numeric(est.sigma2e/framework$n_smp), area.fh = area_id)
-  fh_std <- emdi::fh(fixed = res.fh ~ 1, vardir = "vardir.fh", domains = "area.fh", method = "reblup", k=k_sigma_u, combined_data = dta.fh)
+  fh_std <- fh(fixed = res.fh ~ 1, vardir = "vardir.fh", domains = "area.fh", method = "reblup", k=k_sigma_u, combined_data = dta.fh)
   B0.coef <- as.numeric(fh_std$model$coefficients[1])
   est.sigma2u <- as.numeric(fh_std$model$variance)
 
