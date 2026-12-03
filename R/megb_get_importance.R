@@ -12,9 +12,9 @@ get_feature_importance <- function(engine, model, features_train = NULL,
       lightgbm::lgb.importance(model, percentage = TRUE)
     },
     "catboost" = {
-      if (!requireNamespace("catboost", quietly = TRUE))
+      if (!.has_catboost())
         return(data.frame(Feature = character(0), Importance = numeric(0)))
-      imp <- catboost::catboost.get_feature_importance(
+      imp <- .catboost_fun("catboost.get_feature_importance")(
         model = model, pool = train_pool, type = "FeatureImportance"
       )
       data.frame(Feature = colnames(features_train), Importance = imp)

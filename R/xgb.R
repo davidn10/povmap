@@ -1411,7 +1411,7 @@ xgb <- function(fixed,
     } else {
       var_bench_unperturbed <- NULL
       if (verbose) message(sprintf(
-        "perturb_benchmark DIAG: SKIPPED — bm_perturbations is %s, benchmark is %s",
+        "perturb_benchmark DIAG: SKIPPED - bm_perturbations is %s, benchmark is %s",
         ifelse(is.null(bm_perturbations), "NULL", "set"),
         ifelse(is.null(benchmark), "NULL", "set")
       ))

@@ -829,7 +829,7 @@ megb <- function(fixed,
         boot_pop_data[[benchmark_level]] <- bm_pop
       else
         warning("benchmark_level '", benchmark_level,
-                "' not found in pop_data or row count mismatch — ",
+                "' not found in pop_data or row count mismatch - ",
                 "benchmarked bootstrap MSE will be skipped.")
     }
     if (!benchmark_level %in% colnames(boot_smp_data)) {
@@ -838,7 +838,7 @@ megb <- function(fixed,
         boot_smp_data[[benchmark_level]] <- bm_smp
       else
         warning("benchmark_level '", benchmark_level,
-                "' not found in smp_data or row count mismatch — ",
+                "' not found in smp_data or row count mismatch - ",
                 "benchmarked bootstrap MSE will be skipped.")
     }
   }

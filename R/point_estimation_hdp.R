@@ -45,7 +45,9 @@ point_estim_hdp <- function(framework,
   qo <- matrix(c(gridfitinter(ys, mod$fitted.values, mod$q.values)), nrow = framework$N_smp, ncol=1)
   qmat <- matrix(c(qo, area.s), nrow = framework$N_smp, ncol = 2)
   #step 2: LBP to get the Q_i
-  require(sae)
+  if (!requireNamespace("sae", quietly = TRUE)) {
+    stop("Package 'sae' is needed for hdp(). Please install it.", call. = FALSE)
+  }
   if(framework$method == "LBP"){
     tmp.Xmean <- rep(1,framework$N_dom_smp)
     tmp.Popn <- framework$n_pop[framework$dist_obs_dom]
@@ -222,7 +224,7 @@ QRLM <-function(x,
                 ...,
                 w = rep(1, nrow(x)),
                 init = "ls",
-                psi = psi.huber,
+                psi = MASS::psi.huber,
                 scale.est = c("MAD", "Huber", "proposal 2"),
                 k2 = 1.345,
                 method = c("M", "MM"),
@@ -230,7 +232,6 @@ QRLM <-function(x,
                 acc = 1e-04,
                 test.vec = "resid",
                 q = 0.5){
-  require(MASS)
   irls.delta <- function(old, new) sqrt(sum((old - new)^2)/max(1e-20, sum(old^2)))
   irls.rrxwr <- function(x, w, r) {
     w <- sqrt(w)
@@ -272,7 +273,7 @@ QRLM <-function(x,
       if (init == "ls")
         temp <- lm.wfit(x, y, w, method = "qr")
       else if (init == "lts")
-        temp <- lqs.default(x, y, intercept = FALSE, nsamp = 200)
+        temp <- MASS::lqs(x, y, intercept = FALSE, nsamp = 200)
       else stop("init method is unknown")
       coef <- temp$coef
       resid <- temp$resid
@@ -286,10 +287,10 @@ QRLM <-function(x,
   }
   else if (method == "MM") {
     scale.est <- "MM"
-    temp <- lqs.default(x, y, intercept = FALSE, method = "S", k0 = 1.548)
+    temp <- MASS::lqs(x, y, intercept = FALSE, method = "S", k0 = 1.548)
     coef <- temp$coef
     resid <- temp$resid
-    psi <- psi.bisquare
+    psi <- MASS::psi.bisquare
     if (length(arguments <- list(...)))
       if (match("c", names(arguments), nomatch = FALSE)) {
         c0 <- arguments$c
@@ -375,7 +376,7 @@ mqre_g <- function(fixed, framework, transformation_par, Qi, var.weights, maxit,
   #psi-q function
   psi.q<-function(u, q, k){
     sm<-median(abs(u))/0.6745
-    w <- psi.huber(u/sm, k)
+    w <- MASS::psi.huber(u/sm, k)
     ww <- 2 * (1 - q) * w
     ww[u> 0] <- 2 * q * w[u > 0]
     w <- ww
@@ -409,7 +410,9 @@ mqre_g <- function(fixed, framework, transformation_par, Qi, var.weights, maxit,
     }
   }
 
-  require(emdi)
+  if (!requireNamespace("emdi", quietly = TRUE)) {
+    stop("Package 'emdi' is needed for this hdp() option. Please install it.", call. = FALSE)
+  }
   res.fh <- tapply(resid, area.s, mean)
   dta.fh <- data.frame(res.fh = as.numeric(res.fh), vardir.fh = as.numeric(est.sigma2e/framework$n_smp), area.fh = area_id)
   fh_std <- emdi::fh(fixed = res.fh ~ 1, vardir = "vardir.fh", domains = "area.fh", method = "reblup", k=k_sigma_u, combined_data = dta.fh)
@@ -442,7 +445,6 @@ mqre_out <- function(qmat, fixed, framework, transformation_par, var.weights, ma
   Xpop0 <- model.matrix(reformulate(auxilary_vars), data=framework$pop_data)[, , drop = FALSE]
   Xpop <- data.frame(Xpop0, area.p = framework$pop_data[framework$smp_domains])
   colnames(Xpop) <- c(colnames(Xpop0), "area.p")
-  require(dplyr)
   Xpopmean <- Xpop %>%
     group_by(area.p) %>%
     summarize(across(everything(), mean, na.rm = TRUE))
@@ -501,7 +503,7 @@ mqre_out <- function(qmat, fixed, framework, transformation_par, var.weights, ma
   #psi-q function
   psi.q<-function(u, q, k){
     sm<-median(abs(u))/0.6745
-    w <- psi.huber(u/sm, k)
+    w <- MASS::psi.huber(u/sm, k)
     ww <- 2 * (1 - q) * w
     ww[u> 0] <- 2 * q * w[u > 0]
     w <- ww
@@ -540,7 +542,7 @@ mqre_out <- function(qmat, fixed, framework, transformation_par, var.weights, ma
 #   #psi-q function
 #   psi.q<-function(u, q, k){
 #     sm<-median(abs(u))/0.6745
-#     w <- psi.huber(u/sm, k)
+#     w <- MASS::psi.huber(u/sm, k)
 #     ww <- 2 * (1 - q) * w
 #     ww[u> 0] <- 2 * q * w[u > 0]
 #     w <- ww

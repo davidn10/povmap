@@ -65,7 +65,6 @@ Imports:
     doParallel,
     doSNOW,
     foreach,
-    recipes,
     rlang
 Suggests:
     testthat,
@@ -75,4 +74,6 @@ Suggests:
     laeken,
     graphics,
     lightgbm,
+    mixtools,
+    emdi
 VignetteBuilder: R.rsp
