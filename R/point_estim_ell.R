@@ -166,7 +166,7 @@ estimate_model_plm <- function(formula=formula,data=data,framework=framework) {
                random.method=framework$random_method)
   
   
-  re_model <- do.call(plm:::plm, args)
+  re_model <- do.call(plm::plm, args)
   
   
   return(re_model)
@@ -181,14 +181,14 @@ estimate_model_gls <- function(formula=formula,data=data,framework=framework) {
     weights_arg <- ~1/weights_temp
   }
   correlation_form <- as.formula(paste0("~1 |",framework$smp_domains))
-  correlation_arg <- paste0("nlme:::corCompSymm(form= ~ 1 | TA_CODE)")
+  correlation_arg <- paste0("nlme::corCompSymm(form= ~ 1 | TA_CODE)")
   coefs <- all.vars(formula)
   summary(data[,coefs])
   
-  ## lme_gls <- nlme:::gls(model=ebpformula,data=estimationSample,correlation =  corCompSymm(form = ~ 1 | TA_CODE),method="ML")
+  ## lme_gls <- nlme::gls(model=ebpformula,data=estimationSample,correlation =  corCompSymm(form = ~ 1 | TA_CODE),method="ML")
   
   corr_form <- as.formula(paste0("~1 | ",framework$smp_domains))
-  corr_arg <- nlme:::corCompSymm(form= corr_form)
+  corr_arg <- nlme::corCompSymm(form= corr_form)
   
   args <- list(model=formula,
                data=data,
@@ -196,7 +196,7 @@ estimate_model_gls <- function(formula=formula,data=data,framework=framework) {
                method = "ML",
                correlation = corr_arg
   ) 
-  gls_model <- do.call(nlme:::gls,args)
+  gls_model <- do.call(nlme::gls,args)
   return(gls_model)
 } # end function estimate_model_gls 
 

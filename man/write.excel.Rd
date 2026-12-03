@@ -81,10 +81,10 @@ Spreadsheets. Note that while \code{write.exel} will create a single document
 }
 \details{
 These functions create an Excel file via the package
-\pkg{\link{openxlsx}} and ODS files via the package
+\pkg{openxlsx} and ODS files via the package
 \pkg{readODS}.
 Both packages require a zip application to be available to \R. If this is not
-the case the authors of \pkg{\link{openxlsx}} suggest the first of the
+the case the authors of \pkg{openxlsx} suggest the first of the
 following two ways.
 \itemize{
 \item Install Rtools from: http://cran.r-project.org/bin/windows/Rtools/ and

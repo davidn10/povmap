@@ -47,7 +47,8 @@ xgb_model <- xgb(fixed = eqIncome ~ eqsize + cash + self_empl +
                  pop_weights = "pop_weight",
                  domains = "district",
                  sub_domains = "subDomain",
-                 area_pool = "in_sample") # the example sample rows do not map one to one onto census cells
+                 # the example sample rows do not map one to one onto census cells
+                 area_pool = "in_sample")
 
 # Receive first overview
 summary(xgb_model)

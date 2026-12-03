@@ -41,10 +41,10 @@
 #' @return An Excel file is created in your working directory, or at the given
 #' path. Alternatively multiple ODS files are created at the given path.
 #' @details These functions create an Excel file via the package
-#' \pkg{\link{openxlsx}} and ODS files via the package
+#' \pkg{openxlsx} and ODS files via the package
 #' \pkg{readODS}.
 #' Both packages require a zip application to be available to \R. If this is not
-#' the case the authors of \pkg{\link{openxlsx}} suggest the first of the
+#' the case the authors of \pkg{openxlsx} suggest the first of the
 #' following two ways.
 #' \itemize{
 #' \item Install Rtools from: http://cran.r-project.org/bin/windows/Rtools/ and
@@ -1320,7 +1320,7 @@ add_model <- function(object,  wb) {
 #Write feature names and shapley score values to model worksheet
 add_model_xgb <- function(object,  wb) {
 
-Xvars <-  xgboost:::xgb.feature_names(object$model)
+Xvars <-  .xgb_feature_names(object$model)
 Yvar <- object$framework$outcome
 smp_data <- as.matrix(object$framework$smp_data[,Xvars])
 abs_shap_values <- as.data.frame(abs(predict(object$model, smp_data, predcontrib = T)))

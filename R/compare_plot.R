@@ -115,7 +115,7 @@ compare_plot <- function(model, direct, indicator = "all", MSE = FALSE,
 #' direct and model-based estimates are compared by boxplots and scatter plots.
 #' @details Since all of the comparisons need a direct estimator, the plots are
 #' only created for in-sample domains.
-#' @seealso \code{\link{emdiObject}}, \code{\link{direct}}, \code{\link{ebp}},
+#' @seealso \code{\link{povmapObject}}, \code{\link{direct}}, \code{\link{ebp}},
 #' \code{\link{fh}}
 #' @examples
 #' \donttest{

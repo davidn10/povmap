@@ -129,5 +129,5 @@ map_plot(
 }
 \seealso{
 \code{\link{direct}}, \code{\link{ebp}}, \code{\link{fh}},
-\code{\link{emdiObject}}
+\code{\link{povmapObject}}
 }

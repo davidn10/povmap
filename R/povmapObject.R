@@ -45,14 +45,14 @@
 #' Objects of class "povmap" have following methods:
 #' \code{\link[povmap]{compare_pred}}, \code{\link[povmap]{estimators}},
 #' \code{\link[povmap]{plot.povmap}}, \code{\link[povmap]{predict.povmap}},
-#' \code{\link[povmap]{qqnorm.povmap}}\cr \cr
+#' \code{\link{qqnorm.emdi}}\cr \cr
 #' Objects of class "direct", "ebp" and "fh" have methods for following generic
 #' functions: \code{\link[povmap]{compare_plot}}, \code{\link[povmap]{getData}},
 #' \code{\link[povmap]{getGroups}}, \code{\link[povmap]{getGroupsFormula}},
 #' \code{\link[povmap]{getResponse}},
 #' \code{plot} (for documentation, see \code{\link[povmap]{plot.povmap}}),
 #' \code{print}, \code{qqnorm} (for documentation, see
-#' \code{\link[povmap]{qqnorm.povmap}}) and \code{summary} (for documentation,
+#' \code{\link{qqnorm.emdi}}) and \code{summary} (for documentation,
 #' see \code{\link[povmap]{povmap_summaries}}).\cr \cr
 #' Objects of class "ebp" and "fh" additionally have methods for following
 #' generic functions: \code{coef} (for default documentation,

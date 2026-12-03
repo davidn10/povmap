@@ -245,7 +245,7 @@ used and nothing else in the result changes. Default \code{FALSE}.}
 
 \item{...}{additional parameters to be passed to \code{xgb.train}.}
 
-\item{cpus.}{Number of cores to parallelize across. Defaults to 1 (no parallelization)}
+\item{cpus}{Number of cores to parallelize across. Defaults to 1 (no parallelization)}
 }
 \value{
 An object of class \code{xgb}, \code{emdi}, containing the optimal

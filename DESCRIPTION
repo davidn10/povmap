@@ -47,12 +47,10 @@ Imports:
     FNN,
     plm,
     data.table,
-    ggpattern,
     UPSvarApprox,
     pracma,
     lmeInfo,
     xgboost,
-    viridis,
     checkmate,
     dplyr,
     furrr,
@@ -75,5 +73,6 @@ Suggests:
     graphics,
     lightgbm,
     mixtools,
-    emdi
+    emdi,
+    withr
 VignetteBuilder: R.rsp

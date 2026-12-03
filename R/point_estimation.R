@@ -62,7 +62,7 @@ point_estim <- function(framework,
     #  framework$smp_data[,framework$weights] /
     #    mean(framework$smp_data[,framework$weights], na.rm = TRUE)
     transformation_par$transformed_data$weights_temp <- framework$smp_data[,framework$weights]
-    #weights_arg <- nlme:::varComb(nlme:::varIdent(form = ~1),nlme:::varFixed(~1/weights_temp))
+    #weights_arg <- nlme::varComb(nlme::varIdent(form = ~1),nlme::varFixed(~1/weights_temp))
     weights_arg <- ~1/weights_temp
   }   
   
@@ -95,7 +95,7 @@ point_estim <- function(framework,
                weights = weights_arg)
   
   #ptm <- proc.time()
-  mixed_model <- do.call(nlme:::lme,args)
+  mixed_model <- do.call(nlme::lme,args)
   #proc.time() - ptm     
  
     
@@ -260,7 +260,7 @@ model_par <- function(framework,
   }
   if (framework$model_parameters!="fixed") {
     varFix=mixed_model$varFix 
-    varErr = lmeInfo:::varcomp_vcov(mixed_model)
+    varErr = lmeInfo::varcomp_vcov(mixed_model)
       }
   else {
     varFix = NULL 
@@ -596,7 +596,7 @@ args <- list(fixed=e0~1,
             #                            returnObject = framework$nlme_returnobject 
 # )
              )
-revised_var <- do.call(nlme:::lme,args)
+revised_var <- do.call(nlme::lme,args)
 
 if (!is.null(framework$smp_subdomains) && !is.null(framework$pop_subdomains)) {
   sigmau2est <- as.numeric(VarCorr(revised_var)[2,1])

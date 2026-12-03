@@ -119,7 +119,7 @@
 #'   unseeded, so results varied run to run even under grid search;
 #'   \code{seed = NULL} preserves that behaviour exactly.
 #' Defaults to 0.
-#' @param cpus. Number of cores to parallelize across. Defaults to 1 (no parallelization)
+#' @param cpus Number of cores to parallelize across. Defaults to 1 (no parallelization)
 #' @param keep_candidates logical. If \code{TRUE} (default), the result also
 #'   carries every candidate configuration's cross-validation score, not only
 #'   the winner's: \code{candidates}, a data frame with one row per

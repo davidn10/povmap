@@ -347,6 +347,29 @@ form raised sampled-area coverage by 0.06 to 0.16 and cut that bias by about thr
 RMSE cost. The default is unchanged for now. The result then holds \code{arcsin_backtransform =
 "plain"}.}
 
+\item{benchmark}{the input depends on the type of benchmarking, as in \code{\link{xgb}}.
+Either a named vector of fixed benchmark values for \code{"Mean"} and
+\code{"Head_Count"}, a data.frame of values at \code{benchmark_level}, or a
+character vector of indicator names for internal benchmarking with the survey
+weights. Defaults to \code{NULL}, which means no benchmarking.}
+
+\item{benchmark_type}{a character indicating the type of benchmarking, as in
+\code{\link{xgb}}. Defaults to \code{"ratio"}.}
+
+\item{benchmark_level}{a character string with the name of the variable that gives the
+level at which benchmarking is performed. It must be present in the sample and
+population data. Defaults to \code{NULL}.}
+
+\item{benchmark_weights}{the name of the variable containing benchmark weights.
+Defaults to \code{NULL}.}
+
+\item{weightedBS}{logical. If \code{TRUE} and \code{smp_weights} is supplied, bootstrap
+residuals are drawn with probabilities proportional to the weights. If
+\code{FALSE}, they are drawn with equal probability. Defaults to \code{TRUE}.}
+
+\item{cpus}{number of cores for the bootstrap. If not \code{NULL}, it overrides
+\code{bootstrap_cores}. Defaults to \code{NULL}.}
+
 \item{...}{additional arguments forwarded to \code{MEGB::megb}.}
 }
 \value{

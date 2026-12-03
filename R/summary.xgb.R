@@ -34,7 +34,9 @@
 #'                  smp_data = eusilcA_smp,
 #'                  pop_data = eusilcA_pop,
 #'                  domains = "district",
-#'                  sub_domains = "subDomain")
+#'                  sub_domains = "subDomain",
+#'                  # the example sample rows do not map one to one onto census cells
+#'                  area_pool = "in_sample")
 #'
 #' # Receive first overview
 #' summary(xgb_model)
@@ -120,7 +122,7 @@ summary.xgb <- function(object, ...) {
     row.names                = ""
   )
 
-  feature_names <- xgboost:::xgb.feature_names(object$model)
+  feature_names <- .xgb_feature_names(object$model)
   n_features <- length(feature_names)
 
   # information on xgb:
@@ -197,3 +199,13 @@ print.summary.xgb <- function(x, ...) {
   cat("\n")
 }
 
+
+# Feature names of a fitted xgboost booster. xgb.feature_names() is not
+# exported by 'xgboost', so the names are read through exported interfaces.
+.xgb_feature_names <- function(model) {
+  fn <- tryCatch(stats::variable.names(model), error = function(e) NULL)
+  if (is.null(fn)) {
+    fn <- tryCatch(model$feature_names, error = function(e) NULL)
+  }
+  fn
+}

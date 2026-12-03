@@ -108,6 +108,9 @@
 #' that can be chosen (i) Raking ("\code{raking}"), (ii) Ratio adjustment
 #' ("\code{ratio}"), and for head count, ratio adjustment of the complement
 #' ("\code{ratio_complement}". Defaults to "\code{ratio}"
+#' @param benchmark_level a character indicating the level at which the
+#' benchmarking is performed. This name must be represented in the sample and
+#' population data as variable name. Defaults to \code{NULL}.
 #' @param benchmark_weights the name of variable containing benchmark weights.
 #' This is only possible for internal benchmarking and enable users to benchmark
 #' with weights differing from the survey weights (Default for weighting for
@@ -123,12 +126,15 @@
 #' estimation of the variance for random effects: sigma2u.
 #' @param k_sigma_e tuning constant used for Huber influence function for
 #' the estimation of the area-specific sampling variances: sigma2ei.
+#' @param Ydump a string specifying the name of a .csv file to save all simulated
+#' values of the dependent value, model predictions, and error terms used for
+#' point estimation. Defaults to \code{NULL}, which saves nothing.
 #'
 #' @return An object of class "hdp", "povmap" that provides estimators for
 #' regional disaggregated indicators and optionally corresponding MSE estimates.
 #' Several generic functions have methods for the returned object. For a full
 #' list and descriptions of the components of objects of class "povmap",
-#' see \code{\link{emdiObject}}.
+#' see \code{\link{povmapObject}}.
 #' @references
 #' Lahiri, P., & Salvati, N. (2023). A nested error regression model with
 #' high-dimensional parameter for small area estimation. Journal of the Royal
@@ -167,7 +173,8 @@
 #' @export
 #'
 #' @examples
-#' #' \donttest{
+#' if (requireNamespace("sae", quietly = TRUE) && requireNamespace("emdi", quietly = TRUE)) {
+#' \donttest{
 #' # Loading data - population and sample data
 #' data("eusilcA_pop")
 #' data("eusilcA_smp")
@@ -189,6 +196,7 @@
 #'   na.rm = TRUE, MSE=TRUE
 #' )
 #' }
+#' }
 
 hdp <- function(fixed,
                     pop_data,
@@ -208,6 +216,7 @@ hdp <- function(fixed,
                     custom_indicator = NULL,
                     benchmark = NULL,
                     benchmark_type = "ratio",
+                    benchmark_level = NULL,
                     benchmark_weights = NULL,
                     Q = sort(c(seq(0.006,0.99,0.045),0.5,0.994,0.01,0.02,0.96,0.98)),
                     method=c("LBP"),
@@ -215,7 +224,8 @@ hdp <- function(fixed,
                     maxit=100,
                     k_b=1.345,
                     k_sigma_u=2.5,
-                    k_sigma_e=2.5
+                    k_sigma_e=2.5,
+                    Ydump = NULL
 ){
   # Check the arguments --------------------------------------------------------
   hdp_check1(

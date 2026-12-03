@@ -11,6 +11,6 @@ reestimate_lmer <- function(object=object) {
   }
   args=list(formula=formula,data=data,weights=object$model$data[,object$framework$weight])
   
-  lme <- do.call(lme4:::lmer,args)
+  lme <- do.call(lme4::lmer,args)
   return(lme)
   }

@@ -14,7 +14,7 @@
 #' \code{library(ggplot2)}. See also Example 4.
 #' @param ... optional arguments passed to generic function.
 #' @return Two Q-Q plots in one grid obtained by \code{\link[ggplot2]{ggplot}}.
-#' @seealso \code{\link{emdiObject}}, \code{\link{ebp}}, \code{\link{fh}}
+#' @seealso \code{\link{povmapObject}}, \code{\link{ebp}}, \code{\link{fh}}
 #' @examples
 #' \donttest{
 #' # Examples for models of type ebp

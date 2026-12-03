@@ -181,7 +181,16 @@ performed.
 (a) with one value for each indicator: a named vector containing the numeric
 benchmark value(s). The names of the vector matchs to the chosen indicators.
 Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.
-(b) with values for the sub-level specified in the argument}
+(b) with values for the sub-level specified in the argument
+\code{benchmark_level}: a data.frame composed of a variable of class
+character containing the domain names at which the benchmarking is
+performed and variable(s) with benchmark value(s) of class numeric.
+Benchmarking is supplied for the Mean and the Head_Count ratio. Therefore,
+the names of the data.frame must match for the first variable the
+benchmark_level and for the other(s) to Mean and Head_Count.
+(ii) Benchmarking with the survey data: a vector containing the names of the
+chosen indicators. In this case, survey weights (\code{weights}) are needed.
+Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.}
 
 \item{benchmark_type}{a character indicating the type of benchmarking. Types
 that can be chosen (i) Raking ("\code{raking}"), (ii) Ratio adjustment
@@ -472,29 +481,26 @@ any cluster-level model error, so it is an upper-side estimate.}
 
 \item{...}{additional parameters to be passed to \code{xgboost}.}
 
-\item{weightedBS.}{If TRUE and smp_weights is specified, gives each area and subarea weight proportional to
+\item{weightedBS}{If TRUE and smp_weights is specified, gives each area and subarea weight proportional to
 their sample weight when implementing the cluster residual bootstrap. If FALSE, gives each area and subarea
 equal weight. Defaults to FALSE (the shared estimation convention, v0.6).}
 
-\item{boot_estimates.}{If TRUE, point_estimates are set equal to the average of the bootstrap replications. If set to FALSE, point estimates
+\item{boot_estimates}{If TRUE, point_estimates are set equal to the average of the bootstrap replications. If set to FALSE, point estimates
 are set equal to the XGboost prediction. Defaults to FALSE.}
 
-\item{center_residuals.}{If TRUE, the mean of the residuals during the bootstrap are subtracted from the residuals prior to the bootstrapping procedure.
+\item{center_residuals}{If TRUE, the mean of the residuals during the bootstrap are subtracted from the residuals prior to the bootstrapping procedure.
 Defaults to FALSE. This switch governs the bootstrap only. The point estimate
 always draws from centred pools, and with \code{transformation = "no"} it draws
 nothing and returns the deterministic aggregate of the fitted predictions.}
 
-\item{cpus.}{Number of cores to parallelize across. Defaults to 1 (no parallelization)}
+\item{cpus}{Number of cores to parallelize across. Defaults to 1 (no parallelization)}
 
-\item{benchmark_level:}{a data.frame composed of a variable of class
-character containing the domain names at which the benchmarking is
-performed and variable(s) with benchmark value(s) of class numeric.
-Benchmarking is supplied for the Mean and the Head_Count ratio. Therefore,
-the names of the data.frame must match for the first variable the
-benchmark_level and for the other(s) to Mean and Head_Count.
-(ii) Benchmarking with the survey data: a vector containing the names of the
-chosen indicators. In this case, survey weights (\code{weights}) are needed.
-Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.}
+\item{smearing}{one of \code{"naive"} (default) or \code{"corrected"}. \code{"naive"}
+uses the residuals as they are drawn. \code{"corrected"} scales the drawn residuals
+so that the sampling part of their variance is removed before back-transformation.}
+
+\item{verbose}{logical. If \code{TRUE}, diagnostic messages are printed. Defaults to
+\code{FALSE}.}
 }
 \value{
 An object of class \code{xgb}, \code{emdi}, which includes point estimates,
@@ -557,7 +563,8 @@ xgb_model <- xgb(fixed = eqIncome ~ eqsize + cash + self_empl +
                  pop_weights = "pop_weight",
                  domains = "district",
                  sub_domains = "subDomain",
-                 area_pool = "in_sample") # the example sample rows do not map one to one onto census cells
+                 # the example sample rows do not map one to one onto census cells
+                 area_pool = "in_sample")
 
 # Extract Mean, MSE and CV
 estimators(object = xgb_model, indicator = "Mean",

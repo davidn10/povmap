@@ -337,7 +337,7 @@ QRLM <-function(x,
       resid <- temp$residuals
       if (!is.null(test.vec))
         convi <- irls.delta(testpv, get(test.vec))
-      else convi <- irls.rrxwr(x, wmod, resid)
+      else convi <- irls.rrxwr(x, w, resid)
       conv <- c(conv, convi)
       done <- (convi <= acc)
       if (done)
