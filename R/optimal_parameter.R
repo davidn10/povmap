@@ -212,7 +212,7 @@ ml_plm <- function(fixed = fixed,
   
   model_PLM <- NULL
   weights_arg <- NULL
-  if (!is.null(framework$weight)) {
+  if (!is.null(framework$weights)) {
     weights_arg <- framework$smp_data[,framework$weights]
 }
 

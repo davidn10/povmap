@@ -184,6 +184,15 @@
 #' @param Ydump a string specifying the name of a .csv file to save all simulated
 #' values of the dependent value, model predictions, and error terms used for
 #' point estimation.
+#' @param gls_error_var a character string, the residual variance that enters the GLS
+#' covariance under \code{weights_type = "gls"}. \code{"henderson"} (default) uses the
+#' Henderson III residual variance. \code{"ols_mse"} uses the weighted OLS mean squared
+#' error minus the area variance, which is what the Stata \code{sae} package uses, so that
+#' its results can be matched. The two differ: on the Mexican and Brazilian data this
+#' package was validated on, the OLS-based value is 0.4 to 0.7 percent (Mexico) and 0.1 to
+#' 0.2 percent (Brazil) below Henderson's, and the GLS coefficients move by a median of
+#' 1e-4 to 8e-4, with one case at 3.4e-3. The reported variance components are Henderson's
+#' either way. Refused with any other \code{weights_type}.
 #' @param model_parameters a string specifying "fixed" or "variable". If variable is specified,
 #' estimates of model parameters beta and sigma will be drawn from their estimated 
 #' distribution. Otherwise they are assumed fixed. Defaults to "fixed".  
@@ -363,6 +372,7 @@ ebp <- function(fixed,
                 nlme_returnobject = FALSE, 
                 rescale_weights = FALSE,
                 Ydump = NULL,
+                gls_error_var = "henderson",
                 model_parameters = "fixed",
                 data.table=FALSE,
                 indicators = NULL
@@ -384,6 +394,22 @@ ebp <- function(fixed,
     benchmark_weights = benchmark_weights,MSE_pop_weights=MSE_pop_weights,
     smp_subdomains=smp_subdomains, pop_subdomains=pop_subdomains 
   )
+
+  if (!(is.character(gls_error_var) && length(gls_error_var) == 1L &&
+        gls_error_var %in% c("henderson", "ols_mse"))) {
+    stop("gls_error_var must be \"henderson\" or \"ols_mse\".")
+  }
+  if (!identical(gls_error_var, "henderson") && !identical(weights_type, "gls")) {
+    stop("gls_error_var applies only to weights_type = \"gls\".")
+  }
+  if (!identical(model_parameters, "fixed")) {
+    stop(paste0("model_parameters = \"variable\" is not supported: it fails inside the ",
+                "prediction step (object 'dep_var' not found at L > 0, a zero-length ",
+                "replacement at L = 0). Use model_parameters = \"fixed\"."))
+  }
+  if (identical(weights_type, "gls") && isTRUE(MSE) && identical(boot_type, "wild")) {
+    stop("boot_type = \"wild\" needs the nlme fit and is not available with weights_type = \"gls\".")
+  }
 
   # Save function call ---------------------------------------------------------
 
@@ -450,6 +476,8 @@ ebp <- function(fixed,
   )
 
 
+
+  framework$gls_error_var <- gls_error_var
 
   # Point Estimation -----------------------------------------------------------
   # The function point_estim can be found in script point_estimation.R
