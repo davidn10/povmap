@@ -171,7 +171,7 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
   # previous behaviour bit for bit. No random numbers are drawn here.
   if (!identical(boot_area_var, "legacy")) {
     out <- .megb_boot_area_var(boot_area_var, residuals_gb, Y, gb_smp, smp_data, dom_name,
-                               error_sd, weights, weightedBS, ran_effs)
+                               error_sd, weights, weightedBS, ran_effs, ran_eff_sd = model$ran_eff_sd)
     gb_res   <- out$gb_res
     ran_effs <- out$ran_effs
     smp_data_tmp$gb_res <- gb_res
@@ -195,7 +195,7 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
 #                sigma_b2_MM = max(0, var_w(d_i) - mean_w(error_sd^2 / n_i)), weights
 #                a_i = sum of the unit weights of area i (unit weights 1 when absent).
 .megb_boot_area_var <- function(mode, residuals_gb, Y, gb_smp, smp_data, dom_name,
-                                error_sd, weights, weightedBS, ran_effs_legacy) {
+                                error_sd, weights, weightedBS, ran_effs_legacy, ran_eff_sd = NULL) {
   stopifnot(mode %in% c("centred", "centred_mm"))
   dom_chr <- as.character(smp_data[[dom_name]])
   insamp  <- as.character(unique(smp_data[[dom_name]]))
@@ -235,6 +235,9 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
     var_w <- sum(a_i * (d_i - dbar)^2) / sum(a_i)
     noise <- sum(a_i * error_sd^2 / n_eff) / sum(a_i)
     sb2   <- max(0, var_w - noise)
+    # stage 3 candidate B (NOT upstream): options(povmap.boot_area_var.floor = TRUE) floors the moment estimator at the point fit's sigma_u^2
+    sb2_mm <- sb2
+    if (isTRUE(getOption("povmap.boot_area_var.floor", FALSE)) && !is.null(ran_eff_sd) && is.finite(ran_eff_sd)) sb2 <- max(sb2, ran_eff_sd^2)
     # The draws u* are taken with equal probability, or with probability proportional to a_i when weightedBS and
     # weights are in use (sample_ud in mse_megb). The pool is centred and rescaled under exactly those
     # probabilities, so the empirical sd of the drawn u* is sqrt(sb2). (The legacy rescale of the BLUPs to
@@ -243,7 +246,7 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
     dc    <- d_i - sum(w_s * d_i) / sum(w_s)
     sd_s  <- sqrt(sum(w_s * dc^2) / sum(w_s))
     ran_effs <- if (sb2 > 0 && sd_s > 1e-10) dc / sd_s * sqrt(sb2) else rep(0, length(d_i))
-    area_mm  <- c(area_mm, list(sigma_b2_mm = sb2, var_w_d = var_w, mean_noise = noise,
+    area_mm  <- c(area_mm, list(sigma_b2_mm = sb2, sigma_b2_mm_raw = sb2_mm, sigma_u2_point = if (is.null(ran_eff_sd)) NA_real_ else ran_eff_sd^2, var_w_d = var_w, mean_noise = noise,
                                 mean_noise_n = sum(a_i * error_sd^2 / n_i) / sum(a_i),
                                 n_areas = length(d_i), n_single_unit_areas = sum(n_i < 2)))
   }
