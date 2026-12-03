@@ -70,3 +70,4 @@ Suggests:
     graphics,
     lightgbm,
 VignetteBuilder: R.rsp
+RemoteSha: 242dcdb91f117cd3383eb4404dae7ce53bc55a58

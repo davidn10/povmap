@@ -1168,6 +1168,7 @@ xgb <- function(fixed,
           lo   <- 1e-9
           hi   <- if (transformation == "arcsin") 1 - 1e-9 else Inf
           pbar <- min(max(mean(B_results_bench[, cols], na.rm = TRUE), lo), hi)
+          pbar <- min(max(pbar, stats::sd(bm_perturbations[, grp])), hi)   # slope clamp (test build): keeps the local slope finite at a boundary target
           eps  <- 1e-4
           p_hi <- min(pbar + eps, hi); p_lo <- max(pbar - eps, lo)
           dzdp <- (transform_outcome(p_hi)$y - transform_outcome(p_lo)$y) / (p_hi - p_lo)
