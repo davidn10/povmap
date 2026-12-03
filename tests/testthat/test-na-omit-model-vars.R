@@ -59,7 +59,7 @@ test_that("ebp: NA outside the model drops nothing and stops nothing (na.rm FALS
 
 ## ---- bit-identical to povmap 1.0.7 on frames without NAs -----------------------------------------------
 test_that("results are bit-identical to povmap 1.0.7 (tag xgb-convention-v0.6.5) on frames with no NA: megb, xgb, ebp", {
-  skip_if_not_installed("xgboost"); lib <- Sys.getenv("POVMAP_LIB_107", "D:/David/R/lib-povmap-9888899"); skip_if_not(dir.exists(file.path(lib, "povmap")), "povmap 1.0.7 library not available")
+  skip_if_not_installed("xgboost"); lib <- Sys.getenv("POVMAP_LIB_107", ""); skip_if_not(dir.exists(file.path(lib, "povmap")), "povmap 1.0.7 library not available")
   M <- .na_data(); tf <- tempfile(fileext = ".rds"); saveRDS(M, tf)
   mk <- function(libdir) { sf <- tempfile(fileext = ".R"); writeLines(c(sprintf(".libPaths(c('%s', .libPaths())); a <- commandArgs(TRUE); suppressMessages(library(povmap)); M <- readRDS(a[1])", libdir),
     "m <- suppressMessages(megb(fixed = y ~ x1 + x2, smp_data = M$smp, smp_weights = 'wt', pop_data = M$pop, pop_weights = 'w', domains = 'dom', transformation = 'no', mse = FALSE, na.rm = TRUE, seed = 3, cv_nfold = 3, gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 20), predict_sampled = 'full', predict_unsampled = 'full'))",
