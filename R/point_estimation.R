@@ -95,7 +95,12 @@ point_estim <- function(framework,
                weights = weights_arg)
   
   #ptm <- proc.time()
-  mixed_model <- do.call(nlme:::lme,args)
+  ## weights_type = "gls" (Huang-Hidiroglou, adjusted, homoskedastic) has no nlme fit.
+  if (identical(framework$weights_type, "gls")) {
+    mixed_model <- NULL
+  } else {
+    mixed_model <- do.call(nlme:::lme,args)
+  }
   #proc.time() - ptm     
  
     
@@ -103,20 +108,21 @@ point_estim <- function(framework,
     # error linear regression model. It returns the beta coefficients (betas),
     # sigmae2est, sigmau2est, sigmah2est (which is set to 0 for one-fold models) and the random effect (rand_eff)
 
-    dep_var <- transformation_par$transformed_data[[
-      as.character(mixed_model$terms[[2]])]]
+    dep_var <- if (identical(framework$weights_type, "gls"))
+      transformation_par$transformed_data[[all.vars(fixed)[1]]] else
+      transformation_par$transformed_data[[as.character(mixed_model$terms[[2]])]]
        # this is needed for guadarrama weights calculation in gen_model 
 
 
   # Function gen_model calculates the parameters in the generating model.
   # See Molina and Rao (2010) p. 375 (20)
   # The function returns sigmav2est and the constant part mu.
-    est_par <- model_par(
-      mixed_model = mixed_model,
-      framework = framework,
-      fixed = fixed,
-      transformation_par = transformation_par
-    )
+    est_par <- if (identical(framework$weights_type, "gls"))
+      model_par_gls(framework = framework, fixed = fixed, transformation_par = transformation_par,
+                    error_var = framework$gls_error_var,
+                    negative_var = if (is.null(framework$gls_negative_var)) "truncate" else framework$gls_negative_var) else
+      model_par(mixed_model = mixed_model, framework = framework, fixed = fixed,
+                transformation_par = transformation_par)
     
   if (framework$model_parameters!="variable") {
     gen_par <- gen_model(
@@ -315,8 +321,12 @@ gen_model <- function(fixed,
   rand_eff_h <- model_par$rand_eff_h 
   gamma_sub <- NULL 
   
-  # calculate gamma 
-  if (any(framework$weights_type %in% c("nlme", "nlme_lambda","hybrid2",NULL)) | is.null(framework$weights)) {
+  # calculate gamma
+  if (identical(framework$weights_type, "gls")) {
+    ## GLS: betas, variance components, random effects and gamma all come from
+    ## model_par_gls(); none of the weights_type re-estimation below applies.
+    gamma <- model_par$gls_gamma
+  } else if (any(framework$weights_type %in% c("nlme", "nlme_lambda","hybrid2",NULL)) | is.null(framework$weights)) {
   weight_sum <- rep(0, framework$N_dom_smp)
   sums <- aggregate(data.frame(weight_smp,weight_smp^2), by=list(framework$smp_domains_vec),FUN=sum)
   delta2 <- sums[,3] / sums[,2]^2 # sum of the squares divided by the square of the sum
@@ -727,12 +737,7 @@ expected_untransformed_mean <- function(mu=mu,var=var,transformation=transformat
     expected_mean <- mu   
   }
   else if (transformation=="arcsin") {
-    term1 <- arcsin_transform_back(mu) # y = sin(x)^2,  
-    # dy/dx = 2(sin(x)*cos(x))  
-    dy2dx <- -2*sin(mu)^2+2*cos(mu)^2 # product rule for differentiation, f=2sin(x),g=cos(x),f'=2cos(x),g'=-sin(x),dy2dx=f*g'+g*f'=-2sin(x)^2+2*cos(X)^2   
-    #dy3dx = -4*sin(mu)*cos(m)-4*cos(x)*sin(x)=-8*sin(x)*cos(x)=-4*dy/dyx
-    #dy4/dx <- -4*dy2dx, dy5/dx=-4*dy3dx = 32*sin(x)*cos(x)=16*dydx, dy6/dx <- 16*dy2dx, dy8/dx <- -64*dy2dx
-    expected_mean <- term1+0.5*dy2dx*(var)-(1/24)*-4*dy2dx*3*(var^2)+(1/720)*-16*dy2dx*(var^3)+(1/40320)*-64*dy2dx*(var^4)  # 9th order Taylor series
+    expected_mean <- arcsin_expected_back(mu, var) # exact: 1/2 - 1/2 cos(2 mu) exp(-2 var), ported from povmap 1.0.3 (replaces the 9th order Taylor series)
   }
   else if (transformation=="log") {
     expected_mean <- exp(mu+(0.5*var))

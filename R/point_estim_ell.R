@@ -152,7 +152,7 @@ estimate_model_plm <- function(formula=formula,data=data,framework=framework) {
   random_arg[framework$smp_domains] <- list(as.formula(~1))
   names(random_arg) <- c(framework$smp_domains)
   weights_arg <- NULL
-  if (!is.null(framework$weight)) {
+  if (!is.null(framework$weights)) {
     weights_arg <- framework$smp_data[,framework$weights]
   }
   
@@ -176,7 +176,7 @@ estimate_model_plm <- function(formula=formula,data=data,framework=framework) {
 estimate_model_gls <- function(formula=formula,data=data,framework=framework) {
   # estimate an unconditional random effects model using gls 
   weights_arg <- NULL
-  if (!is.null(framework$weight)) {
+  if (!is.null(framework$weights)) {
     data$weights_temp <- framework$smp_data[,framework$weights]
     weights_arg <- ~1/weights_temp
   }
