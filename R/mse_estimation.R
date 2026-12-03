@@ -123,7 +123,7 @@ parametric_bootstrap <- function(framework,
 # be replicated B times for the Parametric Bootstrap Approach.
 # See Molina and Rao (2010) p. 376
 
-mse_estim <- function(framework,
+mse_estim_once <- function(framework,
                       lambda,
                       shift,
                       model_par,
@@ -325,14 +325,15 @@ mse_estim <- function(framework,
   framework$smp_data <- bootstrap_sample
 
   # Prediction of indicators with bootstap sample.
-  bootstrap_point_estim <- as.matrix(point_estim(
+  pe_boot <- point_estim(
     fixed = fixed,
     transformation =
       transformation,
     interval = interval,
     L = L,
     framework = framework
-  )[[1]][, -1])
+  )
+  bootstrap_point_estim <- as.matrix(pe_boot[[1]][, -1])
 
   colnames(bootstrap_point_estim) <- framework$indicator_names
   # benchmark
@@ -356,8 +357,23 @@ mse_estim <- function(framework,
   }
 
   
-  return((bootstrap_point_estim - true_indicators)^2)
-} # End mse_estim
+  s2raw <- if (is.null(pe_boot$model_par$gls_s2eta_raw)) NA_real_ else pe_boot$model_par$gls_s2eta_raw
+  return(list(se = (bootstrap_point_estim - true_indicators)^2, s2eta_raw = s2raw))
+} # End mse_estim_once
+
+## glst: one bootstrap replicate. Under gls_negative_var = "redraw" a replicate whose area variance came out negative
+## is discarded and drawn again (Stata sae's rule), up to 100 times; unlike Stata's loop, whose counter is reset on
+## every pass, the limit here is real. Every other setting takes the first draw.
+mse_estim <- function(...) {
+  a <- list(...); redraw <- identical(a$framework$gls_negative_var, "redraw") && identical(a$framework$weights_type, "gls")
+  tries <- 0L
+  repeat {
+    r <- mse_estim_once(...)
+    if (!redraw || is.na(r$s2eta_raw) || r$s2eta_raw >= 0) return(r$se)
+    tries <- tries + 1L
+    if (tries >= 100L) stop("gls_negative_var = \"redraw\": 100 consecutive bootstrap draws gave a negative area variance.")
+  }
+}
 
 # True_indicators_weighted function ---------------------------------------------
 #This returns "true" superpopulation Mean and Headcount estimated from the population data when MSE_pop_Weight=TRUE 
@@ -435,8 +451,10 @@ if (is.null(framework$smp_subdomains) && is.null(framework$pop_subdomains)) {  #
   #  Draw epsilon 
   var_eps <- vector(length=framework$N_pop)
   var_eps[(framework$obs_dom & framework$obs_subdom)] <- (model_par$sigmae2est) # observed subdomain within observed domain 
-  var_eps[(framework$obs_dom & !framework$obs_subdom)] <- (model_par$sigmae2est+model_par$sigmah2est) # unobserved subdomain within observed subdomain 
-  var_eps[!framework$obs_dom] <- (model_par$sigmae2est+model_par$sigmah2est+model_par$sigmau2est) # unobserved domain 
+  # Y_pop_mu below already contains vu_pop and eta_pop for every unit, so the unit variance
+  # is sigma_e2 everywhere (same correction as in superpopulation()).
+  var_eps[(framework$obs_dom & !framework$obs_subdom)] <- (model_par$sigmae2est) # unobserved subdomain within observed domain
+  var_eps[!framework$obs_dom] <- (model_par$sigmae2est) # unobserved domain 
   
   eps <- rnorm(framework$N_pop, 0, sqrt(var_eps))
 
@@ -539,10 +557,12 @@ superpopulation <- function(framework, model_par, gen_model, lambda, shift,
       sum(framework$obs_dom), 0,
       sqrt(model_par$sigmae2est)
     )
+    # Unit error at sigma_e2 for every unit. The area draw vu_pop below is added to every
+    # unit, sampled area or not, so adding sigma_u2 here as well gave census units in
+    # unsampled areas the area variance twice (measured 2026-09-12: sigma_e2 + 2 sigma_u2).
     eps[!framework$obs_dom] <- rnorm(
       sum(!framework$obs_dom), 0,
-      sqrt(model_par$sigmae2est +
-             model_par$sigmau2est)
+      sqrt(model_par$sigmae2est)
     )  
  
   
@@ -585,16 +605,16 @@ superpopulation_2f <- function(framework, model_par, gen_model, lambda, shift,
     sum(framework$obs_dom & framework$obs_subdom), 0,
     sqrt(model_par$sigmae2est)
   )
+  # Same correction as in superpopulation(): vu_pop and eta_pop are added to every unit
+  # below, so the unit error is sigma_e2 everywhere.
   eps[framework$obs_dom & !framework$obs_subdom] <- rnorm(
     sum(framework$obs_dom & !framework$obs_subdom), 0,
-    sqrt(model_par$sigmae2est+model_par$sigmah2est)
+    sqrt(model_par$sigmae2est)
   )
   eps[!framework$obs_dom] <- rnorm(
     sum(!framework$obs_dom), 0,
-    sqrt(model_par$sigmae2est +
-           model_par$sigmah2est + 
-           model_par$sigmau2est)
-  )  
+    sqrt(model_par$sigmae2est)
+  )
   
   
   
