@@ -61,15 +61,25 @@ henderson3_gls <- function(y, X, w, area) {
 }
 
 # GLS beta. Port of _f_hh_gls2 (lsae_povmap.mata:1366).
-gls_beta <- function(y, X, w, idx, sig_e, sig_n) {
-  k <- ncol(X); A <- matrix(0, k, k); b <- numeric(k)
+## With vcov = TRUE it also returns the gls2 sandwich covariance of beta, iA M iA, where the bread A = X' Omega^-1 X is
+## the weighted GLS matrix and the middle M = X' Omega^-1 V Omega^-1 X uses the MODEL covariance V = diag(sig_e) + sig_n J
+## of each area (no residuals). The semi-parametric EBP scripts draw the coefficients from it. A and b are accumulated
+## exactly as without vcov, so beta is the same bit for bit whether or not the covariance is requested.
+gls_beta <- function(y, X, w, idx, sig_e, sig_n, vcov = FALSE) {
+  k <- ncol(X); A <- matrix(0, k, k); b <- numeric(k); M <- matrix(0, k, k)
   for (ix in idx) {
     ni <- length(ix); wi <- w[ix]; cvi <- sig_e[ix]
     Om <- diag(cvi/wi, ni) + (sum(wi)/sum(wi^2)) * sig_n * matrix(1, ni, ni)
     iOm <- solve(Om); Xi <- X[ix, , drop = FALSE]
     A <- A + crossprod(Xi, iOm %*% Xi); b <- b + crossprod(Xi, iOm %*% y[ix])
+    if (vcov) {
+      XtO <- crossprod(Xi, iOm); V <- diag(cvi, ni) + sig_n * matrix(1, ni, ni)
+      M <- M + XtO %*% V %*% t(XtO)
+    }
   }
-  as.numeric(solve(A, b))
+  beta <- as.numeric(solve(A, b))
+  if (!vcov) return(beta)
+  iA <- solve(A); list(beta = beta, vcov = iA %*% M %*% iA)
 }
 
 # Assemble the same structure model_par() returns, without an nlme fit.
@@ -83,10 +93,10 @@ model_par_gls <- function(framework, fixed, transformation_par, error_var = "hen
   H <- henderson3_gls(y, X, w, area)
   ## glst: Henderson III's area variance is a moment estimate with no lower bound. A negative value gives gamma
   ## outside [0, 1] and a negative in-sample variance s2eta (1 - gamma), and NaN where that outweighs the unit error
-  ## (MSE_NEGATIVE_VARIANCE.md). Unless negative_var is "none", it is set to zero here, with gamma zero in every
-  ## area. "redraw" truncates too; the bootstrap (mse_estim) reads gls_s2eta_raw and discards the replicate.
+  ## (MSE_NEGATIVE_VARIANCE.md). It is set to zero here, with gamma zero in every area. "redraw" truncates too;
+  ## the bootstrap (mse_estim) reads gls_s2eta_raw and discards the replicate.
   s2eta_raw <- H$sigma2eta
-  if (s2eta_raw < 0 && !identical(negative_var, "none")) { H$sigma2eta <- 0; H$gamma <- rep(0, length(H$gamma)) }
+  if (s2eta_raw < 0) { H$sigma2eta <- 0; H$gamma <- rep(0, length(H$gamma)) }
   ## Constant residual variance (homoskedastic). Which constant enters the GLS covariance is
   ## gls_error_var: Henderson III's sigma_e2 by default, or the weighted OLS mean squared error
   ## minus the area variance ("ols_mse"), which is what Stata's sae puts there. Measured on
@@ -98,7 +108,9 @@ model_par_gls <- function(framework, fixed, transformation_par, error_var = "hen
     r_ols <- as.numeric(lm.wfit(X, y, w)$residuals)
     sum(w * r_ols^2) / (length(y) - ncol(X)) - H$sigma2eta
   } else H$sigma2ech
-  beta <- gls_beta(y, X, w, H$idx, rep(sig_e_gls, length(y)), H$sigma2eta)
+  ## gls_vcov (from gls2, in the gls3 form): the sandwich covariance of beta, always returned. The area-only guard
+  ## in henderson3_gls() covers models with no within-area covariate; gls_beta() itself needs none.
+  bv <- gls_beta(y, X, w, H$idx, rep(sig_e_gls, length(y)), H$sigma2eta, vcov = TRUE); beta <- bv$beta
   res <- as.numeric(y - X %*% beta)
   ## INTEGRATION BUG found by the first E6 run (NA Head_Counts).
   ## model_par() returns rand_eff indexed over ALL POPULATION domains -- it does
@@ -117,5 +129,5 @@ model_par_gls <- function(framework, fixed, transformation_par, error_var = "hen
        rand_eff = re_full, rand_eff_h = NULL, rand_eff_h_smp = NULL,
        varFix = NULL, varErr = NULL, e0 = matrix(res, ncol = 1), e1 = matrix(res, ncol = 1),
        gls_gamma = H$gamma, gls_error_var = error_var, gls_sig_e = sig_e_gls,
-       gls_s2eta_raw = s2eta_raw, gls_negative_var = negative_var)
+       gls_s2eta_raw = s2eta_raw, gls_negative_var = negative_var, gls_vcov = bv$vcov)
 }

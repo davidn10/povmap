@@ -192,8 +192,7 @@
 #' \code{sae} rule for bootstrap replicates (\code{_f_bootstrap_estall}): a replicate whose area
 #' variance is negative is discarded and drawn again, up to 100 times per replicate, which
 #' conditions the bootstrap on a positive variance; at the point fit it truncates, since Stata
-#' has no rule there. \code{"none"} leaves the negative value in place (the behaviour before
-#' this option existed), which gives gamma outside [0, 1] and can give NaN estimates.
+#' has no rule there.
 #' @param gls_error_var a character string, the residual variance that enters the GLS
 #' covariance under \code{weights_type = "gls"}. \code{"henderson"} (default) uses the
 #' Henderson III residual variance. \code{"ols_mse"} uses the weighted OLS mean squared
@@ -411,8 +410,8 @@ ebp <- function(fixed,
     stop("gls_error_var must be \"henderson\" or \"ols_mse\".")
   }
   if (!(is.character(gls_negative_var) && length(gls_negative_var) == 1L &&
-        gls_negative_var %in% c("truncate", "redraw", "none"))) {
-    stop("gls_negative_var must be \"truncate\", \"redraw\" or \"none\".")
+        gls_negative_var %in% c("truncate", "redraw"))) {
+    stop("gls_negative_var must be \"truncate\" or \"redraw\".")
   }
   if (!identical(gls_error_var, "henderson") && !identical(weights_type, "gls")) {
     stop("gls_error_var applies only to weights_type = \"gls\".")
