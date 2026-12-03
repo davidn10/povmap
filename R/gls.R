@@ -3,16 +3,20 @@
 ## variance components (E2), GLS beta (E4), model_par assembly (E6).
 
 # Henderson III variance components. Port of _f_henderson_p1 (lsae_povmap.mata:482).
-henderson3_gls <- function(y, X, w, area) {
+## glsh: every quantity below that does not involve y is a function of (X, w, area) alone, and in the parametric bootstrap
+## those are the same in every replicate (only y is redrawn). They are computed by henderson3_fixed() with the same
+## expressions as before and kept in .h3_cache; a later call reuses them only when X, w and area are identical() to the
+## cached ones, so the result is the same bit for bit. options(povmap.h3_cache = FALSE) recomputes them on every call.
+.h3_cache <- new.env(parent = emptyenv())
+henderson3_fixed <- function(X, w, area) {
   ids <- unique(area); idx <- split(seq_along(area), factor(area, levels = ids))
-  k <- ncol(X); n <- length(y)
+  k <- ncol(X); n <- length(w)
   sxw <- crossprod(X, w * X); sxw2 <- crossprod(X, (w^2) * X)
-  ydm <- numeric(n); Xdm <- matrix(0, n, k); xbar <- matrix(0, length(ids), k)
+  Xdm <- matrix(0, n, k); xbar <- matrix(0, length(ids), k)
   sumw <- sumw2 <- numeric(length(ids)); sw2 <- 0
   for (i in seq_along(ids)) {
     ix <- idx[[i]]; wi <- w[ix]
     sw2 <- sw2 + sum(wi^2)/sum(wi)
-    ydm[ix] <- y[ix] - sum(wi*y[ix])/sum(wi)
     xb <- colSums(wi * X[ix, , drop = FALSE])/sum(wi); xbar[i, ] <- xb
     Xdm[ix, ] <- sweep(X[ix, , drop = FALSE], 2, xb, "-")
     sumw[i] <- sum(wi); sumw2[i] <- sum(wi^2)
@@ -29,10 +33,26 @@ henderson3_gls <- function(y, X, w, area) {
   isxdmw <- if (ncol(Xd) == 0L) matrix(0, 0, 0) else tryCatch(solve(sxdmw), error = function(e) {
     ev <- eigen(sxdmw, symmetric = TRUE); pos <- ev$values > max(ev$values)*1e-12
     ev$vectors[, pos, drop=FALSE] %*% diag(1/ev$values[pos], sum(pos)) %*% t(ev$vectors[, pos, drop=FALSE]) })
-  sxdmw2 <- crossprod(Xd, (w^2) * Xd); yxdmw <- colSums((w*ydm) * Xd); isxw <- solve(sxw)
-  sse <- sum(w*ydm^2) - as.numeric(t(yxdmw) %*% isxdmw %*% yxdmw)
+  sxdmw2 <- crossprod(Xd, (w^2) * Xd); isxw <- solve(sxw)
   t2 <- sum(diag(isxdmw %*% sxdmw2)); t3 <- sum(diag(isxw %*% sxw2))
   t4 <- sum(diag(isxw %*% crossprod(xbar, (sumw^2) * xbar)))
+  list(X = X, w = w, area = area, ids = ids, idx = idx, n = n, sumw = sumw, sumw2 = sumw2, sw2 = sw2,
+       Xd = Xd, isxdmw = isxdmw, isxw = isxw, t2 = t2, t3 = t3, t4 = t4)
+}
+henderson3_gls <- function(y, X, w, area) {
+  use <- !identical(getOption("povmap.h3_cache"), FALSE)
+  F <- if (use) .h3_cache$F else NULL
+  if (is.null(F) || !identical(F$X, X) || !identical(F$w, w) || !identical(F$area, area)) {
+    F <- henderson3_fixed(X, w, area); if (use) .h3_cache$F <- F }
+  ids <- F$ids; idx <- F$idx; n <- length(y); sumw <- F$sumw; sumw2 <- F$sumw2; sw2 <- F$sw2
+  Xd <- F$Xd; isxdmw <- F$isxdmw; isxw <- F$isxw; t2 <- F$t2; t3 <- F$t3; t4 <- F$t4
+  ydm <- numeric(n)
+  for (i in seq_along(ids)) {
+    ix <- idx[[i]]; wi <- w[ix]
+    ydm[ix] <- y[ix] - sum(wi*y[ix])/sum(wi)
+  }
+  yxdmw <- colSums((w*ydm) * Xd)
+  sse <- sum(w*ydm^2) - as.numeric(t(yxdmw) %*% isxdmw %*% yxdmw)
   s2ech <- sse/(sum(w) - sw2 - t2)
   xwy <- crossprod(X, w*y)
   s2eta <- (sum(w*y^2) - as.numeric(t(xwy) %*% isxw %*% xwy) - (sum(w)-t3)*s2ech)/(sum(w)-t4)

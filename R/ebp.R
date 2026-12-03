@@ -494,6 +494,13 @@ ebp <- function(fixed,
 
   framework$gls_error_var <- gls_error_var
   framework$gls_negative_var <- gls_negative_var
+  ## glsf: build the census design matrix once, as gen_model() builds it, instead of once per call (once per bootstrap
+  ## replicate). Not returned: ebp_out keeps a named subset of the framework. options(povmap.X_pop_cache = FALSE)
+  ## restores the per-call build.
+  if (!identical(getOption("povmap.X_pop_cache"), FALSE)) {
+    pd <- framework$pop_data; pd[[paste0(fixed[2])]] <- seq_len(nrow(pd))
+    framework$X_pop_cache <- model.matrix(fixed, pd); rm(pd)
+  }
 
   # Point Estimation -----------------------------------------------------------
   # The function point_estim can be found in script point_estimation.R
