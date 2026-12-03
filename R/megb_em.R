@@ -366,12 +366,12 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
 .megb_compose_preds <- function(model, smp_data, pop_data, dom_name, cov_names, gb_pop,
                                 predict_sampled, predict_unsampled) {
   cf <- .megb_crossfit(model, smp_data, pop_data, dom_name, cov_names, gb_pop = gb_pop)
-  re_pop <- stats::predict(model$effect_model, pop_data, allow.new.levels = TRUE) -
-            lme4::fixef(model$effect_model)
   s <- as.character(pop_data[[dom_name]]) %in% names(cf$fold_of_domain)
   g <- gb_pop
   if (predict_sampled == "crossfit")   g[s]  <- cf$gb_pop[s]
   if (predict_unsampled == "foldmean") g[!s] <- cf$gb_pop_foldmean[!s]
+  re_pop <- if (is.null(getOption("povmap.re_nested"))) stats::predict(model$effect_model, pop_data, allow.new.levels = TRUE) -
+            lme4::fixef(model$effect_model) else .megb_nested_re(model, pop_data, dom_name, g)
   list(unit_preds = g + re_pop, gb_pop = g,
        diag = list(unit_preds_foldmean = cf$gb_pop_foldmean + re_pop,   # crossfit sampled + fold-mean unsampled
                    unit_preds_crossfit = cf$gb_pop + re_pop,            # crossfit sampled + full unsampled
@@ -379,4 +379,57 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
                    gb_smp_crossfit     = cf$gb_smp,
                    oof_max_abs_diff    = if (is.null(model$oof_prediction)) NA_real_
                                          else max(abs(cf$gb_smp - model$oof_prediction))))
+}
+
+# Internal (NOT upstream, opt-in, default off): nested district + area random effect in place of the lmer BLUP, for transformation = "no".
+# options(povmap.re_nested = list(tau2 = <district variance>, sw2 = <area variance>, district = <named vector: area -> district>, scale = "prob" | "logit",
+#                                 pop_w = <population weights, one per row of pop_data>, pop_dom = <the area labels of those rows (guard)>)); pop_w/pop_dom are needed for scale = "logit" only.
+# Needs the options of the EA package: povmap.boot_ea.var = ea_var, povmap.boot_ea.n_pop = N_i (named by area), povmap.boot_ea.hh_row = v_j (one value per sample row, in the order of the fit).
+# From the effect model's out-of-fold residuals r_j and weights w_j, per sampled area i:
+#   d_i = sum w r / sum w,  b_i = ea_var (1/n_i - 1/N_i) + sum w^2 v / (sum w)^2  (floored at povmap.boot_ea.floor x sigma_e^2 / n_eff,i, as in the bootstrap's nested b).
+#   scale "prob":  district effect  delta_g = tau2 / (tau2 + 1/P_g) * sum_i (d_i / (sw2 + b_i)) / P_g,  P_g = sum_i 1 / (sw2 + b_i) over the district's sampled areas; added to every area of the district.
+#   scale "logit": the same on the logit scale: residual L_i = logit(direct_i) - logit(syn_i), direct_i = clip(syn_i + d_i), syn_i = population-weighted mean of the booster predictions g of area i, all clipped to [0.01, 0.99];
+#                  variance (sw2 + b_i) / (p_i (1 - p_i))^2 at p_i = (syn_i + direct_i) / 2; district variance tau2 / (pbar_g (1 - pbar_g))^2, pbar_g the weighted mean of syn over the district's areas;
+#                  the effect is added to logit(syn_w) of every area w of the district (syn clamped to [1e-7, 1 - 1e-7] before the logit) and back-transformed; delta_w = the implied change of syn_w.
+#   area effect (sampled areas)  u_i = sw2 / (sw2 + b_i) * (d_i - delta_i).
+# Sampled areas get delta_i + u_i, unsampled areas delta_w of their district (0 if the district has no sampled area). Returns one value per row of pop_data.
+# The same function is applied to every bootstrap replicate (it reads the replicate's own effect model), so the estimator error is carried into the MSE.
+.megb_nested_re <- function(model, pop_data, dom_name, g_pop) {
+  nr <- getOption("povmap.re_nested"); em <- model$effect_model
+  if (!is.list(nr) || !is.numeric(nr$tau2) || !is.numeric(nr$sw2) || length(nr$tau2) != 1L || length(nr$sw2) != 1L || !is.finite(nr$tau2) || !is.finite(nr$sw2) || nr$tau2 < 0 || nr$sw2 < 0 || is.null(names(nr$district)))
+    stop("povmap.re_nested must be list(tau2 = , sw2 = , district = <vector named by area>)")
+  scale <- if (is.null(nr$scale)) "prob" else nr$scale; if (!scale %in% c("prob", "logit")) stop("povmap.re_nested$scale must be \"prob\" or \"logit\"")
+  .ev <- getOption("povmap.boot_ea.var"); .npm <- getOption("povmap.boot_ea.n_pop"); .hr <- getOption("povmap.boot_ea.hh_row")
+  if (!is.numeric(.ev) || length(.ev) != 1L || !is.finite(.ev) || is.null(names(.npm)) || !is.numeric(.hr)) stop("povmap.re_nested needs povmap.boot_ea.var, .n_pop and .hh_row")
+  mf <- stats::model.frame(em); if (!dom_name %in% names(mf)) stop("povmap.re_nested: the effect model's frame has no column '", dom_name, "'")
+  r <- as.numeric(stats::model.response(mf)); w <- stats::weights(em); if (is.null(w)) w <- rep(1, length(r)); w <- as.numeric(w)
+  if (length(.hr) != length(r) || any(!is.finite(.hr))) stop("povmap.re_nested: povmap.boot_ea.hh_row must have one finite value per sample row (", length(.hr), " vs ", length(r), ")")
+  dom <- as.character(mf[[dom_name]]); doms <- unique(dom); f <- factor(dom, levels = doms)
+  S <- as.numeric(tapply(w, f, sum)); d <- as.numeric(tapply(w * r, f, sum)) / S; n <- as.numeric(table(f)); neff <- S^2 / as.numeric(tapply(w^2, f, sum))
+  noise <- as.numeric(tapply(w^2 * .hr, f, sum)) / S^2; N <- as.numeric(.npm[doms]); if (anyNA(N)) stop("povmap.re_nested: povmap.boot_ea.n_pop misses some sampled areas")
+  b0 <- stats::sigma(em)^2 / neff; b <- pmax(.ev * (1 / n - 1 / N) + noise, getOption("povmap.boot_ea.floor", 0.05) * b0)
+  gs <- as.character(nr$district[doms]); if (anyNA(gs)) stop("povmap.re_nested: some sampled areas have no district")
+  pd <- as.character(pop_data[[dom_name]]); allw <- unique(pd); gall <- as.character(nr$district[allw])
+  if (anyNA(gall)) stop("povmap.re_nested: some population areas have no district")
+  names(gall) <- allw
+  if (scale == "prob") {
+    prec <- 1 / (nr$sw2 + b); P <- tapply(prec, gs, sum); mu <- tapply(prec * d, gs, sum) / P
+    dl <- (nr$tau2 / (nr$tau2 + 1 / P)) * mu
+    del_all <- stats::setNames(ifelse(is.na(dl[gall]), 0, dl[gall]), allw)             # district effect of every population area
+  } else {
+    if (is.null(nr$pop_w) || length(nr$pop_w) != nrow(pop_data) || !identical(as.character(nr$pop_dom), pd)) stop("povmap.re_nested (logit): pop_w / pop_dom must match the rows of pop_data")
+    lg <- function(p) log(p / (1 - p)); ex <- function(z) 1 / (1 + exp(-z))
+    pwr <- as.numeric(nr$pop_w); fa <- factor(pd, levels = allw)
+    pw_a <- as.numeric(tapply(pwr, fa, sum)); syn_a <- stats::setNames(as.numeric(tapply(pwr * g_pop, fa, sum)) / pw_a, allw)
+    sy <- pmin(pmax(syn_a, 0.01), 0.99); sys <- sy[doms]; dp <- pmin(pmax(syn_a[doms] + d, 0.01), 0.99); pm <- pmin(pmax((sys + dp) / 2, 0.01), 0.99)
+    Lr <- lg(dp) - lg(sys); prec <- (pm * (1 - pm))^2 / (nr$sw2 + b)
+    P <- tapply(prec, gs, sum); mu <- tapply(prec * Lr, gs, sum) / P
+    pb <- pmin(pmax(tapply(pw_a * sy, gall, sum) / tapply(pw_a, gall, sum), 0.01), 0.99); t2 <- nr$tau2 / (pb * (1 - pb))^2
+    dlg <- stats::setNames(rep(0, length(pb)), names(pb)); hasP <- names(pb) %in% names(P)
+    dlg[hasP] <- (t2[hasP] / (t2[hasP] + 1 / P[names(pb)[hasP]])) * mu[names(pb)[hasP]]
+    synp <- ex(lg(pmin(pmax(syn_a, 1e-7), 1 - 1e-7)) + dlg[gall]); del_all <- stats::setNames(as.numeric(synp - syn_a), allw)
+  }
+  ward_eff <- del_all
+  ward_eff[doms] <- del_all[doms] + nr$sw2 / (nr$sw2 + b) * (d - del_all[doms])
+  as.numeric(ward_eff[pd])
 }

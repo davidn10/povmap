@@ -251,6 +251,14 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
       # weights above):  b_i = sigma_eta^2 (1/n_i - 1/N_i) + sum w^2 v / (sum w)^2.
       .hr <- getOption("povmap.boot_ea.hh_row_sorted")
       if (is.numeric(.hr) && length(.hr) == length(fdom)) b_ea <- pmax(.ea_var * (1 / n_i - 1 / N_i) + as.numeric(tapply(w_u^2 * .hr, fdom, sum)) / a_i^2, getOption("povmap.boot_ea.floor", 0.05) * b0)
+      # opt-in guard (default off): options(povmap.boot_ea.guard = TRUE) sets  b_i = max(nested b_i, sigma_e^2 / n_eff,i - sigma_eta^2 / N_i)  (error_sd = the residual sd of the fit,
+      # n_eff = Kish effective number of EA rows of the area). povmap.boot_ea.guard_file = <path> writes the number of areas where the guard binds.
+      if (isTRUE(getOption("povmap.boot_ea.guard"))) {
+        b_g <- pmax(b_ea, b0 - .ea_var / N_i); .bind <- b_g > b_ea + 1e-15
+        .gf <- getOption("povmap.boot_ea.guard_file")
+        if (is.character(.gf) && length(.gf) == 1L) utils::write.csv(data.frame(n_areas = length(b_g), n_bind = sum(.bind), share_bind = mean(.bind), w_share_bind = sum(a_i * .bind) / sum(a_i), mean_b_nested = sum(a_i * b_ea) / sum(a_i), mean_b_guard = sum(a_i * b_g) / sum(a_i), error_sd2 = error_sd^2, ea_var = .ea_var), .gf, row.names = FALSE)
+        b_ea <- b_g
+      }
       noise <- sum(a_i * b_ea) / sum(a_i)
     }
     sb2   <- max(0, var_w - noise)

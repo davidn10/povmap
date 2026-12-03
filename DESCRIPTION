@@ -76,3 +76,5 @@ Suggests:
     graphics,
     lightgbm,
 VignetteBuilder: R.rsp
+RemoteSha: 71986dc6797447b2e5bb9929236ec77ded0da038
+PatchNote: stage 3 candidate B, option povmap.boot_area_var.floor (megb_mse_auxiliar.R); not upstream
