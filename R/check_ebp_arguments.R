@@ -226,10 +226,10 @@ ebp_check2 <- function(threshold, transformation, interval, MSE, boot_type, B,
                          to the argument weights.")))
   }
   if (!is.null(weights_type)) {
-  if (!weights_type %in% c("nlme", "Guadarrama", "nlme_lambda","hybrid","hybrid2")) {
+  if (!weights_type %in% c("nlme", "Guadarrama", "nlme_lambda","hybrid","hybrid2","gls")) {
     stop(strwrap(prefix = " ", initial = "",
-                 "The five options for types of survey weights are
-                 ''hybrid'',''hybrid2'', Guadarrama'', ''nlme'', and ''nlme_lambda''"))
+                 "The options for types of survey weights are
+                 ''gls'', ''hybrid'',''hybrid2'', ''Guadarrama'', ''nlme'', and ''nlme_lambda''"))
   }
   if (transformation %in% c("no", "log", "ordernorm") &&
       weights_type == "nlme_lambda") {
