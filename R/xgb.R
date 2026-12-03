@@ -105,6 +105,79 @@ ht_var_weighted_mean <- function(y, w, g) {
   as.numeric((transform_outcome(p_hi)$y - transform_outcome(p_lo)$y) / (p_hi - p_lo))
 }
 
+# Out-of-fold residual pools for residual_pool = "crossfit". The sample's domains are split at random into `folds`
+# groups; a booster with the same parameters, rounds and (renormalised) training weights is fitted without each group
+# and predicts that group's rows. The pools are then formed exactly as in point_estim_xgb(): resid_total = outcome_t -
+# prediction, the domain pool is its survey-weighted mean by domain, the sub-area pool is resid_total minus that mean.
+# The fold assignment has its own random-number stream (seeded by `seed`); the global state is restored on exit, so the
+# bootstrap draws that follow are the same as with the in-sample pools.
+.xgb_crossfit_pools <- function(smp_X, smp_Y, smp_weight, params, nrounds, fwk, transform_outcome, variance_y, folds, seed, keep = NULL, sub_level = "domain", shift = NULL, shift_scale = "transformed") {
+  smp_Y_t <- transform_outcome(smp_Y)$y
+  het <- if (!is.null(variance_y)) fwk$smp_data[, variance_y]^-0.5 else rep(1, length(smp_weight))
+  w_all <- smp_weight * het
+  dom <- as.character(fwk$smp_data[, fwk$domains])
+  named_folds <- length(folds) > 1L && !is.null(names(folds))        # explicit fold of each domain (named by domain), instead of a random assignment
+  ud <- unique(dom); nf <- if (named_folds) max(as.integer(folds)) else as.integer(folds); K <- min(nf, length(ud))
+  if (K < 2L) stop("residual_pool = \"crossfit\" needs at least 2 sampled domains.", call. = FALSE)
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) saved_seed <- get(".Random.seed", envir = globalenv())
+  on.exit(if (had_seed) assign(".Random.seed", saved_seed, envir = globalenv()) else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv()), add = TRUE)
+  set.seed(seed)
+  fold_of_dom <- if (named_folds) { stopifnot(all(ud %in% names(folds))); setNames(as.integer(folds[ud]), ud) } else setNames(sample(rep_len(seq_len(K), length(ud))), ud)
+  f <- fold_of_dom[dom]
+  oof_by <- function(f, K) {
+    oof <- numeric(length(smp_Y_t))
+    for (k in seq_len(K)) {
+      tr <- f != k
+      fit_k <- xgboost:::xgb.train(
+        data = xgboost:::xgb.DMatrix(data = as.matrix(smp_X[tr, , drop = FALSE]), label = smp_Y_t[tr], weight = w_all[tr] / mean(w_all[tr])),
+        params = params, nrounds = nrounds, verbose = 0)
+      oof[!tr] <- predict(fit_k, as.matrix(smp_X[!tr, , drop = FALSE]))
+    }
+    oof }
+  oof_w <- oof_by(f, K)
+  if (!is.null(shift)) {          # raked out-of-fold predictions: shift (transformed scale, by sub-area, from the fold fit that held the sub-area out) added to the ward-fold prediction
+    sh <- shift[as.character(fwk$smp_data[, fwk$sub_domains])]; if (anyNA(sh)) stop("crossfit_shift: missing for some sub-areas of the sample.", call. = FALSE)
+    if (identical(shift_scale, "logit")) {          # shift on the benchmarking scale: logit of the back-transformed (arcsin) prediction, as logit_raking applies it
+      p <- pmax(1e-7, pmin(1 - 1e-7, sin(pmax(0, pmin(oof_w, pi / 2)))^2)); oof_w <- asin(sqrt(plogis(qlogis(p) + as.numeric(sh))))
+    } else oof_w <- oof_w + as.numeric(sh)          # "transformed": additive on the model scale (log for theil = the ratio benchmark)
+  }
+  resid_total <- smp_Y_t - oof_w
+  resid_total_sub <- resid_total
+  if (identical(sub_level, "subdomain")) {
+    ## sub-area pool from folds of sub-areas (random, ignoring the domain): the booster that predicts a sub-area has not seen it, but has seen
+    ## the other sampled sub-areas of its domain, as when predicting an unsampled sub-area of a sampled domain. (A domain with one sampled
+    ## sub-area is necessarily also unseen.) The domain pool keeps the domain folds.
+    sdid <- as.character(fwk$smp_data[, fwk$sub_domains]); us <- unique(sdid); Ks <- min(nf, length(us))
+    set.seed(seed + 1L)
+    fs <- setNames(sample(rep_len(seq_len(Ks), length(us))), us)[sdid]
+    resid_total_sub <- smp_Y_t - oof_by(fs, Ks)
+  }
+  wt <- fwk$smp_data[, fwk$smp_weights]
+  g <- fwk$smp_data[, fwk$domains]
+  if (!is.null(keep)) { resid_total <- resid_total[keep]; resid_total_sub <- resid_total_sub[keep]; wt <- wt[keep]; g <- g[keep] }   # the rows point_estim_xgb() keeps (its join drops sample rows whose cell is not in pop_data)
+  dm <- collapse:::fmean(resid_total, g = g, w = wt)
+  dms <- if (identical(sub_level, "subdomain")) collapse:::fmean(resid_total_sub, g = g, w = wt) else dm
+  list(resid_sub_domains = resid_total_sub - as.numeric(dms[match(as.character(g), names(dms))]),
+       resid_domains = as.numeric(dm), domains = names(dm))
+}
+
+# Replace the in-sample residual pools of one point fit by the out-of-fold ones (the in-sample ones are kept under
+# *_insample). Everything else in the fit, including the point-estimate path, is untouched.
+.xgb_apply_crossfit <- function(fit, smp_X, smp_Y, smp_weight, params, nrounds, fwk, transform_outcome, variance_y, folds, seed, sub_level = "domain", shift = NULL, shift_scale = "transformed") {
+  ## point_estim_xgb() joins the sample to the population cells by sub_domains (inner join): sample rows whose cell is not in
+  ## pop_data are dropped from its residual pools, the rest keep the sample's order. The out-of-fold pools use the same rows.
+  keep <- fwk$smp_data[, fwk$sub_domains] %in% fit$sub_predictions[, fwk$sub_domains]
+  if (length(fit$wt_sub_domains) != sum(keep) || !isTRUE(all.equal(as.numeric(fit$wt_sub_domains), as.numeric(fwk$smp_data[keep, fwk$smp_weights]))))
+    stop("residual_pool = \"crossfit\": the sample rows of the fit are not in the order of the sample data.", call. = FALSE)
+  cf <- .xgb_crossfit_pools(smp_X, smp_Y, smp_weight, params, nrounds, fwk, transform_outcome, variance_y, folds, seed, keep = if (all(keep)) NULL else keep, sub_level = sub_level, shift = shift, shift_scale = shift_scale)
+  fit$resid_sub_domains_insample <- fit$resid_sub_domains
+  fit$resid_domains_insample <- fit$resid_domains
+  fit$resid_sub_domains <- cf$resid_sub_domains
+  fit$resid_domains <- cf$resid_domains[match(fit$domains, cf$domains)]
+  fit
+}
+
 # Population-weighted mean of a per-cell bootstrap quantity within each domain.
 # collapse::fmean() reads g = NULL as "no grouping" and w = NULL as "no
 # weights", so a grouping or weight looked up with $ by a column name the data
@@ -415,6 +488,28 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   \code{interval_scale} (on the transformation scale for \code{"transformed"}).
 #'   The unbenchmarked interval is the spread of the simulated truth around the
 #'   estimate, not an error interval, and is not affected.
+#' @param residual_pool where the residual bootstrap draws its residuals from.
+#'   \code{"insample"} (the default, as before) uses the fitted booster's
+#'   residuals on the rows it was trained on. A booster fits its training rows
+#'   better than new ones, so these residuals are smaller than real prediction
+#'   errors and the simulated populations, hence the intervals, are too tight.
+#'   \code{"crossfit"} uses out-of-fold residuals instead: the sample's domains
+#'   are split at random into \code{crossfit_folds} groups, a booster with the
+#'   same hyperparameters and weights is fitted without each group, and the
+#'   group's residuals are taken from that booster. Only the pools the bootstrap
+#'   draws the simulated populations from change (the sub-area and the domain
+#'   pool, both re-formed from the out-of-fold residuals as for the in-sample
+#'   ones); the point estimate, its smearing draws and the replicate refits are
+#'   unchanged, so point estimates are identical and the cost is
+#'   \code{crossfit_folds} extra fits (per configuration). Used by the residual
+#'   bootstrap only.
+#' @param crossfit_shift optional numeric vector named by sub-area (transformed scale): added to the ward-fold out-of-fold predictions before the ward pool is formed (raked out-of-fold pool); de{crossfit_folds} may be a vector named by domain giving each domain's fold.
+#' @param crossfit_sub_level folds for the sub-area pool of de{residual_pool = "crossfit"}: de{"domain"} (default) uses the
+#'   domain folds for every pool; de{"subdomain"} forms the sub-area pool from folds of sub-areas (the domain pool keeps the domain folds).
+#' @param crossfit_folds number of folds for \code{residual_pool = "crossfit"};
+#'   capped at the number of sampled domains. Defaults to 10. The fold
+#'   assignment uses its own random-number stream (seeded by \code{seed}) and
+#'   leaves the global state as it found it.
 #' @importFrom purrr as_vector
 #' @importFrom collapse fmean
 #' @importFrom foreach foreach %dopar% %do%
@@ -505,6 +600,11 @@ xgb <- function(fixed,
                 interval_scale = c("natural", "transformed"),
                 keep_replicates = FALSE,
                 interval_method = c("basic", "plus"),
+                residual_pool = c("insample", "crossfit"),
+                crossfit_folds = 10L,
+                crossfit_sub_level = c("domain", "subdomain"),
+                crossfit_shift = NULL,
+                crossfit_shift_scale = c("transformed", "logit"),
                 ...){
 
   #1. Initialize
@@ -512,6 +612,11 @@ xgb <- function(fixed,
   smearing <- match.arg(smearing)
   interval_scale <- match.arg(interval_scale)
   interval_method <- match.arg(interval_method)
+  residual_pool <- match.arg(residual_pool)
+  crossfit_sub_level <- match.arg(crossfit_sub_level)
+  crossfit_shift_scale <- match.arg(crossfit_shift_scale)
+  if (residual_pool == "crossfit" && (!is.numeric(crossfit_folds) || (length(crossfit_folds) != 1L && is.null(names(crossfit_folds))) || any(crossfit_folds < 2 & length(crossfit_folds) == 1L)))
+    stop("crossfit_folds must be a single number >= 2.")
   if (interval_scale == "transformed") {
     if (isTRUE(boot_estimates)) stop("interval_scale = \"transformed\" is not available with boot_estimates = TRUE.")
     interval_fns <- .interval_scale_fns(transformation)   # stops for transformations without a bounded, invertible form
@@ -693,6 +798,21 @@ xgb <- function(fixed,
   ### write predictions to file if needed
   if (!is.null(ydump)) {
     saveRDS(xgb_model$sub_predictions, ydump)
+  }
+
+  ## residual_pool = "crossfit": the pools the residual bootstrap draws from become out-of-fold (see .xgb_crossfit_pools).
+  ## Only these pools change; the point-estimate path, the smearing draws and the replicate refits do not.
+  if (residual_pool == "crossfit" && isTRUE(bootstrap) && bootstrap_type == "residual") {
+    smp_w_fit <- smp_weights_rescaled / mean(smp_weights_rescaled)
+    if (is.null(configs)) {
+      xgb_model <- .xgb_apply_crossfit(xgb_model, X_smp_xgb, sub_domains_direct$outcome, smp_w_fit, params, nrounds, fwk,
+                                       transform_outcome, variance_y, crossfit_folds, seed, crossfit_sub_level, crossfit_shift, crossfit_shift_scale)
+    } else {
+      for (k in seq_len(nrow(configs)))
+        cfg_fits[[k]] <- .xgb_apply_crossfit(cfg_fits[[k]], X_smp_xgb, sub_domains_direct$outcome, smp_w_fit, cfg_params[[k]], configs$nrounds[k],
+                                             fwk, transform_outcome, variance_y, crossfit_folds, seed, crossfit_sub_level, crossfit_shift, crossfit_shift_scale)
+      xgb_model <- cfg_fits[[1]]
+    }
   }
 
   resid_sub_domains <- xgb_model$resid_sub_domains
