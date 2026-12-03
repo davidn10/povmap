@@ -5,7 +5,7 @@
 #' Function \code{map_plot} creates spatial visualizations of the estimates
 #' obtained by small area estimation methods or direct estimation.
 #'
-#' @param object an object of type emdi, containing the estimates to be
+#' @param object an object of type povmap, containing the estimates to be
 #' visualized.
 #' @param indicator optional character vector that selects which indicators
 #' shall be returned: (i) all calculated indicators ("all");
@@ -17,7 +17,7 @@
 #' defined as argument for model-based approaches (see also \code{\link{ebp}})
 #' and do not appear in groups of indicators even though these might belong to
 #' one of the groups. If the \code{model} argument is of type "fh",
-#' indicator can be set to "all", "Direct", FH", or "FH_Bench" (if emdi
+#' indicator can be set to "all", "Direct", FH", or "FH_Bench" (if povmap
 #' object is overwritten by function benchmark). Defaults to "all".
 #' @param MSE optional logical. If \code{TRUE}, the MSE is also visualized.
 #' Defaults to \code{FALSE}.
@@ -53,8 +53,8 @@
 #' data("eusilcA_pop")
 #' data("eusilcA_smp")
 #'
-#' # Generate emdi object with additional indicators; here via function ebp()
-#' emdi_model <- ebp(
+#' # Generate povmap object with additional indicators; here via function ebp()
+#' povmap_model <- ebp(
 #'   fixed = eqIncome ~ gender + eqsize + cash +
 #'     self_empl + unempl_ben + age_ben + surv_ben + sick_ben +
 #'     dis_ben + rent + fam_allow + house_allow + cap_inv +
@@ -69,7 +69,7 @@
 #'
 #' # Create map plot for mean indicator - point and MSE estimates but no CV
 #' map_plot(
-#'   object = emdi_model, MSE = TRUE, CV = FALSE,
+#'   object = povmap_model, MSE = TRUE, CV = FALSE,
 #'   map_obj = shape_austria_dis, indicator = c("Mean"),
 #'   map_dom_id = "PB"
 #' )
@@ -78,11 +78,11 @@
 #' # file
 #'
 #' # First find the right order
-#' dom_ord <- match(shape_austria_dis$PB, emdi_model$ind$Domain)
+#' dom_ord <- match(shape_austria_dis$PB, povmap_model$ind$Domain)
 #'
 #' # Create the mapping table based on the order obtained above
 #' map_tab <- data.frame(
-#'   pop_data_id = emdi_model$ind$Domain[dom_ord],
+#'   pop_data_id = povmap_model$ind$Domain[dom_ord],
 #'   shape_id = shape_austria_dis$BKZ
 #' )
 #'
@@ -90,7 +90,7 @@
 #' # using the numerical domain identifiers of the shape file
 #'
 #' map_plot(
-#'   object = emdi_model, MSE = FALSE, CV = TRUE,
+#'   object = povmap_model, MSE = FALSE, CV = TRUE,
 #'   map_obj = shape_austria_dis, indicator = c("Mean"),
 #'   map_dom_id = "BKZ", map_tab = map_tab
 #' )
@@ -237,18 +237,18 @@ plot_real <- function(object,
     if (any(is.na(matcher))) {
       if (all(is.na(matcher))) {
         stop(strwrap(prefix = " ", initial = "",
-                     "Domain of EMDI and Map object do not match. Try using
+                     "Domain of povmap and Map object do not match. Try using
                      map_tab"))
       } else {
         warning(strwrap(prefix = " ", initial = "",
-                        "Not all Domains of EMDI and Map object could be
+                        "Not all Domains of povmap and Map object could be
                         matched. Try using map_tab"))
       }
     }
     map_data <- map_data[matcher, ]
   }
 
-  map_obj <- merge(x = map_obj, y = map_data)
+  map_obj <- merge(x = map_obj, y = map_data,by.x=map_dom_id,by.y="Domain",all.x=T)
 
   indicator <- colnames(map_data)
   indicator <- indicator[!(indicator %in% c("Domain", map_dom_id))]

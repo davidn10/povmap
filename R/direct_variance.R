@@ -7,6 +7,7 @@ direct_variance <- function(direct_estimator,
                             design,
                             indicator,
                             HT,
+                            HTmethod, 
                             bootType,
                             B = B,
                             seed,
@@ -28,9 +29,9 @@ direct_variance <- function(direct_estimator,
   # thus n
   haveWeights <- !is.null(weights)
   if (!is.null(weights))
-    weights <- smp_data[, weights]
+    weights_vec <- smp_data[, weights]
   if (is.null(weights)) {
-    weights <- rep.int(1, n)
+    weights_vec <- rep.int(1, n)
   }
 
   # not sure how to use design but I also didnt know if we want to delete it
@@ -59,7 +60,7 @@ direct_variance <- function(direct_estimator,
     if (!is.numeric(X_calib))
       stop("'X_calib' must be a numeric matrix")
     if (is.null(totals)) {
-      totals <- apply(X_calib, 2, function(i) sum(i * weights))
+      totals <- apply(X_calib, 2, function(i) sum(i * weights_vec))
     }
     if (!is.numeric(totals))
       stop("'totals' must be of type numeric")
@@ -70,35 +71,69 @@ direct_variance <- function(direct_estimator,
 
   # Define part of data set that is used in the functions for calibration
   smp_data <- data.frame(y = y)
-  smp_data$weight <- weights
+  smp_data$weight <- weights_vec
   smp_data$Domain <- smp_domains
 
   # separate code for HT estimation
   if (HT == TRUE) {
 
     domain_var <- function(df) {
+      # aply formula var = sum(w)^-2*sum(w*(w-1)*Y^2)
+      # first column of df is y, second column of df is weights 
       tosum <- df[,2] * (df[,2]-1) * df[,1]^2
       return(sum(df[,2])^-2 * sum(tosum))
     }
-
+    approx_var_est_wrapper <- function(y,pik,method,data) {
+      var <- suppressMessages(approx_var_est(y=y,pik=pik,method=method))
+      return(var)
+    }
+    
+    
     if (indicator_name == "Mean") {
       smp_data$indicator <- smp_data$y
     }
     else if (indicator_name == "Head_Count") {
       smp_data$indicator <- as.integer(smp_data$y < threshold)
     }
+    else if (indicator_name == "Poverty_Gap") {
+      smp_data$indicator <- ((threshold-smp_data$y)/threshold)*(smp_data$y < threshold)
+    }
+    
+    else if (indicator_name == "Gini") {
+      sumweight <- sum(smp_data$weight)
+      sumwy <- sum(smp_data$weight*smp_data$y)
+      smp_data$indicator <-  ((2*smp_data$y*sumweight-smp_data$y*smp_data$weight)/sumwy)-1  
+        }
+    
     else {
       smp_data$indicator <- NA
     }
 
+    if (HTmethod=="Simple" & min(is.na(smp_data$indicator)==0)) {
     var <- as.vector(by(data = smp_data[c("indicator","weight")],
                         INDICES = smp_data$Domain,
                         FUN = domain_var))
+    }
+    else if (min(is.na(smp_data$indicator)==0)) {
 
+      
+      pik <- 1/weights_vec
+      var <- as.vector(by(data = smp_data[c("indicator")],
+                          INDICES = smp_data$Domain,
+                          FUN = approx_var_est_wrapper,
+                          y=smp_data$indicator, 
+                          pik=pik,
+                          method=HTmethod
+      ))
+    sumwbydomain <- by(data=smp_data[,"weight"],INDICES=smp_data$Domain,FUN=sum)
+      var <- var/(sumwbydomain^2)
+    }
+    else {
+      var <- rep(NA,length(unique(smp_data$Domain)))
+    }
     varByDomain <- data.frame(Domain = rs, var = var)
-    indicator$varMethod <- "HT"
+    indicator$varMethod <- paste0("HT_",HTmethod)
   }
-
   else {
 
     # set seed for bootstrap

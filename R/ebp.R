@@ -166,10 +166,10 @@
 #' @param Ydump a string specifying the name of a .csv file to save all simulated
 #' values of the dependent value, model predictions, and error terms used for
 #' point estimation.
-#' @return An object of class "ebp", "emdi" that provides estimators for
+#' @return An object of class "ebp", "povmap" that provides estimators for
 #' regional disaggregated indicators and optionally corresponding MSE estimates.
 #' Several generic functions have methods for the returned object. For a full
-#' list and descriptions of the components of objects of class "emdi",
+#' list and descriptions of the components of objects of class "povmap",
 #' see \code{\link{emdiObject}}.
 #' @details For Monte-Carlo approximations and in the parametric bootstrap
 #' approach random number generation is used. Thus, a seed is set by the
@@ -534,6 +534,6 @@ ebp <- function(fixed,
   if (cpus > 1 && parallel_mode != "socket") {
     RNGkind(RNG_kind[1]) # restoring RNG type
   }
-  class(ebp_out) <- c("ebp", "emdi")
+  class(ebp_out) <- c("ebp", "povmap")
   return(ebp_out)
 }
