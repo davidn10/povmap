@@ -12,8 +12,10 @@
 # This function is called within the EBP-function and the agruments benchmark
 # and benchmark_type are documented there.
 
+# .cache: optional environment for callers that benchmark many replicates of one fit (megb's bootstrap). The domain list and the domain -> benchmark-group
+# crosswalk depend only on framework$pop_data, so they are computed on the first call and reused; the values are the ones computed without the cache.
 benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
-                                 benchmark_type, benchmark_level,benchmark_weights = NULL) {
+                                 benchmark_type, benchmark_level,benchmark_weights = NULL, .cache = NULL) {
 
   # Alignment guard. The point estimates must carry their domain labels (point_estim$ind$Domain): they are matched
   # to domains BY NAME below, so their order is free, but they must cover exactly the domains of pop_data, once each.
@@ -24,7 +26,8 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
          "estimates are matched to domains by name, never by position.")
   }
   .pe_dom  <- as.character(point_estim$ind$Domain)
-  .pop_dom <- as.character(unique(framework$pop_data[[framework$domains]]))
+  .pop_dom <- if (!is.null(.cache) && !is.null(.cache$pop_dom)) .cache$pop_dom else as.character(unique(framework$pop_data[[framework$domains]]))
+  if (!is.null(.cache) && is.null(.cache$pop_dom)) .cache$pop_dom <- .pop_dom
   if (length(.pe_dom) != length(point_estim$ind$Mean) || anyDuplicated(.pe_dom) || !setequal(.pe_dom, .pop_dom)) {
     stop(sprintf(paste0("benchmark_xgb_level: the labelled point estimates do not ",
       "cover the domains of pop_data[['%s']] exactly once (%d labels, %d domains, %d not in pop_data)."),
@@ -47,10 +50,12 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   dom_labels <- .pe_dom
   benchmark_df <- data.frame(point_estim$ind$Mean, dom_labels, 1:length(point_estim$ind$Mean))
   colnames(benchmark_df) <- c("point_estim",framework$domains,"order")
-  crosswalk <- data.frame(unique(framework$pop_data[,c(framework$domains,benchmark_level)]))
-
-
-  colnames(crosswalk) <- c(framework$domains,benchmark_level)
+  crosswalk <- if (!is.null(.cache) && !is.null(.cache$crosswalk)) .cache$crosswalk else {
+    cw <- data.frame(unique(framework$pop_data[,c(framework$domains,benchmark_level)]))
+    colnames(cw) <- c(framework$domains,benchmark_level)
+    if (!is.null(.cache)) .cache$crosswalk <- cw
+    cw
+  }
   benchmark_df <- merge(benchmark_df,crosswalk,by=framework$domains,all.x=T,sort=F)
   benchmark_df <- merge(benchmark_df,benchmark_,by=benchmark_level,all.x=T,sort=F)
   # unfortunately because it is a many to one merge the sort order is not preserved, so we need to reorder by hand
@@ -91,6 +96,33 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
       if (is.na(target)) {
         benchmark_df$xgb_bench[idx] <- benchmark_df$point_estim[idx]
         next
+      }
+      # Agresti-Coull boundary target (NOT upstream, opt-in; default off = unchanged): options(povmap.bench_boundary_ac = <named numeric vector, design-effective n per benchmark group>)
+      # replaces a target at or below eps / at or above 1 - eps by (n p + 2) / (n + 4), p the target clipped to [0, 1], and rakes to it (the clamp of the ward predictions is unchanged).
+      # Applies to the real fit and to every replicate, which both come through here. Groups without an n keep the boundary rule below.
+      .ac_n <- getOption("povmap.bench_boundary_ac")
+      # Default ON (2026-11-05): when the option is unset, n is the Kish effective sample size of the sample weights in the benchmark group, divided by the pooled DEFF (at least 1) of options(povmap.bench_boundary_deff) (scalar), else computed from options(povmap.bench_boundary_se) (named direct SEs per group), else 1. Opt out with options(povmap.bench_boundary_ac = FALSE). A supplied named vector overrides.
+      if (is.null(.ac_n)) {
+        if (is.null(.cache$ac_n)) {
+          .sw <- if (is.null(framework$smp_weights)) rep(1, nrow(framework$smp_data)) else framework$smp_data[[framework$smp_weights]]; .sg <- as.character(framework$smp_data[[benchmark_level]])
+          .dd <- getOption("povmap.bench_boundary_deff")
+          .se <- getOption("povmap.bench_boundary_se")
+          if (is.null(.dd) && !is.null(.se)) {
+            # pooled DEFF as in the overnight runs: deff_g = se_g^2 * neff_g / (p_g (1 - p_g)), median over groups with 0.02 < p < 0.98, at least 1
+            .neff <- tapply(.sw, .sg, function(w) { w <- w[is.finite(w)]; sum(w)^2 / sum(w^2) })
+            .pg <- tapply(seq_along(.sw), .sg, function(i) stats::weighted.mean(framework$smp_data[[paste0(fixed[2])]][i], .sw[i], na.rm = TRUE))
+            .sev <- as.numeric(.se[names(.neff)]); .dg <- .sev^2 * as.numeric(.neff) / (as.numeric(.pg) * (1 - as.numeric(.pg)))
+            .ok <- is.finite(.dg) & as.numeric(.pg) > 0.02 & as.numeric(.pg) < 0.98
+            .dd <- if (any(.ok)) max(stats::median(.dg[.ok]), 1) else 1
+          }
+          if (is.null(.dd)) .dd <- 1   # no design information in the package: supply povmap.bench_boundary_deff or povmap.bench_boundary_se
+          .dd <- max(.dd, 1e-8)
+          .cache$ac_n <- tapply(.sw, .sg, function(w) { w <- w[is.finite(w)]; max(sum(w)^2 / sum(w^2) / .dd, 1) })
+        }
+        .ac_n <- .cache$ac_n
+      } else if (isFALSE(.ac_n)) .ac_n <- NULL
+      if (!is.null(.ac_n) && (target <= eps || target >= 1 - eps) && !is.na(.ac_n[as.character(lev)]) && is.finite(.ac_n[as.character(lev)])) {
+        .nn <- as.numeric(.ac_n[as.character(lev)]); target <- (.nn * min(max(target, 0), 1) + 2) / (.nn + 4)
       }
       # Boundary targets: logit raking cannot reach exactly 0 or 1
       if (target <= eps) {
