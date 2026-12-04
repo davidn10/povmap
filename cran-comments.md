@@ -6,8 +6,9 @@ It also adds the new estimation functions developed since 1.0.1.
 
 DRAFT. The items in brackets must be filled in before submission.
 
-* Maintainer. [Confirm who maintains the package. If it changes from Nora
-  Würz to David Newhouse, Nora Würz must confirm the change to CRAN by email.]
+* Maintainer. The maintainer changes from Ifeanyi Edochie, the maintainer of
+  version 1.0.1, to David Newhouse. Ifeanyi Edochie remains an author.
+  [Ifeanyi Edochie must confirm the change to CRAN by email when CRAN asks.]
 * Version. [1.0.8.9001 is a development version. Set a release version such as
   1.1.0, and update the Date field.]
 

@@ -3,8 +3,8 @@ Title: Extension to the 'emdi' Package
 Version: 1.0.8.9001
 Date: 2026-10-20
 Authors@R: c(person("Ifeanyi", "Edochie", role="aut", email = "iedochie@worldbank.org"),
-  person("David", "Newhouse", role="aut", email = "dnewhouse@worldbank.org"), 
-  person("Nora", "Würz", role=c("aut", "cre"), email = "nora.wuerz@uni-bamberg.de"), 
+  person("David", "Newhouse", role=c("aut", "cre"), email = "dnewhouse@worldbank.org"), 
+  person("Nora", "Würz", role="aut", email = "nora.wuerz@uni-bamberg.de"), 
   person("Timo", "Schmid", role="aut", email = "timo.schmid@fu-berlin.de"))
 Description: The R package 'povmap' supports small area estimation of means and 
   poverty headcount rates. It adds several new features to the 'emdi' package
