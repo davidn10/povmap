@@ -85,6 +85,15 @@
 #'   \eqn{\sigma_b^2} trajectory (\code{megb_model$iterations_used}) before relying on it.
 #' @param em_tol the EM stopping tolerance on the relative change of the log-likelihood.
 #'   Default \code{1e-04}.
+#' @param em_stop when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
+#'   default) stops once the log-likelihood has set no new maximum for 5 iterations, or
+#'   when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
+#'   often cycles without converging, and then only \code{"plateau"} stops it early.
+#'   The model is fitted by the megb package (see \code{megb::megb_control}).
+#' @param em_combine which EM iterates give the predictions. \code{"average"} (the
+#'   default) averages the last 5 iterates, \code{"last"} uses the final iterate and
+#'   \code{"best"} the iterate with the highest log-likelihood. The leaves_only
+#'   bootstrap builds on the fold models of the last iterate kept.
 #' @param perturb_benchmark logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 #'   bootstrap replicates are perturbed by the sampling error of the benchmark target,
 #'   exactly as in \code{\link{xgb}}: after the bootstrap, a draw from
@@ -373,6 +382,8 @@ megb <- function(fixed,
                  cv_nfold         = getOption("megb.cv_nfold", 10L),
                  em_maxit         = 25L,
                  em_tol           = 1e-04,
+                 em_stop          = c("plateau", "tolerance"),
+                 em_combine       = c("average", "last", "best"),
                  perturb_benchmark = FALSE,
                  benchmark_target_se = NULL,
                  allow_zero_benchmark_se = FALSE,
@@ -392,6 +403,8 @@ megb <- function(fixed,
   arcsin_backtransform <- match.arg(arcsin_backtransform)
   boot_area_var   <- match.arg(boot_area_var)
   boot_synthetic  <- isTRUE(boot_synthetic)
+  em_stop         <- match.arg(em_stop)
+  em_combine      <- match.arg(em_combine)
   if (boot_synthetic && !mse) stop("boot_synthetic = TRUE needs mse = TRUE.")
   cv_folds        <- match.arg(cv_folds, c("domain", "rows"))
   if (!is.logical(early_stopping) || length(early_stopping) != 1L || is.na(early_stopping))
@@ -570,6 +583,8 @@ megb <- function(fixed,
     keep_fold_models = mse && bootstrap_refit == "leaves_only" && gbm_engine == "xgboost",
     em_maxit        = em_maxit,
     em_tol          = em_tol,
+    em_stop         = em_stop,
+    em_combine      = em_combine,
     ...
   )
 
@@ -593,10 +608,14 @@ megb <- function(fixed,
 
   # ── 6. Back-transform unit predictions and aggregate to domain level ──────────
   unit_preds_pop      <- megb_fit$unit_preds_all       # columns: unit_preds, dom_name
+  # conditional random-effect variances: from the megb package fit (averaged over
+  # the EM iterates the prediction averages over), or from the random-effect fit
+  .megb_re_src <- if (!is.null(megb_fit$megb_model$megb_fit)) megb_fit$megb_model$megb_fit
+                  else megb_fit$megb_model$effect_model
   # Conditional variance of each domain's random effect (sigma_b^2 for unsampled domains,
   # the BLUP's prediction variance for sampled ones), from the same lmer fit that predicts
   # the random effect; added to sigma2_e in the back-transformation.
-  re_cv_dom <- .megb_re_var(corrected_bt, megb_fit$megb_model$effect_model, all_levels)
+  re_cv_dom <- .megb_re_var(corrected_bt, .megb_re_src, all_levels)
   re_cv_row <- as.numeric(re_cv_dom[match(as.character(unit_preds_pop$dom_name), all_levels)])
   unit_preds_pop$hat  <- corrected_bt(unit_preds_pop$unit_preds, re_cv_row)
 
@@ -890,7 +909,7 @@ megb <- function(fixed,
       ErrorTolerance         = em_tol,
       MaxIterations          = em_maxit,
       cov_names              = megb_fit$cov_names_proc,
-      gradient_params        = gradient_params,
+      gradient_params        = megb_fit$gradient_params,   # with defaults filled in (NULL failed in the full refit)
       formula_random_effects = megb_fit$formula_random_effects,
       bootstrap_cores        = bootstrap_cores,
       seed                   = seed,
@@ -916,7 +935,9 @@ megb <- function(fixed,
       predict_unsampled      = predict_unsampled,
       bench_star             = bench_star,
       boot_area_var          = boot_area_var,
-      boot_synthetic         = boot_synthetic
+      boot_synthetic         = boot_synthetic,
+      em_stop                = em_stop,
+      em_combine             = em_combine
     )
   }
 
@@ -1164,7 +1185,7 @@ megb <- function(fixed,
     # synthetic prediction per area; the input of megb_level_calibration() (MEGB_BOOT_FIX_PREREG_v8_final.md, option A)
     if (boot_synthetic && !is.null(mse_estimated$synth_boot_orig)) {
       sy_dom <- as.character(mse_estimated$domains)
-      re_syn <- .megb_re_var(corrected_bt, megb_fit$megb_model$effect_model, rep(".synthetic.", nrow(unit_preds_pop)))
+      re_syn <- .megb_re_var(corrected_bt, .megb_re_src, rep(".synthetic.", nrow(unit_preds_pop)))
       h_syn  <- corrected_bt(unit_preds_pop$gb_pop, re_syn)
       sy_pt  <- if (!is.null(pop_weights)) tapply(h_syn * pw, unit_preds_pop$dom_name, sum) / tapply(pw, unit_preds_pop$dom_name, sum)
                 else tapply(h_syn, unit_preds_pop$dom_name, mean)
