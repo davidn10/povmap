@@ -353,7 +353,9 @@
 #'   smp_data = eusilcA_smp,
 #'   pop_data = eusilcA_pop,
 #'   domains  = "district",
-#'   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3)
+#'   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3, nthread = 1),
+#'   # few bootstrap replicates on one core keep the example fast
+#'   B = 5, bootstrap_cores = 1
 #' )
 #'
 #' estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)

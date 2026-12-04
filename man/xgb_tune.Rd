@@ -296,7 +296,11 @@ xgb_tune_model <- xgb_tune(fixed = eqIncome ~ eqsize + cash + self_empl +
                            dis_ben + rent + fam_allow + house_allow +
                            cap_inv + tax_adj + district,
                            smp_data = eusilcA_smp,
-                           domains = "district")
+                           domains = "district",
+                           # a small grid and three folds keep the example fast
+                           folds = 3, nround = 50, max_depth = 3,
+                           colsample_bytree = 0.8, min_child_weight = 5,
+                           lambda = 1)
 }
 }
 \references{
