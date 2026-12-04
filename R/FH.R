@@ -156,7 +156,7 @@
 #' for regional disaggregated indicators like means and ratios and optionally
 #' corresponding MSE estimates. Several generic functions have methods for the
 #' returned object. For a full list and descriptions of the components of
-#' objects of class "emdi", see \code{\link{emdiObject}}.
+#' objects of class "emdi", see \code{\link{povmapObject}}.
 #' @details In the bootstrap approaches, random number generation is used. Thus,
 #' a seed is set by the argument \code{seed}. \cr \cr
 #' Out-of-sample EBLUPs are available for all area-level models except for the

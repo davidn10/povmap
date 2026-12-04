@@ -36,6 +36,8 @@ megb(
   cv_nfold = getOption("megb.cv_nfold", 10L),
   em_maxit = 25L,
   em_tol = 1e-04,
+  em_stop = c("plateau", "tolerance"),
+  em_combine = c("average", "last", "best"),
   perturb_benchmark = FALSE,
   benchmark_target_se = NULL,
   allow_zero_benchmark_se = FALSE,
@@ -312,6 +314,17 @@ boosting the rule is often not met and the fit runs to \code{em_maxit}; check th
 \item{em_tol}{the EM stopping tolerance on the relative change of the log-likelihood.
 Default \code{1e-04}.}
 
+\item{em_stop}{when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
+default) stops once the log-likelihood has set no new maximum for 5 iterations, or
+when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
+often cycles without converging, and then only \code{"plateau"} stops it early.
+The model is fitted by the megb package (see \code{megb::megb_control}).}
+
+\item{em_combine}{which EM iterates give the predictions. \code{"average"} (the
+default) averages the last 5 iterates, \code{"last"} uses the final iterate and
+\code{"best"} the iterate with the highest log-likelihood. The leaves_only
+bootstrap builds on the fold models of the last iterate kept.}
+
 \item{perturb_benchmark}{logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 bootstrap replicates are perturbed by the sampling error of the benchmark target,
 exactly as in \code{\link{xgb}}: after the bootstrap, a draw from
@@ -346,6 +359,29 @@ found that the exact form overshoots near zero and biases low-prevalence areas u
 form raised sampled-area coverage by 0.06 to 0.16 and cut that bias by about three quarters at no
 RMSE cost. The default is unchanged for now. The result then holds \code{arcsin_backtransform =
 "plain"}.}
+
+\item{benchmark}{the input depends on the type of benchmarking, as in \code{\link{xgb}}.
+Either a named vector of fixed benchmark values for \code{"Mean"} and
+\code{"Head_Count"}, a data.frame of values at \code{benchmark_level}, or a
+character vector of indicator names for internal benchmarking with the survey
+weights. Defaults to \code{NULL}, which means no benchmarking.}
+
+\item{benchmark_type}{a character indicating the type of benchmarking, as in
+\code{\link{xgb}}. Defaults to \code{"ratio"}.}
+
+\item{benchmark_level}{a character string with the name of the variable that gives the
+level at which benchmarking is performed. It must be present in the sample and
+population data. Defaults to \code{NULL}.}
+
+\item{benchmark_weights}{the name of the variable containing benchmark weights.
+Defaults to \code{NULL}.}
+
+\item{weightedBS}{logical. If \code{TRUE} and \code{smp_weights} is supplied, bootstrap
+residuals are drawn with probabilities proportional to the weights. If
+\code{FALSE}, they are drawn with equal probability. Defaults to \code{TRUE}.}
+
+\item{cpus}{number of cores for the bootstrap. If not \code{NULL}, it overrides
+\code{bootstrap_cores}. Defaults to \code{NULL}.}
 
 \item{...}{additional arguments forwarded to \code{MEGB::megb}.}
 }
@@ -400,7 +436,9 @@ megb_model <- megb(
   smp_data = eusilcA_smp,
   pop_data = eusilcA_pop,
   domains  = "district",
-  gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3)
+  gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3, nthread = 1),
+  # few bootstrap replicates on one core keep the example fast
+  B = 5, bootstrap_cores = 1
 )
 
 estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)

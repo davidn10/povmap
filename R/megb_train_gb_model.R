@@ -201,12 +201,12 @@ train_gbmodel <- function(model_type, features_train, response_train,
     },
 
     "catboost" = {
-      if (!requireNamespace("catboost", quietly = TRUE))
+      if (!.has_catboost())
         stop("Package 'catboost' is required for gbm_engine = 'catboost'.")
-      train_pool <- catboost::catboost.load_pool(data = features_train, label = response_train,
+      train_pool <- .catboost_fun("catboost.load_pool")(data = features_train, label = response_train,
                                                  weight = if (!is.null(weights)) as.numeric(weights) else NULL)
 
-      cv <- catboost::catboost.cv(pool = train_pool, params = params,
+      cv <- .catboost_fun("catboost.cv")(pool = train_pool, params = params,
                                    early_stopping_rounds = 10, ...)
 
       numeric_cols <- vapply(cv, is.numeric, logical(1))
@@ -214,8 +214,8 @@ train_gbmodel <- function(model_type, features_train, response_train,
       best_iter    <- which.min(cv[[metric_col]])
       params$iterations <- best_iter
 
-      booster    <- catboost::catboost.train(learn_pool = train_pool, params = params)
-      pred_train <- as.numeric(catboost::catboost.predict(booster, train_pool))
+      booster    <- .catboost_fun("catboost.train")(learn_pool = train_pool, params = params)
+      pred_train <- as.numeric(.catboost_fun("catboost.predict")(booster, train_pool))
       eval_log   <- cv
       if (!("iter" %in% names(eval_log))) eval_log$iter <- seq_len(nrow(eval_log))
 
@@ -246,4 +246,16 @@ train_gbmodel <- function(model_type, features_train, response_train,
   booster <- xgboost::xgb.train(data = dtrain, params = deferred$params,
                                 nrounds = deferred$nrounds, verbose = 0)
   list(boosting = booster, prediction = stats::predict(booster, dtrain))
+}
+
+# 'catboost' is not on CRAN, so it cannot be declared in DESCRIPTION.
+# Its functions are looked up at run time, after requireNamespace() has
+# confirmed that the package is installed.
+.catboost_fun <- function(name) {
+  getExportedValue("catboost", name)
+}
+
+.has_catboost <- function() {
+  pkg <- "catboost"
+  requireNamespace(pkg, quietly = TRUE)
 }

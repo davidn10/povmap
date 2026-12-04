@@ -49,10 +49,10 @@ gbm_predict <- function(model, smp_data, pop_data, Y, dom_name, gbm_engine, cov_
     "catboost" = {
       df_smp   <- smp_data[, cov_names, drop = FALSE]
       df_pop   <- pop_data[, cov_names, drop = FALSE]
-      pool_smp <- catboost::catboost.load_pool(data = df_smp)
-      pool_pop <- catboost::catboost.load_pool(data = df_pop)
-      gb_smp   <- as.numeric(catboost::catboost.predict(model$boosting, pool_smp))
-      gb_pop   <- as.numeric(catboost::catboost.predict(model$boosting, pool_pop))
+      pool_smp <- .catboost_fun("catboost.load_pool")(data = df_smp)
+      pool_pop <- .catboost_fun("catboost.load_pool")(data = df_pop)
+      gb_smp   <- as.numeric(.catboost_fun("catboost.predict")(model$boosting, pool_smp))
+      gb_pop   <- as.numeric(.catboost_fun("catboost.predict")(model$boosting, pool_pop))
       unit_pred_smp <- gb_smp + re_smp - fe
       res           <- as.numeric(Y) - unit_pred_smp
       unit_preds    <- gb_pop + re_pop - fe

@@ -456,7 +456,9 @@ monte_carlo_nnebp <- function(framework, L, model_par, seed = 42, Ydump = NULL, 
 #'
 #' @return list of model parameters
 model_par_nnebp <- function(framework, re_model, fixed, transformation_par) {
-  require(mixtools)
+  if (!requireNamespace("mixtools", quietly = TRUE)) {
+    stop("Package 'mixtools' is needed for nnebp(). Please install it.", call. = FALSE)
+  }
   
   if (is.null(framework$smp_data) || is.null(framework$smp_domains)) {
     stop("Sample data and domains are required in framework.")
@@ -1092,7 +1094,9 @@ simulate_pseudo_sample <- function(framework, model_par, seed = NULL) {
 #'
 #' @return normal mixture model parameters
 estimate_normal_mixture <- function(area_effects, max_components = 2, min_variance = 0.001) {
-  require(mixtools)
+  if (!requireNamespace("mixtools", quietly = TRUE)) {
+    stop("Package 'mixtools' is needed for nnebp(). Please install it.", call. = FALSE)
+  }
   
   if (!is.numeric(area_effects)) stop("area_effects must be numeric")
   if (max_components < 1) stop("max_components must be positive")
@@ -1148,7 +1152,7 @@ estimate_normal_mixture <- function(area_effects, max_components = 2, min_varian
     init <- get_init_values(k)
     
     fit <- tryCatch({
-      em_fit <- normalmixEM(
+      em_fit <- mixtools::normalmixEM(
         area_effects,
         lambda = init$lambda,
         mu = init$mu,

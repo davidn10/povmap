@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # xgb_tune must fit its candidate models on the weights xgb() fits on.
 #
 # Until 2026-10 the tuner passed the raw survey weights to xgboost while xgb()

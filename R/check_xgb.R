@@ -15,7 +15,6 @@ xgb_check1 <- function(transformation,
   #if (!("dplyr" %in% .packages())) stop("dplyr package is required, please use library(dplyr) if installed")
   #require(dplyr)
   #require(xgboost)
-  require(stats)
 
    if(!(transformation %in% c("no", "arcsin", "log","logistic","log.shift","ordernorm","poisson"))) stop("For transformation, please choose no, arcsin, logistic, log, log.shift, or poisson")
 
@@ -147,11 +146,11 @@ xgb_check1 <- function(transformation,
                      supplied for the Mean and the Head_Count ratio. Therefore,
                      it must match with 'Mean' and 'Head_Count'."))
       }
-      if (is.null(weights)) {
+      if (is.null(smp_weights)) {
         stop(strwrap(prefix = " ", initial = "",
                      "The argument benchmark indicates that it is benchmarked
                      with the survey data. Please provide weights through the
-                     argument weights."))
+                     argument smp_weights."))
       }
     }
     if (is.data.frame(benchmark)) {

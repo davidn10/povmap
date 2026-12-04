@@ -24,6 +24,7 @@ hdp(
   custom_indicator = NULL,
   benchmark = NULL,
   benchmark_type = "ratio",
+  benchmark_level = NULL,
   benchmark_weights = NULL,
   Q = sort(c(seq(0.006, 0.99, 0.045), 0.5, 0.994, 0.01, 0.02, 0.96, 0.98)),
   method = c("LBP"),
@@ -31,7 +32,8 @@ hdp(
   maxit = 100,
   k_b = 1.345,
   k_sigma_u = 2.5,
-  k_sigma_e = 2.5
+  k_sigma_e = 2.5,
+  Ydump = NULL
 )
 }
 \arguments{
@@ -148,6 +150,10 @@ that can be chosen (i) Raking ("\code{raking}"), (ii) Ratio adjustment
 ("\code{ratio}"), and for head count, ratio adjustment of the complement
 ("\code{ratio_complement}". Defaults to "\code{ratio}"}
 
+\item{benchmark_level}{a character indicating the level at which the
+benchmarking is performed. This name must be represented in the sample and
+population data as variable name. Defaults to \code{NULL}.}
+
 \item{benchmark_weights}{the name of variable containing benchmark weights.
 This is only possible for internal benchmarking and enable users to benchmark
 with weights differing from the survey weights (Default for weighting for
@@ -170,13 +176,17 @@ estimation of the variance for random effects: sigma2u.}
 
 \item{k_sigma_e}{tuning constant used for Huber influence function for
 the estimation of the area-specific sampling variances: sigma2ei.}
+
+\item{Ydump}{a string specifying the name of a .csv file to save all simulated
+values of the dependent value, model predictions, and error terms used for
+point estimation. Defaults to \code{NULL}, which saves nothing.}
 }
 \value{
 An object of class "hdp", "povmap" that provides estimators for
 regional disaggregated indicators and optionally corresponding MSE estimates.
 Several generic functions have methods for the returned object. For a full
 list and descriptions of the components of objects of class "povmap",
-see \code{\link{emdiObject}}.
+see \code{\link{povmapObject}}.
 }
 \description{
 Function \code{hdp} estimates indicators using the Empirical Best
@@ -204,15 +214,15 @@ povmap_model1 <- hdp(
     unempl_ben + age_ben + surv_ben + sick_ben + dis_ben + rent + fam_allow +
     house_allow + cap_inv + tax_adj, pop_data = eusilcA_pop,
   pop_domains = "district", smp_data = eusilcA_smp, smp_domains = "district",
-  na.rm = TRUE
+  na.rm = TRUE, L = 2
 )
-# Example 2:  MSE=TRUE
+# Example 2: MSE = TRUE (small L and B to keep the example fast)
 povmap_model2 <- hdp(
   fixed = eqIncome ~ gender + eqsize + cash + self_empl +
     unempl_ben + age_ben + surv_ben + sick_ben + dis_ben + rent + fam_allow +
     house_allow + cap_inv + tax_adj, pop_data = eusilcA_pop,
   pop_domains = "district", smp_data = eusilcA_smp, smp_domains = "district",
-  na.rm = TRUE, MSE=TRUE
+  na.rm = TRUE, MSE = TRUE, L = 2, B = 2
 )
 }
 }

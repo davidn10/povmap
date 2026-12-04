@@ -26,6 +26,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      bench_star = NULL,
                      boot_area_var = "legacy",
                      boot_synthetic = FALSE,
+                     em_stop = "plateau",
+                     em_combine = "average",
                      ...) {
   # boot_synthetic = TRUE (MEGB_BOOT_FIX_PREREG_v8_final.md, option A): also return, for every replicate, the cross-fitted SYNTHETIC area prediction on the
   # reporting scale (booster part only, no area effect, the back-transform of an unsampled area), so that the MSE of the synthetic prediction of the sampled
@@ -396,12 +398,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
       if (!is.null(smp_weights_vec)) fit_data$.megb_w <- smp_weights_vec
 
       lmer_boot <- tryCatch(
-        suppressMessages(suppressWarnings(
-          lme4::lmer(
-            lmm_formula, data = fit_data, REML = TRUE,
-            weights = if (!is.null(smp_weights_vec)) fit_data$.megb_w else NULL
-          )
-        )),
+        .megb_ri(fit_data$r, fit_data[[dom_name]], smp_weights_vec, REML = TRUE, dom_name = dom_name),
         error = function(e) NULL
       )
       if (is.null(lmer_boot)) {
@@ -746,46 +743,31 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
 
   # ── Else: full refit (legacy path, both GB and LMM each iteration) ──────────
   my_estim_f <- function(x) {
-    model_boot <- em_gb_lmm(
-      Y                      = x$y_star,
-      X                      = x[, .cov_names, drop = FALSE],
-      dom_name               = .dom_name,
-      data                   = x,
-      pop_data               = .pop_data,
-      seed                   = 1,
-      gradient_params        = .gradient_params,
-      formula_random_effects = .formula_re,
-      initial_random_effects = 0,
-      max_iterations         = .max_iterations,
-      error_tolerance        = .error_tolerance,
-      cov_names              = .cov_names,
-      gbm_engine             = .gbm_engine,
-      weights                = .smp_weights_vec,
-      cv_folds               = .cv_folds,
-      early_stopping         = .early_stopping,
-      cv_nfold               = .cv_nfold,
-      keep_fold_models       = .fold_pred
+    model_boot <- .megb_point_fit(
+      Y                = x$y_star,
+      X                = x[, .cov_names, drop = FALSE],
+      data             = x,
+      dom_name         = .dom_name,
+      cov_names        = .cov_names,
+      gradient_params  = .gradient_params,
+      gbm_engine       = .gbm_engine,
+      weights          = .smp_weights_vec,
+      cv_folds         = .cv_folds,
+      early_stopping   = .early_stopping,
+      cv_nfold         = .cv_nfold,
+      keep_fold_models = .fold_pred,
+      em_maxit         = .max_iterations,
+      em_tol           = .error_tolerance,
+      em_stop          = .em_stop,
+      em_combine       = .em_combine
     )
 
-    unit_level_predictions <- gbm_predict(
-      model      = model_boot,
-      smp_data   = .smp_data,
-      pop_data   = .pop_data,
-      Y          = .Y,
-      dom_name   = .dom_name,
-      gbm_engine = .gbm_engine,
-      cov_names  = .cov_names
-    )
-
-    upp <- unit_level_predictions$unit_pred_pop
-    # Fold-model prediction: each replicate predicts as the point estimate does,
-    # from the replicate fit's own fold models.
-    if (.fold_pred) {
-      upp$unit_preds <- .megb_compose_preds(model_boot, x, .pop_data, .dom_name, .cov_names,
-                                            gb_pop = unit_level_predictions$gb_pop,
-                                            predict_sampled = .predict_sampled,
-                                            predict_unsampled = .predict_unsampled)$unit_preds
-    }
+    # Each replicate predicts as the point estimate does, from the replicate
+    # fit's own fold models under fold-model prediction.
+    upp <- .megb_unit_preds(model_boot, .smp_data, .pop_data, .Y, .dom_name, .cov_names,
+                            .gbm_engine,
+                            predict_sampled   = if (.fold_pred) .predict_sampled else "full",
+                            predict_unsampled = if (.fold_pred) .predict_unsampled else "full")$unit_preds
     mean_preds <- upp |>
       dplyr::group_by(dom_name) |>
       dplyr::summarise(Mean = mean(unit_preds)) |>
@@ -799,7 +781,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     # cell, then aggregate, instead of back-transforming the aggregated mean.
     if (!is.null(.corrected_bt)) {
       .dom_chr <- as.character(upp$dom_name)
-      .re_cv   <- .megb_re_var(.corrected_bt, model_boot$effect_model, unique(.dom_chr))
+      .re_cv   <- .megb_re_var(.corrected_bt, if (!is.null(model_boot$megb_fit)) model_boot$megb_fit
+                                                 else model_boot$effect_model, unique(.dom_chr))
       upp$.cell_orig <- .corrected_bt(upp$unit_preds, .re_cv[match(.dom_chr, unique(.dom_chr))])
       # Population-weighted domain mean (matches megb.R:380); unweighted fallback
       # when no pop weights were supplied. .pw_pop is aligned to .pop_data rows.
@@ -858,7 +841,9 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
       .error_tolerance = ErrorTolerance,
       .predict_sampled   = predict_sampled,
       .predict_unsampled = predict_unsampled,
-      .fold_pred       = identical(predict_sampled, "crossfit") || identical(predict_unsampled, "foldmean")
+      .fold_pred       = identical(predict_sampled, "crossfit") || identical(predict_unsampled, "foldmean"),
+      .em_stop         = em_stop,
+      .em_combine      = em_combine
     ),
     parent = getNamespace("povmap")
   )

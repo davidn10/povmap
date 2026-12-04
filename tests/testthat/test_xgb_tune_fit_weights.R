@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # xgb_tune scores configurations with xgb()'s own case weights (rescaled within domain,
 # normalised to mean 1). On raw survey weights, whose leaf sums run into the thousands,
 # min_child_weight had no effect on the CV score and lambda almost none.

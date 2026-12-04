@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Convention v0.6 defaults and xgb_tune_repeated().
 
 test_that("the defaults are the convention's", {

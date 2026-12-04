@@ -85,5 +85,5 @@ qqnorm(fh_std)
 }
 }
 \seealso{
-\code{\link{emdiObject}}, \code{\link{ebp}}, \code{\link{fh}}
+\code{\link{povmapObject}}, \code{\link{ebp}}, \code{\link{fh}}
 }

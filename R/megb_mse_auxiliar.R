@@ -375,15 +375,11 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
     data = dt, nrounds = nr, xgb_model = bst, verbose = 0)))
 }
 
-# The point estimate's random-effect step (em_gb_lmm): ML, survey-weighted, on
-# out-of-fold residuals r.
+# The point estimate's random-effect step: ML, survey-weighted, on out-of-fold
+# residuals r, with megb::ri_lmm (lmm_formula is r ~ 1 + (1 | <domain>)).
 .megb_oof_re_fit <- function(fit_data, lmm_formula, r, w) {
-  fit_data$r <- r
-  .w <- if (!is.null(w)) as.numeric(w) else NULL
-  # lme4 evaluates `weights` in the data, then in the formula's environment
-  environment(lmm_formula) <- environment()
-  suppressMessages(suppressWarnings(lme4::lmer(
-    lmm_formula, data = fit_data, REML = FALSE, weights = .w)))
+  dn <- setdiff(all.vars(lmm_formula), "r")[1]
+  .megb_ri(r, fit_data[[dn]], if (!is.null(w)) as.numeric(w) else NULL, REML = FALSE, dom_name = dn)
 }
 
 # leaves_only bootstrap setup, once per fit. sort_smp maps the bootstrap's

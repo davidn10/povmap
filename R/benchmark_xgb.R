@@ -158,7 +158,7 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   }
 
 # check
-#a <- collapse:::fmean(benchmark_df$xgb_bench,g=benchmark_df$state_,w=benchmark_df$population)
+#a <- collapse::fmean(benchmark_df$xgb_bench,g=benchmark_df$state_,w=benchmark_df$population)
 
   if (is.list(point_estim)) {
     point_estim_bench <- data.frame(benchmark_df$point_estim, benchmark_df$xgb_bench)

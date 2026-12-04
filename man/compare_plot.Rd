@@ -226,6 +226,6 @@ compare_plot(fh_std, MSE = TRUE, CV = TRUE)
 }
 }
 \seealso{
-\code{\link{emdiObject}}, \code{\link{direct}}, \code{\link{ebp}},
+\code{\link{povmapObject}}, \code{\link{direct}}, \code{\link{ebp}},
 \code{\link{fh}}
 }

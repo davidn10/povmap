@@ -188,7 +188,7 @@ An object of class "fh", "emdi" that provides estimators
 for regional disaggregated indicators like means and ratios and optionally
 corresponding MSE estimates. Several generic functions have methods for the
 returned object. For a full list and descriptions of the components of
-objects of class "emdi", see \code{\link{emdiObject}}.
+objects of class "emdi", see \code{\link{povmapObject}}.
 }
 \description{
 Function \code{fh} estimates indicators using the Fay-Herriot approach by

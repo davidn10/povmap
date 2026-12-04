@@ -58,9 +58,9 @@
     te <- which(fold == k); tr <- which(fold != k)
     p <- params; if (!is.null(fit_seed)) p$seed <- fit_seed
     set.seed(seed)
-    dtrain <- xgboost:::xgb.DMatrix(data = X[tr, , drop = FALSE], label = y_t[tr],
+    dtrain <- xgboost::xgb.DMatrix(data = X[tr, , drop = FALSE], label = y_t[tr],
                                     weight = .xgb_fit_weights(w[tr], dom[tr], rescale_weights, het[tr]))
-    fit <- xgboost:::xgb.train(data = dtrain, params = p, nrounds = nrounds, verbose = 0)
+    fit <- xgboost::xgb.train(data = dtrain, params = p, nrounds = nrounds, verbose = 0)
     te <- te[!is.na(Xcell[te, 1])]
     if (length(te)) hat[te] <- predict(fit, Xcell[te, , drop = FALSE])
   }
@@ -70,8 +70,8 @@
 
 ## Pools from unit residuals `r` (weights `w`, domain labels `g`), arithmetic as point_estim_xgb()
 .xgb_pools_from_resid <- function(r, w, g) {
-  rd <- collapse:::fmean(r, g = g, w = w, use.g.names = TRUE)
-  wts <- collapse:::fsum(w, g = g)
+  rd <- collapse::fmean(r, g = g, w = w, use.g.names = TRUE)
+  wts <- collapse::fsum(w, g = g)
   list(resid_sub_domains = r - rd[match(as.character(g), names(rd))], resid_domains = as.numeric(rd),
        wt_sub_domains = w, wt_domains = as.numeric(wts), names = names(rd))
 }
@@ -271,7 +271,7 @@
             nd <- as.numeric(table(factor(dom_pop, levels = tg$nm)))
             miss <- is.na(v); v[miss] <- S2 / nd[miss]; n_imp <- sum(miss)
           }
-          est <- as.numeric(collapse:::fmean(y_resp[ok], g = dom_pop, w = w[ok], use.g.names = TRUE)[tg$nm])
+          est <- as.numeric(collapse::fmean(y_resp[ok], g = dom_pop, w = w[ok], use.g.names = TRUE)[tg$nm])
           v_t <- .xgb_var_to_model_scale(v, est, transformation, transform_outcome)
         }
         out <- .xgb_deflate_pool(tg$resid, wa, v_t, "area", n_imp)

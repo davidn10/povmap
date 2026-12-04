@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 sim_megb_lmm <- function(weighted) {
   set.seed(11)
   D <- 12

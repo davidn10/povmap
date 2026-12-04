@@ -224,7 +224,7 @@ ml_plm <- function(fixed = fixed,
                random.method=framework$random_method)
   
   try(
-    model_PLM <- do.call(plm:::plm, args)
+    model_PLM <- do.call(plm::plm, args)
 , silent = TRUE)
 
   if (is.null(model_PLM)) {
@@ -234,17 +234,17 @@ ml_plm <- function(fixed = fixed,
   } else {
     model_PLM <- model_PLM
   }
-  log_likelihood <- -logLik.plm(model_PLM)[1]
+  log_likelihood <- -.loglik_plm_re(model_PLM)[1]
   return(log_likelihood)
 }
 
   # taken from Stata XT manual help for xtreg, re
-  #' @export
-  logLik.plm <- function(object){
+  # Internal helper, not an S3 method, so that plm's own logLik method is not masked.
+  .loglik_plm_re <- function(object){
     e=object$residuals
     e2=object$residuals^2
     tosum <- cbind(e2,rep(1,nobs(object)),e)
-    group <- plm:::index.panelmodel(object)
+    group <- plm::index(object)
     sum <- aggregate(tosum,by=list(group[,1]),FUN=sum) 
     s2e <- object$ercomp$sigma2[1]
     s2u <- object$ercomp$sigma2[2]
