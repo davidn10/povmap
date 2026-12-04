@@ -184,3 +184,11 @@ test_that("variance component draws widen the simulation MSE", {
   expect_true(all(is.finite(m)) && all(m >= 0))
   expect_gt(stats::median(b$MSE$Mean / a$MSE$Mean), 0.9)
 })
+
+test_that("L = 0 (analytic, normal errors only) is refused with every non-default option", {
+  for (a in list(list(household_errors = "empirical"), list(area_effects = "mixture"),
+                 list(draw_coefficients = TRUE), list(draw_variance_components = TRUE),
+                 list(MSE = TRUE, uncertainty = "simulation"))) {
+    expect_error(do.call(ebp_opts_run, c(list(dat, L = 0), a)), "assume normal")
+  }
+})

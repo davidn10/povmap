@@ -51,7 +51,8 @@ ebp_error_options <- function(household_errors = "normal", area_effects = "norma
   if (active) {
     where <- "household_errors, area_effects, draw_coefficients, draw_variance_components and uncertainty = \"simulation\""
     if (!identical(weights_type, "gls")) stop(where, " need weights_type = \"gls\".", call. = FALSE)
-    if (L < 1) stop(where, " need Monte Carlo draws, L > 0.", call. = FALSE)
+    if (L < 1) stop(where, " need Monte Carlo draws, L > 0. L = 0 uses analytic formulas that assume ",
+                    "normal household errors and normal area effects.", call. = FALSE)
     if (!is.null(smp_subdomains) || !is.null(pop_subdomains)) {
       stop(where, " are available only for the one-fold model.", call. = FALSE)
     }
