@@ -53,7 +53,8 @@ ebp(
   draw_variance_components = FALSE,
   uncertainty = "bootstrap",
   data.table = FALSE,
-  indicators = NULL
+  indicators = NULL,
+  model_parameters = NULL
 )
 }
 \arguments{
@@ -330,6 +331,10 @@ when the coefficients are drawn. Defaults to \code{"bootstrap"}.}
 
 \item{indicators}{a list of strings containing outcome indicators that should be calculated. 
 Defaults to NULL, which selects all indicators.}
+
+\item{model_parameters}{deprecated and ignored. Its only working value was
+\code{"fixed"}, which is what \code{ebp} always does. Use \code{draw_coefficients}
+and \code{draw_variance_components} to draw the model parameters.}
 
 \item{data.table}{a logical indicating if the Monte-Carlo simulations should be conducted using
 vectorized \pkg{data.table} code instead of a loop. This is faster if there is sufficient memory.

@@ -192,3 +192,10 @@ test_that("L = 0 (analytic, normal errors only) is refused with every non-defaul
     expect_error(do.call(ebp_opts_run, c(list(dat, L = 0), a)), "assume normal")
   }
 })
+
+test_that("model_parameters is deprecated: \"fixed\" warns and changes nothing, anything else stops", {
+  a <- ebp_opts_run(dat)
+  expect_warning(b <- ebp_opts_run(dat, model_parameters = "fixed"), "deprecated")
+  expect_identical(a$ind, b$ind)
+  expect_error(ebp_opts_run(dat, model_parameters = "variable"), "deprecated")
+})
