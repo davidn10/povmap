@@ -242,6 +242,9 @@
 #' @param nlme_update_re not used. Defaults to FALSE.
 #' @param indicators a list of strings containing outcome indicators that should be calculated. 
 #' Defaults to NULL, which selects all indicators. 
+#' @param model_parameters deprecated and ignored. Its only working value was
+#' \code{"fixed"}, which is what \code{ebp} always does. Use \code{draw_coefficients}
+#' and \code{draw_variance_components} to draw the model parameters.
 #' @return An object of class "ebp", "povmap" that provides estimators for
 #' regional disaggregated indicators and optionally corresponding MSE estimates.
 #' Several generic functions have methods for the returned object. For a full
@@ -422,7 +425,8 @@ ebp <- function(fixed,
                 draw_variance_components = FALSE,
                 uncertainty = "bootstrap",
                 data.table=FALSE,
-                indicators = NULL
+                indicators = NULL,
+                model_parameters = NULL
                 ) {
  
    start.time <- Sys.time()
@@ -452,6 +456,16 @@ ebp <- function(fixed,
   }
   if (!identical(gls_error_var, "henderson") && !identical(weights_type, "gls")) {
     stop("gls_error_var applies only to weights_type = \"gls\".")
+  }
+  ## model_parameters is deprecated. "fixed" was its only working value and is what ebp() does, so existing
+  ## scripts that pass it keep running. Drawing parameters is now draw_coefficients and draw_variance_components.
+  if (!is.null(model_parameters)) {
+    if (!identical(model_parameters, "fixed")) {
+      stop("model_parameters is deprecated. Use draw_coefficients and draw_variance_components ",
+           "to draw the model parameters.", call. = FALSE)
+    }
+    warning("model_parameters is deprecated and ignored. ebp() always uses the estimated parameters ",
+            "unless draw_coefficients or draw_variance_components is TRUE.", call. = FALSE)
   }
   ebp_opts <- ebp_error_options(
     household_errors = household_errors, area_effects = area_effects,
