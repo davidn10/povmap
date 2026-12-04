@@ -25,14 +25,15 @@ DRAFT. The items in brackets must be filled in before submission.
 
 ## Test environments
 
-* [local Windows Server, R 4.5.3]
+* Windows Server (World Bank), R 4.5.3: 0 errors, 0 warnings, 2 notes
 * [GitHub Actions: macOS-latest (release), windows-latest (release),
   ubuntu-latest (devel, release, oldrel-1)]
 * [win-builder: release, devel]
 
 ## R CMD check results
 
-[0 errors | 0 warnings | n notes]
+0 errors | 0 warnings | 1 note (on the local check). A second local note,
+"unable to verify current time", came from the check machine's network.
 
 * checking CRAN incoming feasibility ... NOTE
   New submission. Package was archived on CRAN.
