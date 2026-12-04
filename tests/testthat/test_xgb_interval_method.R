@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Tests for xgb(interval_method = "basic").
 #
 # The benchmarked interval is built from the centred bootstrap error e = (benchmarked replicate) - (simulated truth).

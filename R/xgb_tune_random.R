@@ -146,7 +146,7 @@
 #' so the weights match bit for bit. xgb_tune scored its fold models on the raw
 #' survey weights until 2026-10, so min_child_weight and lambda acted on a scale
 #' hundreds of times larger than the fit's.
-#' @keywords internal
+#' @noRd
 .xgb_fit_weights <- function(w, dom, rescale_weights = TRUE, het = 1) {
   w <- as.numeric(w)
   if (rescale_weights) {

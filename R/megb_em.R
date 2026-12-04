@@ -48,11 +48,11 @@ input_checks_megb <- function(Y, X, dom_name, smp_data, pop_data,
 
   checkmate::assert_choice(gbm_engine, choices = c("xgboost", "lightgbm", "catboost"))
 
-  if (gbm_engine == "catboost" && !requireNamespace("catboost", quietly = TRUE))
+  if (gbm_engine == "catboost" && !.has_catboost())
     stop("Package 'catboost' is required for gbm_engine = 'catboost'.")
 
   if (is.null(gradient_params)) {
-    message("gradient_params is NULL — default parameters used for ", gbm_engine, ".")
+    message("gradient_params is NULL - default parameters used for ", gbm_engine, ".")
     gradient_params <- switch(gbm_engine,
       "xgboost"  = list(eta = 0.1, max_depth = 3, nrounds = 100, subsample = 1),
       "lightgbm" = list(objective = "regression", metric = "rmse",
@@ -243,13 +243,13 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
   n_d_insamp <- as.numeric(n_d_tab[n_d_tab > 0])
   pct_sing   <- round(100 * mean(n_d_insamp == 1), 1)
   message(sprintf(
-    "In-sample domains — n: %d  median n_d: %.1f  min: %d  max: %d  n_d=1: %d (%.1f%%)",
+    "In-sample domains - n: %d  median n_d: %.1f  min: %d  max: %d  n_d=1: %d (%.1f%%)",
     length(n_d_insamp), median(n_d_insamp),
     min(n_d_insamp), max(n_d_insamp),
     sum(n_d_insamp == 1), pct_sing
   ))
   message(sprintf(
-    "LMM variance components — σ_u: %.4f  σ_e: %.4f",
+    "LMM variance components: sigma_u: %.4f  sigma_e: %.4f",
     model$ran_eff_sd, model$error_sd
   ))
 

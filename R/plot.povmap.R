@@ -72,7 +72,7 @@
 ##'                y_lab="Log-Likelihood",
 ##'                x_lab="expression(lambda)"))}
 ##' }
-#' @seealso \code{\link{emdiObject}}, \code{\link{ebp}}, \code{\link{fh}}
+#' @seealso \code{\link{povmapObject}}, \code{\link{ebp}}, \code{\link{fh}}
 #' @examples
 #' \donttest{
 #' # Examples for models of type ebp

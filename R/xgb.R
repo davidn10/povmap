@@ -126,7 +126,7 @@ ht_var_weighted_mean <- function(y, w, g) {
     stop(sprintf("bootstrap aggregation of %s: the domain grouping has length %d, the values %d.", what, length(g), n), call. = FALSE)
   if (length(w) != n)
     stop(sprintf("bootstrap aggregation of %s: the population weight has length %d, the values %d.", what, length(w), n), call. = FALSE)
-  collapse:::fmean(x = x, g = g, w = w)
+  collapse::fmean(x = x, g = g, w = w)
 }
 
 # Tested-version notice.
@@ -212,16 +212,21 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' values larger than 200 are recommended.
 #' @param L a number determining the number of Monte-Carlo residual bootstrap simulations to run to generate
 #' point estimates when using a transformation. Defaults to 100.
-#' @param weightedBS. If TRUE and smp_weights is specified, gives each area and subarea weight proportional to
+#' @param weightedBS If TRUE and smp_weights is specified, gives each area and subarea weight proportional to
 #' their sample weight when implementing the cluster residual bootstrap. If FALSE, gives each area and subarea
 #' equal weight. Defaults to FALSE (the shared estimation convention, v0.6).
-#' @param boot_estimates. If TRUE, point_estimates are set equal to the average of the bootstrap replications. If set to FALSE, point estimates
+#' @param boot_estimates If TRUE, point_estimates are set equal to the average of the bootstrap replications. If set to FALSE, point estimates
 #' are set equal to the XGboost prediction. Defaults to FALSE.
-#' @param center_residuals. If TRUE, the mean of the residuals during the bootstrap are subtracted from the residuals prior to the bootstrapping procedure.
+#' @param center_residuals If TRUE, the mean of the residuals during the bootstrap are subtracted from the residuals prior to the bootstrapping procedure.
 #' Defaults to FALSE. This switch governs the bootstrap only. The point estimate
 #' always draws from centred pools, and with \code{transformation = "no"} it draws
 #' nothing and returns the deterministic aggregate of the fitted predictions.
-#' @param cpus. Number of cores to parallelize across. Defaults to 1 (no parallelization)
+#' @param cpus Number of cores to parallelize across. Defaults to 1 (no parallelization)
+#' @param smearing one of \code{"naive"} (default) or \code{"corrected"}. \code{"naive"}
+#' uses the residuals as they are drawn. \code{"corrected"} scales the drawn residuals
+#' so that the sampling part of their variance is removed before back-transformation.
+#' @param verbose logical. If \code{TRUE}, diagnostic messages are printed. Defaults to
+#' \code{FALSE}.
 #' @param conf_level confidence level for the confidence interval. Defaults to 0.95.
 #' @param nrounds maximum number of boosting iterations. Defaults to 100.
 #' @param max_depth maximum depth of a tree. Increasing this value will result
@@ -271,7 +276,7 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' benchmark value(s). The names of the vector matchs to the chosen indicators.
 #' Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.
 #' (b) with values for the sub-level specified in the argument
-#' @param benchmark_level: a data.frame composed of a variable of class
+#' \code{benchmark_level}: a data.frame composed of a variable of class
 #' character containing the domain names at which the benchmarking is
 #' performed and variable(s) with benchmark value(s) of class numeric.
 #' Benchmarking is supplied for the Mean and the Head_Count ratio. Therefore,
@@ -599,7 +604,9 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'                  smp_data = eusilcA_smp,
 #'                  pop_data = eusilcA_pop,
 #'                  domains = "district",
-#'                  sub_domains = "subDomain")
+#'                  sub_domains = "subDomain",
+#'                  # the example sample rows do not map one to one onto census cells
+#'                  area_pool = "in_sample")
 #'
 #' # Extract Mean, MSE and CV
 #' estimators(object = xgb_model, indicator = "Mean",
@@ -698,7 +705,7 @@ xgb <- function(fixed,
   if (is.null(benchmark_weights) & !is.null(smp_weights)) {
     benchmark_weights <- smp_weights
   }
-  collapse:::set_collapse(sort = FALSE)
+  collapse::set_collapse(sort = FALSE)
   config_draws <- NULL
 
   # 1. Framework for xgb
@@ -910,9 +917,9 @@ xgb <- function(fixed,
                                             domains=domains_pred$domains)
     domains_pred$hat_bench_t <- transform_outcome(domains_pred$hat_bench)$y
     # construct residuals from transformed benchmark estimate
-    domains_direct_t <- transform_outcome(collapse:::fmean(sub_domains_direct$outcome,g=sub_domains_direct$domains,w=sub_domains_direct$smp_weights))$y
+    domains_direct_t <- transform_outcome(collapse::fmean(sub_domains_direct$outcome,g=sub_domains_direct$domains,w=sub_domains_direct$smp_weights))$y
     domains_direct_t <- data.frame(domains_direct_t = domains_direct_t,domains=names(domains_direct_t))
-    domains_direct_t <- dplyr:::inner_join(domains_direct_t,domains_pred,by="domains")
+    domains_direct_t <- dplyr::inner_join(domains_direct_t,domains_pred,by="domains")
     domains_direct_t_union <- domains_direct_t[domains_direct_t$domains %in% xgb_model$domains,] # limit to domains contains in sample and population
     resid_domains_bench <-  domains_direct_t_union$domains_direct_t - domains_direct_t_union$hat_bench_t
   }
@@ -930,7 +937,7 @@ xgb <- function(fixed,
     #pop_subarea_d <- sub_domains_direct$smp_weights/sum(sub_domains_direct$smp_weights)
     pop_subarea_d <- xgb_model$wt_sub_domains/sum(xgb_model$wt_sub_domains)
     #domain_wts <- aggregate(sub_domains_direct$smp_weights,by=list(sub_domains_direct$domains),FUN=sum)$x
-    #domain_wts <- collapse:::fsum(sub_domains_direct$smp_weights,g=sub_domains_direct$domains,use.g.names=T)
+    #domain_wts <- collapse::fsum(sub_domains_direct$smp_weights,g=sub_domains_direct$domains,use.g.names=T)
     domain_wts <- xgb_model$wt_domains
     pop_area_d <- domain_wts/sum(domain_wts)
   } else {
@@ -1125,7 +1132,7 @@ xgb <- function(fixed,
 
                                   B_domains <- data.frame("domains" = names(B_domains),"sim_t" = B_domains)
                                   if (!is.null(benchmark_level)) {
-                                    B_domains[,benchmark_level]<-collapse:::ffirst(x=B_sub[,benchmark_level],g=B_sub[,fwk$domains])
+                                    B_domains[,benchmark_level]<-collapse::ffirst(x=B_sub[,benchmark_level],g=B_sub[,fwk$domains])
                                   }
                                   B_domains$hat_t <- .boot_domain_wmean(x=B_sub$hat_t,g=B_sub[,fwk$domains],w=B_sub[,fwk$pop_weights],what="hat_t")
 
@@ -1172,7 +1179,7 @@ xgb <- function(fixed,
                                     area_draws_bench <- data.frame(domains=B_domains$domains,area_draw=area_val_b)
 
                                     colnames(area_draws_bench)[1]=fwk$domains
-                                    B_sub <- dplyr:::left_join(B_sub,area_draws_bench,by=fwk$domains)
+                                    B_sub <- dplyr::left_join(B_sub,area_draws_bench,by=fwk$domains)
                                     B_sub$sim_t_plus_area <- B_sub$sim_t+B_sub$area_draw
                                     B_sub$sim_plus_area <- back_transform_outcome(B_sub$sim_t_plus_area)
                                     B_sub$area_draw <- NULL
@@ -1183,7 +1190,7 @@ xgb <- function(fixed,
 
                                     # 2. Extract sample observations from new population
                                     covariates_no_popwt <- setdiff(fwk$covariates, fwk$pop_weights)
-                                    B_sample <- dplyr:::inner_join(smp_data[, c(fwk$sub_domains, covariates_no_popwt, fwk$smp_weights, fwk$variance_y)]
+                                    B_sample <- dplyr::inner_join(smp_data[, c(fwk$sub_domains, covariates_no_popwt, fwk$smp_weights, fwk$variance_y)]
                                                                    , B_sub, by=fwk$sub_domains)
                                     #B_sample$sim_plus_area <- back_transform_outcome(B_sample$sim_t_plus_area)
 
@@ -1245,14 +1252,14 @@ xgb <- function(fixed,
 
                                     # benchmark predictions to the collapsed simulated sample in probability space
                                     # First calculate weighted mean of sample to benchmark, for each benchmark_level
-                                    B_sample_bm <- data.frame(sample_bm = collapse:::fmean(x=B_sample$sim_plus_area,g=B_sample[,benchmark_level],w=B_sample[,benchmark_weights]))
+                                    B_sample_bm <- data.frame(sample_bm = collapse::fmean(x=B_sample$sim_plus_area,g=B_sample[,benchmark_level],w=B_sample[,benchmark_weights]))
                                     B_sample_bm[,benchmark_level] <- rownames(B_sample_bm)
 
                                     # (benchmark-target perturbation is applied post-loop in the main process)
 
-                                    #B_domains <- dplyr:::left_join(B_domains,domains_pred[,c("domains","hat_bench","weight")],by="domains")
-                                    #B_domains$mean_sim_plus_area <- collapse:::fmean(B_domains$sim_plus_area,g=B_domains[,benchmark_level],w=B_domains$weight,TRA=1)
-                                    #B_domains <- dplyr:::left_join(B_domains,B_sample_bm,by=benchmark_level)
+                                    #B_domains <- dplyr::left_join(B_domains,domains_pred[,c("domains","hat_bench","weight")],by="domains")
+                                    #B_domains$mean_sim_plus_area <- collapse::fmean(B_domains$sim_plus_area,g=B_domains[,benchmark_level],w=B_domains$weight,TRA=1)
+                                    #B_domains <- dplyr::left_join(B_domains,B_sample_bm,by=benchmark_level)
 
                                     bm_vec <- setNames(B_sample_bm$sample_bm, B_sample_bm[,benchmark_level])
                                     # Benchmark the PER-CELL-order replicate point (hat_pc) so each
@@ -1362,7 +1369,7 @@ xgb <- function(fixed,
       var_bench_unperturbed <- apply(B_results_bench - B_results_truth, 2, var)
 
       # Build ward → benchmark-group (state) lookup from B_sub (has both columns)
-      grp_raw   <- collapse:::ffirst(x = B_sub[[benchmark_level]], g = B_sub[[fwk$domains]])
+      grp_raw   <- collapse::ffirst(x = B_sub[[benchmark_level]], g = B_sub[[fwk$domains]])
       dom_to_grp <- setNames(as.character(grp_raw), names(grp_raw))
       grp_per_col <- dom_to_grp[as.character(B_results_domains)]  # one entry per column
 
@@ -1411,7 +1418,7 @@ xgb <- function(fixed,
     } else {
       var_bench_unperturbed <- NULL
       if (verbose) message(sprintf(
-        "perturb_benchmark DIAG: SKIPPED — bm_perturbations is %s, benchmark is %s",
+        "perturb_benchmark DIAG: SKIPPED - bm_perturbations is %s, benchmark is %s",
         ifelse(is.null(bm_perturbations), "NULL", "set"),
         ifelse(is.null(benchmark), "NULL", "set")
       ))
@@ -1704,13 +1711,13 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
     het_correction <- rep(1,length(smp_weight))
   }
 
-  dtrain <- xgboost:::xgb.DMatrix(
+  dtrain <- xgboost::xgb.DMatrix(
     data = as.matrix(smp_X),
     label = smp_Y_t,
     weight = smp_weight*het_correction/mean(smp_weight*het_correction)
   )
 
-  xgb_fit <- xgboost:::xgb.train(
+  xgb_fit <- xgboost::xgb.train(
     data               = dtrain,
     params             = params,
     nrounds            = nrounds,
@@ -1754,10 +1761,10 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
   #  }
 
   wt_sub_domains <- sample[,fwk$smp_weights]
-  sample_domains <- data.frame(direct=collapse:::fmean(sample[,outcome_t],g=sample[,fwk$domains],w=wt_sub_domains),
-                               hat=collapse:::fmean(sample$hat_t,g=sample[,fwk$domains],w=wt_sub_domains),
-                               wts= collapse:::fsum(wt_sub_domains,g=sample[,fwk$domains]),
-                               resid_domains=collapse:::fmean(resid_total,g=sample[,fwk$domains],w=wt_sub_domains))
+  sample_domains <- data.frame(direct=collapse::fmean(sample[,outcome_t],g=sample[,fwk$domains],w=wt_sub_domains),
+                               hat=collapse::fmean(sample$hat_t,g=sample[,fwk$domains],w=wt_sub_domains),
+                               wts= collapse::fsum(wt_sub_domains,g=sample[,fwk$domains]),
+                               resid_domains=collapse::fmean(resid_total,g=sample[,fwk$domains],w=wt_sub_domains))
 
   sample_domains <- data.frame(sample_domains,rownames(sample_domains))
   colnames(sample_domains)[ncol(sample_domains)] <- fwk$domains
@@ -1819,7 +1826,7 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
   ## The draw is kept, centred, only where the back-transform is nonlinear and
   ## E[g(z + e)] differs from g(z).
   if (identical(transformation, "no")) {
-    det <- collapse:::fmean(x=as.numeric(sub_pred_t$hat_t),g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
+    det <- collapse::fmean(x=as.numeric(sub_pred_t$hat_t),g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
     MC_results <- data.frame(domains = names(det), hat = as.numeric(det), hat_pc = as.numeric(det))
     return(list(predictions=MC_results,sub_predictions = sub_pred_t, model=xgb_fit,resid_sub_domains=resid_sub_domains,
                 resid_domains=resid_domains, resid_domains_point=resid_domains_point,
@@ -1831,9 +1838,9 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
     sub_pred_t$sim_t <- as.numeric(sub_pred_t$hat_t) + lam_sub * resid_sub_domains[sample(1:length(resid_sub_domains),
                                                                                 nrow(sub_pred_t), prob=sample[,fwk$smp_weights],
                                                                                 replace = TRUE)]
-    B_domains <- collapse:::fmean(x=sub_pred_t$sim_t,g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
+    B_domains <- collapse::fmean(x=sub_pred_t$sim_t,g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
     B_domains <- data.frame("domains" = names(B_domains),"sim_t" = B_domains)
-    B_domains <-data.frame(B_domains,wts=collapse:::fsum(x=sub_pred_t[,fwk$pop_weights],g=sub_pred_t[,fwk$domains]))
+    B_domains <-data.frame(B_domains,wts=collapse::fsum(x=sub_pred_t[,fwk$pop_weights],g=sub_pred_t[,fwk$domains]))
     area_draws <- data.frame(domains=B_domains$domains,area_draw=resid_domains_point[sample(1:length(resid_domains_point),
                                                                                       nrow(B_domains), prob=sample_domains$wts,
                                                                                       replace = TRUE)])
@@ -1852,7 +1859,7 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
     # the whole RNG stream stay byte-for-byte unchanged.
     sub_area_draw <- area_draws$area_draw[match(sub_pred_t[,fwk$domains], area_draws$domains)]
     sim_pa_cell   <- back_transform_outcome(sub_pred_t$sim_t + sub_area_draw)
-    pc <- collapse:::fmean(x=sim_pa_cell,g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
+    pc <- collapse::fmean(x=sim_pa_cell,g=sub_pred_t[,fwk$domains],w=sub_pred_t[,fwk$pop_weights])
     mean_sim_pc <- (mean_sim_pc*(l-1) + as.numeric(pc[as.character(B_domains$domains)]))/l
   } # end back-transformation loop to calculate mean of simulations through back-transformation
 

@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Regression: the benchmarked point estimate, bootstrap MSE and intervals do not depend on the order of the population rows.
 #
 # povmap <= 1.0.6: the benchmark function of megb()'s bootstrap handed the replicate's area estimates (in alphabetical

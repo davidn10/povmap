@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb() defaults from povmap 1.0.1: ten domain folds, cross-fitted prediction for
 # sampled domains, the fold-model average for unsampled domains, and bootstraps
 # that predict their replicates the same way. predict_unsampled = "foldmean" is

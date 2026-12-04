@@ -62,7 +62,7 @@ point_estim <- function(framework,
     #  framework$smp_data[,framework$weights] /
     #    mean(framework$smp_data[,framework$weights], na.rm = TRUE)
     transformation_par$transformed_data$weights_temp <- framework$smp_data[,framework$weights]
-    #weights_arg <- nlme:::varComb(nlme:::varIdent(form = ~1),nlme:::varFixed(~1/weights_temp))
+    #weights_arg <- nlme::varComb(nlme::varIdent(form = ~1),nlme::varFixed(~1/weights_temp))
     weights_arg <- ~1/weights_temp
   }   
   
@@ -99,7 +99,7 @@ point_estim <- function(framework,
   if (identical(framework$weights_type, "gls")) {
     mixed_model <- NULL
   } else {
-    mixed_model <- do.call(nlme:::lme,args)
+    mixed_model <- do.call(nlme::lme,args)
   }
   #proc.time() - ptm     
  
@@ -169,7 +169,8 @@ point_estim <- function(framework,
     model_par = est_par,
     gen_model = gen_par,
     fixed = fixed,
-    Ydump = Ydump 
+    Ydump = Ydump,
+    dep_var = dep_var
   )
  }
   else if (L>0 & framework$data.table==TRUE) {
@@ -184,7 +185,8 @@ point_estim <- function(framework,
       model_par = est_par,
       gen_model = gen_par,
       fixed = fixed,
-      Ydump = Ydump 
+      Ydump = Ydump,
+      dep_var = dep_var
     )
     
     
@@ -266,7 +268,7 @@ model_par <- function(framework,
   }
   if (framework$model_parameters!="fixed") {
     varFix=mixed_model$varFix 
-    varErr = lmeInfo:::varcomp_vcov(mixed_model)
+    varErr = lmeInfo::varcomp_vcov(mixed_model)
       }
   else {
     varFix = NULL 
@@ -536,7 +538,7 @@ aggregate_weighted_mean_grouped <- function(df, dom, w, framework) {
 
 # calculated weighted quantile 
 aggregate_weighted_quantile  <-function(df,by,w,q) {
-   aggregate_weighted_quantile <- mapply(FUN=wtd.quantile,x=split(df,by),weight=split(w,pop_domains_vec_tmp),probs=q)
+   aggregate_weighted_quantile <- mapply(FUN=wtd.quantile,x=split(df,by),weight=split(w,by),probs=q)
 }
   
 #Function to update betas and random effects using Guadarrama et al method 
@@ -636,7 +638,7 @@ args <- list(fixed=e0~1,
             #                            returnObject = framework$nlme_returnobject 
 # )
              )
-revised_var <- do.call(nlme:::lme,args)
+revised_var <- do.call(nlme::lme,args)
 
 if (!is.null(framework$smp_subdomains) && !is.null(framework$pop_subdomains)) {
   sigmau2est <- as.numeric(VarCorr(revised_var)[2,1])
@@ -871,7 +873,8 @@ monte_carlo <- function(mixed_model,
                         model_par,
                         gen_model,
                         fixed,
-                        Ydump) {
+                        Ydump,
+                        dep_var = NULL) {
 
   # Preparing matrices for indicators for the Monte-Carlo simulation
 
@@ -1030,7 +1033,8 @@ monte_carlo_dt <- function(mixed_model,
                             model_par,
                             gen_model,
                             fixed,
-                            Ydump) {
+                            Ydump,
+                        dep_var = NULL) {
 
   # Preparing matrices for indicators for the Monte-Carlo simulation
   
@@ -1112,11 +1116,6 @@ indicators <- function(y,pop_weights,threshold, framework) {
 }
 
 ests_mcmc <- y[,unlist(lapply(.SD, indicators,pop_weights=pop_weights.V1,framework=framework),recursive=FALSE),by=Domain.V1,.SDcols=-ncol(y)]
-if (!is.null(framework$indicator_list[["Quantiles"]])) {
-  #reshape wide 5 quantiles to columns 
-  #add a vector with the quantiles 
-    dcast(ests_mcmc,Domain.V1 ~ Quantile_names,value_var = pattern("Quantiles+") )
-}
 
 
 

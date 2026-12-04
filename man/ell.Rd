@@ -71,6 +71,10 @@ factor but needs to be of the same class as the variable named in
 indicates sub-domains in the sample data. When this option is specified, a 
 two-fold nested error model is used. Defaults to \code{NULL}}
 
+\item{smp_subdomains}{a character string containing the name of a variable that 
+indicates sub-domains in the sample data. When this option is specified, a 
+two-fold nested error model is used. Defaults to \code{NULL}}
+
 \item{L}{a number determining the number of Monte-Carlo simulations that
 must be at least 1. Defaults to 100.}
 
@@ -123,9 +127,9 @@ Defaults to \code{NULL}.}
 \item{weights_type}{a character string. Two different methods for survey
 weights are available (i) EBP under informative sampling from
 \cite{Guadarrama et al. (2018)} ("Guadarrama"); (ii) considering survey
-weights by using the weighting options of \code{\link{nlme}} from
+weights by using the weighting options of \code{\link[nlme]{nlme}} from
 \cite{Pinheiro and Bates (2023)} ("nlme"); (iii) considering survey
-weights by using the weighting options of \code{\link{nlme}} and use these
+weights by using the weighting options of \code{\link[nlme]{nlme}} and use these
 weights also to determine the optimal transformation parameter lambda
 ("nlme_lambda"). Defaults to \code{"Guadarrama"}.}
 
@@ -197,7 +201,7 @@ easier to estimate models when using the plm estimation method. Defaults to \cod
 \item{indicators}{a list of strings containing outcome indicators that should be calculated. 
 Defaults to NULL, which selects all indicators.}
 
-\item{estimation_method.}{When set to "plm", uses the plm function in the plm package to estimate the model. 
+\item{estimation_method}{When set to "plm", uses the plm function in the plm package to estimate the model. 
 When set to "gls", uses the gls function in the nlme package to estimate the model. The former uses a GLS transformation
 to estimate the model while the latter uses maximum likelihood estimation.}
 }
@@ -206,7 +210,7 @@ An object of class "ell", "emdi" that provides estimators for
 regional disaggregated indicators.
 Several generic functions have methods for the returned object. For a full
 list and descriptions of the components of objects of class "emdi",
-see \code{\link{emdiObject}}.
+see \code{\link{povmapObject}}.
 }
 \description{
 Function \code{ebp} estimates indicators using the

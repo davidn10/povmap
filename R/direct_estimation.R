@@ -62,7 +62,7 @@
 #' for regional disaggregated indicators and optionally corresponding variance
 #' estimates. Several generic functions have methods for the
 #' returned object. For a full list and descriptions of the components of objects
-#' of class "emdi", see \code{\link{emdiObject}}.
+#' of class "emdi", see \code{\link{povmapObject}}.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
@@ -72,8 +72,8 @@
 #' Statistical Software, 54(15), 1-25.  \cr \cr
 #' Social Protection Committee (2001). Report on Indicators in the Field of
 #' Poverty and Social Exclusions, Technical Report, European Union.
-#' @seealso \code{\link{emdiObject}}, \code{\link[nlme]{lme}},
-#' \code{\link{estimators.emdi}}, \code{\link{emdi_summaries}}
+#' @seealso \code{\link{povmapObject}}, \code{\link[nlme]{lme}},
+#' \code{\link{estimators.povmap}}, \code{\link{povmap_summaries}}
 #' @examples
 #' \donttest{
 #' # Loading sample data

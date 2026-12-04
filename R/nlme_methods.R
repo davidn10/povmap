@@ -42,6 +42,7 @@ fixef.ebp <- function(object, ...) {
 }
 
 #' @export fixed.effects.ebp
+#' @method fixed.effects ebp
 #' @export
 #' @rdname fixef
 fixed.effects.ebp <- function(object, ...) {
@@ -60,6 +61,7 @@ fixef.fh <- function(object, ...) {
 }
 
 #' @export fixed.effects.fh
+#' @method fixed.effects fh
 #' @export
 #' @rdname fixef
 fixed.effects.fh <- function(object, ...) {

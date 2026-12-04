@@ -46,8 +46,8 @@ parametric_bootstrap <- function(framework,
     slavelibs <- parallel::clusterEvalQ(, .libPaths())
     if (!max(.libPaths() %in% slavelibs[[1]])) {
       libname <- .libPaths()
-      parallelMap:::parallelExport("libname")
-      parallel:::clusterEvalQ(, .libPaths(libname))
+      parallelMap::parallelExport("libname")
+      parallel::clusterEvalQ(, .libPaths(libname))
     }
     
     parallelMap::parallelLibrary("nlme")

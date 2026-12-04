@@ -276,7 +276,7 @@ add_pointests_ods <- function(object, indicator, wb, no_file, headlines_cs) {
                         in help(estimators.emdi).")))
   }
 
-  data <- point_emdi(object = object, indicator = indicator)$ind
+  data <- point_povmap(object = object, indicator = indicator)$ind
   data[, 1] <- iconv(x = data[, 1], from = "", to = "UTF-8")
   if (no_file == TRUE) {
     readODS::write_ods(x = data,

@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # em_maxit / em_tol: the EM cap and stopping tolerance are arguments (defaults 25 and 1e-04, the earlier constants).
 test_that("the defaults are the earlier constants", {
   expect_identical(formals(megb)$em_maxit, povmap:::.megb_em_max_iterations)

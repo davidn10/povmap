@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Tests for xgb_tune(search = "random") and the early-stopping option.
 #
 # The governing requirement is that an existing call, with none of the new

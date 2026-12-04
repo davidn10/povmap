@@ -296,6 +296,23 @@
 #'   \code{getOption("megb.cv_nfold", 10L)}. For the settings before povmap
 #'   1.0.1 use \code{cv_nfold = 5, predict_sampled = "full",
 #'   predict_unsampled = "full"}.
+#' @param benchmark the input depends on the type of benchmarking, as in \code{\link{xgb}}.
+#' Either a named vector of fixed benchmark values for \code{"Mean"} and
+#' \code{"Head_Count"}, a data.frame of values at \code{benchmark_level}, or a
+#' character vector of indicator names for internal benchmarking with the survey
+#' weights. Defaults to \code{NULL}, which means no benchmarking.
+#' @param benchmark_type a character indicating the type of benchmarking, as in
+#' \code{\link{xgb}}. Defaults to \code{"ratio"}.
+#' @param benchmark_level a character string with the name of the variable that gives the
+#' level at which benchmarking is performed. It must be present in the sample and
+#' population data. Defaults to \code{NULL}.
+#' @param benchmark_weights the name of the variable containing benchmark weights.
+#' Defaults to \code{NULL}.
+#' @param weightedBS logical. If \code{TRUE} and \code{smp_weights} is supplied, bootstrap
+#' residuals are drawn with probabilities proportional to the weights. If
+#' \code{FALSE}, they are drawn with equal probability. Defaults to \code{TRUE}.
+#' @param cpus number of cores for the bootstrap. If not \code{NULL}, it overrides
+#' \code{bootstrap_cores}. Defaults to \code{NULL}.
 #' @param ... additional arguments forwarded to \code{MEGB::megb}.
 #'
 #' @return An object of class \code{c("megb", "xgb", "povmap")} with elements:
@@ -345,7 +362,9 @@
 #'   smp_data = eusilcA_smp,
 #'   pop_data = eusilcA_pop,
 #'   domains  = "district",
-#'   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3)
+#'   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3, nthread = 1),
+#'   # few bootstrap replicates on one core keep the example fast
+#'   B = 5, bootstrap_cores = 1
 #' )
 #'
 #' estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
@@ -848,7 +867,7 @@ megb <- function(fixed,
         boot_pop_data[[benchmark_level]] <- bm_pop
       else
         warning("benchmark_level '", benchmark_level,
-                "' not found in pop_data or row count mismatch — ",
+                "' not found in pop_data or row count mismatch - ",
                 "benchmarked bootstrap MSE will be skipped.")
     }
     if (!benchmark_level %in% colnames(boot_smp_data)) {
@@ -857,7 +876,7 @@ megb <- function(fixed,
         boot_smp_data[[benchmark_level]] <- bm_smp
       else
         warning("benchmark_level '", benchmark_level,
-                "' not found in smp_data or row count mismatch — ",
+                "' not found in smp_data or row count mismatch - ",
                 "benchmarked bootstrap MSE will be skipped.")
     }
   }

@@ -98,7 +98,7 @@ An object of class "direct", "emdi" that provides direct estimators
 for regional disaggregated indicators and optionally corresponding variance
 estimates. Several generic functions have methods for the
 returned object. For a full list and descriptions of the components of objects
-of class "emdi", see \code{\link{emdiObject}}.
+of class "emdi", see \code{\link{povmapObject}}.
 }
 \description{
 Function \code{direct} estimates indicators only based on sample information.
@@ -144,6 +144,6 @@ Social Protection Committee (2001). Report on Indicators in the Field of
 Poverty and Social Exclusions, Technical Report, European Union.
 }
 \seealso{
-\code{\link{emdiObject}}, \code{\link[nlme]{lme}},
-\code{\link{estimators.emdi}}, \code{\link{emdi_summaries}}
+\code{\link{povmapObject}}, \code{\link[nlme]{lme}},
+\code{\link{estimators.povmap}}, \code{\link{povmap_summaries}}
 }
