@@ -44,6 +44,8 @@ ebp(
   nlme_returnobject = FALSE,
   rescale_weights = FALSE,
   Ydump = NULL,
+  gls_error_var = "henderson",
+  gls_negative_var = "truncate",
   model_parameters = "fixed",
   data.table = FALSE,
   indicators = NULL
@@ -77,6 +79,10 @@ that indicates domains in the sample data. The variable can be numeric or a
 factor but needs to be of the same class as the variable named in
 \code{pop_domains}.
 #' @param smp_subdomains a character string containing the name of a variable that 
+indicates sub-domains in the sample data. When this option is specified, a 
+two-fold nested error model is used. Defaults to \code{NULL}}
+
+\item{smp_subdomains}{a character string containing the name of a variable that 
 indicates sub-domains in the sample data. When this option is specified, a 
 two-fold nested error model is used. Defaults to \code{NULL}}
 
@@ -180,9 +186,9 @@ and random effects estimates, but not the variance component estimates, for
 sample weights from \cite{Guadarrama et al. (2018)} ("Guadarrama"); 
 (ii) EBP that incorporates heteroscedasticity weights in the 
 likelihood function, but does not fully account for sample weights when conditioning on the sample, 
-using the weighting options of \code{\link{nlme}} from
+using the weighting options of \code{\link[nlme]{nlme}} from
 \cite{Pinheiro and Bates (2023)} ("nlme"); (iii) considering survey
-weights by using the weighting options of \code{\link{nlme}} and use these
+weights by using the weighting options of \code{\link[nlme]{nlme}} and use these
 weights also to determine the optimal transformation parameter lambda
 ("nlme_lambda"); (iv) Hybrid weights that adjust all model parameters to 
 account for weights("hybrid"); Defaults to \code{"nlme"}.}
@@ -222,28 +228,28 @@ with weights differing from the survey weights (Default for weighting for
 internal benchmarking).}
 
 \item{nlme_maxiter}{an integer indicating the maximum number of iterations
-the \code{lme} function from package \code{\link{nlme}} will run for
+the \code{lme} function from package \code{\link[nlme]{nlme}} will run for
 parameter convergence. Defaults to 1000.}
 
 \item{nlme_tolerance}{a real number indicating the tolerance criterion for the
-the \code{lme} function from package \code{\link{nlme}}. Defaults to 1e^-6.}
+the \code{lme} function from package \code{\link[nlme]{nlme}}. Defaults to 1e^-6.}
 
 \item{nlme_opt}{a string indicating the optimizer to be used by the \code{lme}
-function from package \code{\link{nlme}}, either "nlminb" (the default) or "optim".}
+function from package \code{\link[nlme]{nlme}}, either "nlminb" (the default) or "optim".}
 
 \item{nlme_optimmethod}{a string indicating the optimization method to be used 
-with the optim optimizer the \code{lme} function from packages \code{\link{nlme}} and  
+with the optim optimizer the \code{lme} function from packages \code{\link[nlme]{nlme}} and  
 \code{\link{optim}} Defaults to "BFGS".}
 
 \item{nlme_method}{a string indicating the method to be used by the \code{lme}
-function from package \code{\link{nlme}}, either "REML" (the default) or "ML".}
+function from package \code{\link[nlme]{nlme}}, either "REML" (the default) or "ML".}
 
 \item{nlme_mstol}{a real number indicating the tolerance criterion for the
-the optimization step of the \code{lme} function from package \code{\link{nlme}}. 
+the optimization step of the \code{lme} function from package \code{\link[nlme]{nlme}}. 
 Defaults to 1e^-7.}
 
 \item{nlme_msmaxiter}{an integer indicating the maximum number of iterations
-for the optimization step of the \code{lme} function from package \code{\link{nlme}} 
+for the optimization step of the \code{lme} function from package \code{\link[nlme]{nlme}} 
 will run for parameter convergence. Defaults to 1000.}
 
 \item{nlme_returnobject}{a logical indicating whether the fitted object should 
@@ -260,6 +266,26 @@ within each domain.}
 values of the dependent value, model predictions, and error terms used for
 point estimation.}
 
+\item{gls_negative_var}{a character string, what \code{weights_type = "gls"} does when
+Henderson III's area variance, a moment estimate, comes out negative. \code{"truncate"}
+(default) sets it to zero, so gamma is zero and the area effect is not predicted; this is the
+standard treatment of a negative moment estimate and where REML sits at the boundary. It
+applies at the point fit and in every bootstrap replicate. \code{"redraw"} is the Stata
+\code{sae} rule for bootstrap replicates (\code{_f_bootstrap_estall}): a replicate whose area
+variance is negative is discarded and drawn again, up to 100 times per replicate, which
+conditions the bootstrap on a positive variance; at the point fit it truncates, since Stata
+has no rule there.}
+
+\item{gls_error_var}{a character string, the residual variance that enters the GLS
+covariance under \code{weights_type = "gls"}. \code{"henderson"} (default) uses the
+Henderson III residual variance. \code{"ols_mse"} uses the weighted OLS mean squared
+error minus the area variance, which is what the Stata \code{sae} package uses, so that
+its results can be matched. The two differ: on the Mexican and Brazilian data this
+package was validated on, the OLS-based value is 0.4 to 0.7 percent (Mexico) and 0.1 to
+0.2 percent (Brazil) below Henderson's, and the GLS coefficients move by a median of
+1e-4 to 8e-4, with one case at 3.4e-3. The reported variance components are Henderson's
+either way. Refused with any other \code{weights_type}.}
+
 \item{model_parameters}{a string specifying "fixed" or "variable". If variable is specified,
 estimates of model parameters beta and sigma will be drawn from their estimated 
 distribution. Otherwise they are assumed fixed. Defaults to "fixed".}
@@ -267,9 +293,11 @@ distribution. Otherwise they are assumed fixed. Defaults to "fixed".}
 \item{indicators}{a list of strings containing outcome indicators that should be calculated. 
 Defaults to NULL, which selects all indicators.}
 
-\item{vectorize}{a logical indicating if the monte-carlo simulations should be conducted using
-vectorization instead of a loop. Vectorization is faster if there is sufficient memory. 
-Defaults to FALSE}
+\item{data.table}{a logical indicating if the Monte-Carlo simulations should be conducted using
+vectorized \pkg{data.table} code instead of a loop. This is faster if there is sufficient memory.
+Defaults to FALSE.}
+
+\item{nlme_update_re}{not used. Defaults to FALSE.}
 }
 \value{
 An object of class "ebp", "povmap" that provides estimators for

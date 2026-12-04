@@ -30,7 +30,7 @@
 #' that indicates domains in the sample data. The variable can be numeric or a
 #' factor but needs to be of the same class as the variable named in
 #' \code{pop_domains}.
-#' #' @param smp_subdomains a character string containing the name of a variable that 
+#' @param smp_subdomains a character string containing the name of a variable that 
 #' indicates sub-domains in the sample data. When this option is specified, a 
 #' two-fold nested error model is used. Defaults to \code{NULL}
 #' @param threshold a number defining a threshold. Alternatively, a threshold

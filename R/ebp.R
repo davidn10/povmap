@@ -35,7 +35,7 @@
 #' that indicates domains in the sample data. The variable can be numeric or a
 #' factor but needs to be of the same class as the variable named in
 #' \code{pop_domains}.
-#' #' @param smp_subdomains a character string containing the name of a variable that 
+#' @param smp_subdomains a character string containing the name of a variable that 
 #' indicates sub-domains in the sample data. When this option is specified, a 
 #' two-fold nested error model is used. Defaults to \code{NULL}
 #' @param threshold a number defining a threshold. Alternatively, a threshold
@@ -122,9 +122,9 @@
 #' sample weights from \cite{Guadarrama et al. (2018)} ("Guadarrama"); 
 #' (ii) EBP that incorporates heteroscedasticity weights in the 
 #' likelihood function, but does not fully account for sample weights when conditioning on the sample, 
-#' using the weighting options of \code{\link{nlme}} from
+#' using the weighting options of \code{\link[nlme]{nlme}} from
 #' \cite{Pinheiro and Bates (2023)} ("nlme"); (iii) considering survey
-#' weights by using the weighting options of \code{\link{nlme}} and use these
+#' weights by using the weighting options of \code{\link[nlme]{nlme}} and use these
 #' weights also to determine the optimal transformation parameter lambda
 #' ("nlme_lambda"); (iv) Hybrid weights that adjust all model parameters to 
 #' account for weights("hybrid"); Defaults to \code{"nlme"}.
@@ -159,22 +159,22 @@
 #' with weights differing from the survey weights (Default for weighting for
 #' internal benchmarking).
 #' @param nlme_maxiter an integer indicating the maximum number of iterations
-#' the \code{lme} function from package \code{\link{nlme}} will run for
+#' the \code{lme} function from package \code{\link[nlme]{nlme}} will run for
 #' parameter convergence. Defaults to 1000. 
 #' @param nlme_tolerance a real number indicating the tolerance criterion for the
-#' the \code{lme} function from package \code{\link{nlme}}. Defaults to 1e^-6. 
+#' the \code{lme} function from package \code{\link[nlme]{nlme}}. Defaults to 1e^-6. 
 #' @param nlme_msmaxiter an integer indicating the maximum number of iterations
-#' for the optimization step of the \code{lme} function from package \code{\link{nlme}} 
+#' for the optimization step of the \code{lme} function from package \code{\link[nlme]{nlme}} 
 #' will run for parameter convergence. Defaults to 1000. 
 #' @param nlme_mstol a real number indicating the tolerance criterion for the
-#' the optimization step of the \code{lme} function from package \code{\link{nlme}}. 
+#' the optimization step of the \code{lme} function from package \code{\link[nlme]{nlme}}. 
 #' Defaults to 1e^-7. 
 #' @param nlme_method a string indicating the method to be used by the \code{lme}
-#' function from package \code{\link{nlme}}, either "REML" (the default) or "ML".
+#' function from package \code{\link[nlme]{nlme}}, either "REML" (the default) or "ML".
 #' @param nlme_opt a string indicating the optimizer to be used by the \code{lme}
-#' function from package \code{\link{nlme}}, either "nlminb" (the default) or "optim".
+#' function from package \code{\link[nlme]{nlme}}, either "nlminb" (the default) or "optim".
 #' @param nlme_optimmethod a string indicating the optimization method to be used 
-#' with the optim optimizer the \code{lme} function from packages \code{\link{nlme}} and  
+#' with the optim optimizer the \code{lme} function from packages \code{\link[nlme]{nlme}} and  
 #' \code{\link{optim}} Defaults to "BFGS".   
 #' @param nlme_returnobject a logical indicating whether the fitted object should 
 #' be returned with a warning (instead of an error via stop()) when the maximum 
@@ -208,9 +208,10 @@
 #' @param model_parameters a string specifying "fixed" or "variable". If variable is specified,
 #' estimates of model parameters beta and sigma will be drawn from their estimated 
 #' distribution. Otherwise they are assumed fixed. Defaults to "fixed".  
-#' @param vectorize a logical indicating if the monte-carlo simulations should be conducted using
-#' vectorization instead of a loop. Vectorization is faster if there is sufficient memory. 
-#' Defaults to FALSE 
+#' @param data.table a logical indicating if the Monte-Carlo simulations should be conducted using
+#' vectorized \pkg{data.table} code instead of a loop. This is faster if there is sufficient memory.
+#' Defaults to FALSE.
+#' @param nlme_update_re not used. Defaults to FALSE.
 #' @param indicators a list of strings containing outcome indicators that should be calculated. 
 #' Defaults to NULL, which selects all indicators. 
 #' @return An object of class "ebp", "povmap" that provides estimators for

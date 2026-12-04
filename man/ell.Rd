@@ -71,6 +71,10 @@ factor but needs to be of the same class as the variable named in
 indicates sub-domains in the sample data. When this option is specified, a 
 two-fold nested error model is used. Defaults to \code{NULL}}
 
+\item{smp_subdomains}{a character string containing the name of a variable that 
+indicates sub-domains in the sample data. When this option is specified, a 
+two-fold nested error model is used. Defaults to \code{NULL}}
+
 \item{L}{a number determining the number of Monte-Carlo simulations that
 must be at least 1. Defaults to 100.}
 

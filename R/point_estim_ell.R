@@ -261,11 +261,11 @@ model_par_ell_gls <- function(framework,
   # fixed parameters
   betas <- gls_model$coefficients
   # variance parameters 
-  rho<-coef(lme_gls$modelStruct,unconstrained=F)
+  rho<-coef(gls_model$modelStruct,unconstrained=F)
   # area effect 
-  sigmau2est <- lme_gls$sigma^2*rho
+  sigmau2est <- gls_model$sigma^2*rho
   # Estimated epsilon error variance
-  sigmae2est <- lme_gls$sigma^2*(1-rho)
+  sigmae2est <- gls_model$sigma^2*(1-rho)
   
   if (framework$model_parameters!="fixed") {
     varFix <- gls_model$varBeta
