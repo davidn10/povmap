@@ -18,13 +18,14 @@ testthat::skip_on_cran()
   list(pop = pop, smp = smp)
 }
 ## Five folds and full prediction unless a test sets otherwise (the settings these tests were written for; the
-## defaults from povmap 1.0.1 are tested in test-megb-defaults.R).
+## defaults from povmap 1.0.1 are tested in test-megb-defaults.R). em_combine = "last" predicts from the last EM
+## iterate alone, whose fold models the fit keeps, so that the predictions can be rebuilt from them.
 .cf_fit <- function(M, mse = FALSE, cv_folds = "domain", cv_nfold = 5, predict_sampled = "full",
-                    predict_unsampled = "full", ...) suppressMessages(suppressWarnings(povmap::megb(
+                    predict_unsampled = "full", em_combine = "last", ...) suppressMessages(suppressWarnings(povmap::megb(
   fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = "wt",
   pop_data = M$pop[, c("dom", "x1", "x2", "xm", "w")], pop_weights = "w", domains = "dom",
   transformation = "no", mse = mse, na.rm = FALSE, seed = 5, cv_folds = cv_folds, cv_nfold = cv_nfold,
-  predict_sampled = predict_sampled, predict_unsampled = predict_unsampled,
+  predict_sampled = predict_sampled, predict_unsampled = predict_unsampled, em_combine = em_combine,
   gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 100), ...)))
 .cf_record_cv <- function(env) {
   orig <- xgboost::xgb.cv
@@ -35,9 +36,9 @@ test_that("crossfit: each sampled domain is predicted by the fold model that exc
   skip_if_not_installed("xgboost")
   M <- .cf_data(); rec <- new.env()
   local_mocked_bindings(xgb.cv = .cf_record_cv(rec), .package = "xgboost")
-  orig_tg <- povmap:::train_gbmodel
-  local_mocked_bindings(train_gbmodel = function(...) { rec$groups <- as.character(list(...)$groups); orig_tg(...) },
-                        .package = "povmap")
+  orig_fit <- megb::megb_fit
+  local_mocked_bindings(megb_fit = function(y, X, domain, ...) { rec$groups <- as.character(domain); orig_fit(y, X, domain, ...) },
+                        .package = "megb")
   f  <- .cf_fit(M, predict_sampled = "crossfit")
   fm <- f$megb_model$fold_models; fd <- f$megb_model$fold_domains
   expect_length(fm, 5L); expect_length(fd, 5L)

@@ -13,14 +13,14 @@ testthat::skip_on_cran()
   smp$wt <- runif(nrow(smp), 0.3, 3)
   list(pop = pop, smp = smp)
 }
-.bav_fit <- function(M, mode, weightedBS = FALSE, bootstrap_refit = "leaves_only", lib = NULL, B = 4, ps = "crossfit", pu = "foldmean")
+.bav_fit <- function(M, mode, weightedBS = FALSE, bootstrap_refit = "leaves_only", lib = NULL, B = 4, ps = "crossfit", pu = "foldmean", ...)
   suppressMessages(suppressWarnings(povmap::megb(
     fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = "wt",
     pop_data = M$pop[, c("dom", "x1", "x2", "xm", "w")], pop_weights = "w", domains = "dom",
     transformation = "no", mse = TRUE, B = B, na.rm = FALSE, seed = 5, cv_nfold = 5, weightedBS = weightedBS,
     gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 60),
     predict_sampled = ps, predict_unsampled = pu, bootstrap_refit = bootstrap_refit,
-    boot_area_var = mode)))
+    boot_area_var = mode, ...)))
 
 ## ---- toy dataset with known answers -------------------------------------------------------
 ## three sampled areas: a (3 units), b (2 units), c (1 unit); unit weights 1
@@ -103,17 +103,19 @@ test_that("the options also run with weightedBS and the full / lmm_only refits",
   }
 })
 
-test_that("legacy is bit-identical to povmap 1.0.7 (tag xgb-convention-v0.6.5)", {
+# Since the megb package does the fit, 1.0.7's EM is em_stop = "tolerance" with em_combine = "last". Its
+# random-effect step solves the same likelihood as lme4 to about 1e-10, so the match is to 1e-5, not bit for bit.
+test_that("legacy matches povmap 1.0.7 (tag xgb-convention-v0.6.5)", {
   skip_if_not_installed("xgboost"); lib <- Sys.getenv("POVMAP_LIB_107", "D:/David/R/lib-povmap-9888899"); skip_if_not(dir.exists(file.path(lib, "povmap")), "povmap 1.0.7 library not available")
-  M <- .bav_data(); here <- .bav_fit(M, "legacy", B = 3)
+  M <- .bav_data(); here <- .bav_fit(M, "legacy", B = 3, em_stop = "tolerance", em_combine = "last")
   tf <- tempfile(fileext = ".rds"); sf <- tempfile(fileext = ".R"); saveRDS(M, tf)
   writeLines(c(sprintf(".libPaths(c('%s', .libPaths()))", lib), "library(povmap); M <- readRDS(commandArgs(TRUE)[1])",
     "f <- suppressMessages(suppressWarnings(megb(fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = 'wt', pop_data = M$pop[, c('dom','x1','x2','xm','w')], pop_weights = 'w', domains = 'dom', transformation = 'no', mse = TRUE, B = 3, na.rm = FALSE, seed = 5, cv_nfold = 5, gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 60), predict_sampled = 'crossfit', predict_unsampled = 'foldmean', bootstrap_refit = 'leaves_only', weightedBS = FALSE)))",
     "saveRDS(list(ind = f$ind, var = f$var, CI = f$CI, bd = f$boot_diag, v = as.character(packageVersion('povmap'))), commandArgs(TRUE)[2])"), sf)
   of <- tempfile(fileext = ".rds"); rs <- file.path(R.home("bin"), "Rscript"); system2(rs, c(sf, tf, of), stdout = FALSE, stderr = FALSE)
   skip_if_not(file.exists(of), "could not run the 1.0.7 reference"); old <- readRDS(of); expect_equal(old$v, "1.0.7")
-  expect_identical(here$ind, old$ind); expect_identical(here$var, old$var); expect_identical(here$CI, old$CI)
-  expect_identical(here$boot_diag$boot_ran_eff_sd, old$bd$boot_ran_eff_sd); expect_identical(here$boot_diag$boot_error_sd, old$bd$boot_error_sd)
+  expect_equal(here$ind, old$ind, tolerance = 1e-5); expect_equal(here$var, old$var, tolerance = 1e-5); expect_equal(here$CI, old$CI, tolerance = 1e-5)
+  expect_equal(here$boot_diag$boot_ran_eff_sd, old$bd$boot_ran_eff_sd, tolerance = 1e-5); expect_equal(here$boot_diag$boot_error_sd, old$bd$boot_error_sd, tolerance = 1e-5)
 })
 
 ## ---- v4 changes (MEGB_BOOT_FIX_PREREG_v4.md): Kish noise term, drawn-u* sd, diagnostics ------------------------
