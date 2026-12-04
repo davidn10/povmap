@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Tests for xgb(interval_scale = "transformed") and xgb(keep_replicates = TRUE).
 #
 # The natural-scale benchmarked interval is the estimate plus quantiles of the centred bootstrap error

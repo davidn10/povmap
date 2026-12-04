@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb(predict_sampled = "crossfit"): each sampled domain's population rows are
 # predicted by the fold model of the final EM iteration that held the domain out,
 # plus its random effect; unsampled domains keep the full booster. The fit itself

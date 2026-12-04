@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb(bench_target = "truth"): each bootstrap replicate is benchmarked to T* = the simulated truth of its benchmark
 # group (aggregated with the weights the benchmark aggregates the estimate with) plus a draw from N(0, SE_g^2), so the
 # provincial error of the benchmarked estimate is that draw alone. The point estimate is unchanged.

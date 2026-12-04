@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # Configuration averaging: xgb(configs = ), xgb_top_configs() and xgb_tune(grid = ).
 #
 # Design (sae_runs_20261002/config_avg/PROPOSAL_config_averaging.md): the point estimate is the

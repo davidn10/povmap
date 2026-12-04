@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb(perturb_benchmark = TRUE): the benchmark-target perturbation of xgb, applied to the benchmarked
 # bootstrap replicates after the bootstrap, on the transformed scale, truth side unperturbed.
 

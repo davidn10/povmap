@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb's bootstrap world under predict_sampled = "crossfit" (5 Oct 2026):
 #  * the bootstrap outcome y* is centred on the cross-fitted fit, the fold models'
 #    out-of-fold predictions, not on the full booster's in-sample fit;

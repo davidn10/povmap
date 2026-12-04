@@ -1,3 +1,6 @@
+# Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
+testthat::skip_on_cran()
+
 # megb's gradient booster must train to the round its cross-validation selected.
 # xgboost >= 3 reports that round in cv$early_stop$best_iteration; povmap read
 # cv$best_iteration (NULL there) and fell back to the nrounds cap, so every
