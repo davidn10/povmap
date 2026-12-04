@@ -46,7 +46,12 @@ ebp(
   Ydump = NULL,
   gls_error_var = "henderson",
   gls_negative_var = "truncate",
-  model_parameters = "fixed",
+  household_errors = "normal",
+  area_effects = "normal",
+  max_components = 2,
+  draw_coefficients = NULL,
+  draw_variance_components = FALSE,
+  uncertainty = "bootstrap",
   data.table = FALSE,
   indicators = NULL
 )
@@ -286,9 +291,37 @@ package was validated on, the OLS-based value is 0.4 to 0.7 percent (Mexico) and
 1e-4 to 8e-4, with one case at 3.4e-3. The reported variance components are Henderson's
 either way. Refused with any other \code{weights_type}.}
 
-\item{model_parameters}{a string specifying "fixed" or "variable". If variable is specified,
-estimates of model parameters beta and sigma will be drawn from their estimated 
-distribution. Otherwise they are assumed fixed. Defaults to "fixed".}
+\item{household_errors}{a character string, \code{"normal"} or \code{"empirical"}.
+Empirical household errors are drawn from the GLS residuals, centered within each
+area by the weighted area mean and rescaled to the Henderson III unit variance.
+Defaults to \code{"normal"}. Options other than the defaults need
+\code{weights_type = "gls"}, a one-fold model and \code{L > 0}.}
+
+\item{area_effects}{a character string, \code{"normal"} or \code{"mixture"}.
+The mixture is fitted to the weighted area-mean residuals, with each area's
+sampling noise treated as known, and is constrained to mean zero and total
+variance equal to the Henderson III area variance. Sampled areas draw their
+effect from the posterior mixture, and other areas from the fitted mixture.
+The number of components is chosen by BIC, and a one-component fit is the
+normal model. Defaults to \code{"normal"}.}
+
+\item{max_components}{the largest number of mixture components, from 1 to 4.
+Defaults to 2.}
+
+\item{draw_coefficients}{a logical. If \code{TRUE}, each Monte Carlo population
+draws the coefficients from a normal distribution with the GLS covariance
+\code{gls_vcov}, and the in-sample area effects are recomputed from the draw.
+The default \code{NULL} means \code{TRUE} when \code{uncertainty = "simulation"}
+and \code{FALSE} otherwise.}
+
+\item{draw_variance_components}{a logical. Not available yet. Defaults to \code{FALSE}.}
+
+\item{uncertainty}{a character string, \code{"bootstrap"} or \code{"simulation"}.
+With \code{"bootstrap"} the MSE comes from the parametric bootstrap, which generates
+its populations under the error options set. With \code{"simulation"} it is the
+variance of each indicator across the \code{L} Monte Carlo populations, and
+\code{B} is not used. Simulation variance measures parameter uncertainty only
+when the coefficients are drawn. Defaults to \code{"bootstrap"}.}
 
 \item{indicators}{a list of strings containing outcome indicators that should be calculated. 
 Defaults to NULL, which selects all indicators.}

@@ -145,6 +145,12 @@ point_estim <- function(framework,
   est_par$e2 <- gen_par$e2
   est_par$gamma <- gen_par$gamma 
   est_par$gamma_sub <- gen_par$gamma_sub
+
+  ## Error and uncertainty options (ebp_error_options.R). Nothing here runs at the defaults.
+  if (ebp_opts_active(framework)) {
+    est_par$ebp_aux <- ebp_opts_aux(framework = framework, fixed = fixed,
+                                    transformation_par = transformation_par, model_par = est_par)
+  }
   
   
   # Monte-Carlo approximation --------------------------------------------------
@@ -920,6 +926,9 @@ monte_carlo <- function(mixed_model,
     mc_pw_split <- split(mc_pw, mc_f)
   }
   
+  opts_on <- ebp_opts_active(framework)
+  gen_model0 <- gen_model
+
   for (l in seq_len(L)) {
   
     if (framework$model_parameters=="variable") {
@@ -951,12 +960,21 @@ monte_carlo <- function(mixed_model,
     
     
     # Errors in generating model: individual error term and random effect
-    # See below for function errors_gen.
+    # See below for function errors_gen. Under the error options (ebp_error_options.R) a coefficient draw comes
+    # first, then the errors in the same order as errors_gen().
+    if (opts_on) {
+      gen_model_l <- if (isTRUE(framework$ebp_opts$draw_coefficients))
+        ebp_draw_coefficients(framework = framework, model_par = model_par, gen_model = gen_model0,
+                              fixed = fixed) else gen_model0
+      errors <- errors_gen_opts(framework = framework, model_par = model_par, gen_model = gen_model_l)
+      gen_model <- gen_model_l
+    } else {
     errors <- errors_gen(
       framework = framework,
       model_par = model_par,
       gen_model = gen_model
     )
+    }
 
     # Prediction of population vector y
     # See below for function prediction_y.
@@ -1019,6 +1037,13 @@ monte_carlo <- function(mixed_model,
     apply(ests_mcmc, c(3), rowMeans)
   )
   colnames(point_estimates) <- c("Domain", framework$indicator_names)
+  ## uncertainty = "simulation": the variance of each indicator across the L populations, as in ELL.
+  if (opts_on && identical(framework$ebp_opts$uncertainty, "simulation")) {
+    sim_var <- data.frame(Domain = unique(pop_domains_vec_tmp),
+                          apply(ests_mcmc, c(3), function(m) apply(m, 1, stats::var)))
+    colnames(sim_var) <- c("Domain", framework$indicator_names)
+    attr(point_estimates, "simulation_var") <- sim_var
+  }
   return(point_estimates)
 } # End Monte-Carlo
 

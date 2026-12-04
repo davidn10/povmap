@@ -205,9 +205,32 @@
 #' 0.2 percent (Brazil) below Henderson's, and the GLS coefficients move by a median of
 #' 1e-4 to 8e-4, with one case at 3.4e-3. The reported variance components are Henderson's
 #' either way. Refused with any other \code{weights_type}.
-#' @param model_parameters a string specifying "fixed" or "variable". If variable is specified,
-#' estimates of model parameters beta and sigma will be drawn from their estimated 
-#' distribution. Otherwise they are assumed fixed. Defaults to "fixed".  
+#' @param household_errors a character string, \code{"normal"} or \code{"empirical"}.
+#' Empirical household errors are drawn from the GLS residuals, centered within each
+#' area by the weighted area mean and rescaled to the Henderson III unit variance.
+#' Defaults to \code{"normal"}. Options other than the defaults need
+#' \code{weights_type = "gls"}, a one-fold model and \code{L > 0}.
+#' @param area_effects a character string, \code{"normal"} or \code{"mixture"}.
+#' The mixture is fitted to the weighted area-mean residuals, with each area's
+#' sampling noise treated as known, and is constrained to mean zero and total
+#' variance equal to the Henderson III area variance. Sampled areas draw their
+#' effect from the posterior mixture, and other areas from the fitted mixture.
+#' The number of components is chosen by BIC, and a one-component fit is the
+#' normal model. Defaults to \code{"normal"}.
+#' @param max_components the largest number of mixture components, from 1 to 4.
+#' Defaults to 2.
+#' @param draw_coefficients a logical. If \code{TRUE}, each Monte Carlo population
+#' draws the coefficients from a normal distribution with the GLS covariance
+#' \code{gls_vcov}, and the in-sample area effects are recomputed from the draw.
+#' The default \code{NULL} means \code{TRUE} when \code{uncertainty = "simulation"}
+#' and \code{FALSE} otherwise.
+#' @param draw_variance_components a logical. Not available yet. Defaults to \code{FALSE}.
+#' @param uncertainty a character string, \code{"bootstrap"} or \code{"simulation"}.
+#' With \code{"bootstrap"} the MSE comes from the parametric bootstrap, which generates
+#' its populations under the error options set. With \code{"simulation"} it is the
+#' variance of each indicator across the \code{L} Monte Carlo populations, and
+#' \code{B} is not used. Simulation variance measures parameter uncertainty only
+#' when the coefficients are drawn. Defaults to \code{"bootstrap"}.
 #' @param data.table a logical indicating if the Monte-Carlo simulations should be conducted using
 #' vectorized \pkg{data.table} code instead of a loop. This is faster if there is sufficient memory.
 #' Defaults to FALSE.
@@ -387,7 +410,12 @@ ebp <- function(fixed,
                 Ydump = NULL,
                 gls_error_var = "henderson",
                 gls_negative_var = "truncate",
-                model_parameters = "fixed",
+                household_errors = "normal",
+                area_effects = "normal",
+                max_components = 2,
+                draw_coefficients = NULL,
+                draw_variance_components = FALSE,
+                uncertainty = "bootstrap",
                 data.table=FALSE,
                 indicators = NULL
                 ) {
@@ -420,11 +448,14 @@ ebp <- function(fixed,
   if (!identical(gls_error_var, "henderson") && !identical(weights_type, "gls")) {
     stop("gls_error_var applies only to weights_type = \"gls\".")
   }
-  if (!identical(model_parameters, "fixed")) {
-    stop(paste0("model_parameters = \"variable\" is not supported: it fails inside the ",
-                "prediction step (object 'dep_var' not found at L > 0, a zero-length ",
-                "replacement at L = 0). Use model_parameters = \"fixed\"."))
-  }
+  ebp_opts <- ebp_error_options(
+    household_errors = household_errors, area_effects = area_effects,
+    max_components = max_components, draw_coefficients = draw_coefficients,
+    draw_variance_components = draw_variance_components, uncertainty = uncertainty,
+    weights_type = weights_type, L = L, MSE = MSE, boot_type = boot_type,
+    smp_subdomains = smp_subdomains, pop_subdomains = pop_subdomains,
+    MSE_pop_weights = MSE_pop_weights, data.table = data.table, benchmark = benchmark
+  )
   if (identical(weights_type, "gls") && isTRUE(MSE) && identical(boot_type, "wild")) {
     stop("boot_type = \"wild\" needs the nlme fit and is not available with weights_type = \"gls\".")
   }
@@ -488,7 +519,7 @@ ebp <- function(fixed,
     nlme_msmaxiter = nlme_msmaxiter, 
     nlme_returnobject = nlme_returnobject, 
     rescale_weights = rescale_weights,
-    model_parameters = model_parameters,
+    model_parameters = "fixed",
     data.table=data.table,
     indicators=indicators 
   )
@@ -497,6 +528,7 @@ ebp <- function(fixed,
 
   framework$gls_error_var <- gls_error_var
   framework$gls_negative_var <- gls_negative_var
+  framework$ebp_opts <- ebp_opts
   ## glsf: build the census design matrix once, as gen_model() builds it, instead of once per call (once per bootstrap
   ## replicate). Not returned: ebp_out keeps a named subset of the framework. options(povmap.X_pop_cache = FALSE)
   ## restores the per-call build.
@@ -563,10 +595,14 @@ ebp <- function(fixed,
 
   # MSE Estimation -------------------------------------------------------------
 
+  sim_var <- attr(point_estim$ind, "simulation_var")
+  attr(point_estim$ind, "simulation_var") <- NULL
+
   if (MSE == TRUE) {
 
-    # The function parametric_bootstrap can be found in script mse_estimation.R
-    mse_estimates <- parametric_bootstrap(
+    # uncertainty = "simulation": the variance across the L Monte Carlo populations (point_estimation.R).
+    # Otherwise the parametric bootstrap, which can be found in script mse_estimation.R.
+    mse_estimates <- if (identical(ebp_opts$uncertainty, "simulation")) sim_var else parametric_bootstrap(
       framework = framework,
       point_estim = point_estim,
       fixed = fixed,
@@ -615,7 +651,9 @@ ebp <- function(fixed,
       method = "reml",
       fixed = fixed,
       call = call,
-      successful_bootstraps = NULL
+      successful_bootstraps = NULL,
+      error_options = ebp_opts[c("household_errors", "area_effects", "max_components",
+                                 "draw_coefficients", "draw_variance_components", "uncertainty")]
     )
   } else {
     ebp_out <- list(
@@ -651,7 +689,9 @@ ebp <- function(fixed,
       method = "reml",
       fixed = fixed,
       call = call,
-      successful_bootstraps = NULL
+      successful_bootstraps = NULL,
+      error_options = ebp_opts[c("household_errors", "area_effects", "max_components",
+                                 "draw_coefficients", "draw_variance_components", "uncertainty")]
     )
   }
 
