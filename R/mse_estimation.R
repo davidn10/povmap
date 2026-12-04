@@ -572,8 +572,9 @@ superpopulation <- function(framework, model_par, gen_model, lambda, shift,
   }
  
   
-  # superpopulation random effect
-  vu_tmp <- rnorm(framework$N_dom_pop, 0, sqrt(model_par$sigmau2est))
+  # superpopulation random effect (from the fitted mixture under area_effects = "mixture")
+  vu_tmp <- if (ebp_opts_active(framework)) ebp_superpop_area_effects(framework, model_par) else
+    rnorm(framework$N_dom_pop, 0, sqrt(model_par$sigmau2est))
   vu_pop <- rep(vu_tmp, framework$n_pop)
   
   #  superpopulation income vector

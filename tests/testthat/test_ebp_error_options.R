@@ -69,8 +69,78 @@ test_that("options outside the GLS one-fold path are refused", {
                "one-fold")
   expect_error(ebp_error_options(household_errors = "bootstrap"), "household_errors")
   expect_error(ebp_error_options(max_components = 7), "max_components")
-  expect_error(ebp_error_options(area_effects = "mixture"), "not available")
+  expect_error(ebp_error_options(area_effects = "mixture", weights_type = "nlme"), "gls")
+  expect_error(ebp_error_options(draw_variance_components = TRUE), "not available")
   expect_error(ebp_error_options(uncertainty = "simulation", MSE = TRUE, weights_type = "gls",
                                  benchmark = "Mean"), "benchmark")
   expect_false(ebp_error_options()$active)
+})
+
+## Mixture area effects (ebp_mixture.R) -----------------------------------------------------------------------
+
+mix_data <- function(seed, D = 400, two = TRUE) {
+  set.seed(seed)
+  z <- stats::runif(D) < 0.75
+  u <- if (two) ifelse(z, stats::rnorm(D, -0.1, sqrt(0.02)), stats::rnorm(D, 0.3, sqrt(0.03))) else
+    stats::rnorm(D, 0, sqrt(0.0525))
+  s2 <- 0.3 / sample(5:30, D, TRUE)
+  list(r = u + stats::rnorm(D, 0, sqrt(s2)), s2 = s2)
+}
+
+test_that("gate 3: one mixture component reproduces normal area effects exactly", {
+  a <- ebp_opts_run(dat, MSE = TRUE, B = 3)
+  b <- ebp_opts_run(dat, MSE = TRUE, B = 3, area_effects = "mixture", max_components = 1)
+  expect_identical(a$ind, b$ind)
+  expect_identical(a$MSE, b$MSE)
+  expect_equal(b$model_par$ebp_aux$mixture$K, 1L)
+})
+
+test_that("gate 5: the deconvolution fit recovers a two-component mixture", {
+  d <- mix_data(11)
+  f <- fit_area_mixture(d$r, d$s2, sigma_u2 = 0.0525, max_components = 3)
+  expect_equal(f$K, 2L)
+  expect_equal(f$p, c(0.75, 0.25), tolerance = 0.08, scale = 1)
+  expect_equal(f$m, c(-0.1, 0.3), tolerance = 0.06, scale = 1)
+  ## Constraints: mean zero and total variance sigma_u2.
+  expect_equal(sum(f$p * f$m), 0, tolerance = 1e-8)
+  expect_equal(sum(f$p * (f$v + f$m^2)), 0.0525, tolerance = 1e-8)
+  ## The gate fails on the wrong truth.
+  expect_false(isTRUE(all.equal(f$m, c(-0.3, 0.1), tolerance = 0.06, scale = 1)))
+})
+
+test_that("gate 5: on normal area effects the fit falls back to one component", {
+  for (seed in 1:3) {
+    d <- mix_data(seed, two = FALSE)
+    expect_equal(fit_area_mixture(d$r, d$s2, sigma_u2 = 0.0525, max_components = 3)$K, 1L)
+  }
+})
+
+test_that("with one component the posterior is the EB normal posterior", {
+  d <- mix_data(5, D = 50, two = FALSE)
+  mix <- list(K = 1L, p = 1, m = 0, v = 0.05)
+  post <- area_mixture_posterior(mix, d$r, d$s2)
+  g <- 0.05 / (0.05 + d$s2)
+  expect_equal(as.numeric(post$mean), g * d$r)
+  expect_equal(as.numeric(post$sd), sqrt(0.05 * (1 - g)))
+})
+
+test_that("ebp runs with mixture area effects, point estimates and bootstrap", {
+  set.seed(3); D <- 60; Ns <- 60
+  dom <- rep(seq_len(D), each = Ns); x1 <- stats::rnorm(D * Ns)
+  u <- ifelse(stats::runif(D) < 0.8, stats::rnorm(D, -0.15, 0.1), stats::rnorm(D, 0.6, 0.1))
+  y <- exp(1 + 0.5 * x1 + u[dom] + stats::rnorm(D * Ns, 0, 0.4))
+  idx <- unlist(lapply(seq_len(50), function(d) sample(which(dom == d), 15)))
+  md <- list(pop = data.frame(dom = dom, x1 = x1),
+             smp = data.frame(dom = dom[idx], x1 = x1[idx], y = y[idx], w = stats::runif(length(idx), 1, 3)))
+  r <- NULL
+  utils::capture.output(r <- suppressMessages(ebp(
+    fixed = y ~ x1, pop_data = md$pop, pop_domains = "dom", smp_data = md$smp, smp_domains = "dom",
+    weights = "w", weights_type = "gls", transformation = "log", L = 10, threshold = 2.5, seed = 7,
+    area_effects = "mixture", household_errors = "empirical", MSE = TRUE, B = 2)))
+  mix <- r$model_par$ebp_aux$mixture
+  expect_equal(mix$K, 2L)
+  expect_false(anyNA(r$ind$Head_Count))
+  m <- as.matrix(r$MSE[, -1])
+  expect_true(all(is.finite(m)) && all(m >= 0))
+  expect_false(is.null(mix$unconstrained))
 })

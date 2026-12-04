@@ -5,7 +5,10 @@
 ##
 ##   household_errors          "normal" or "empirical". Empirical errors are drawn from the GLS residuals, centered
 ##                              within area and rescaled to Henderson's sigma_e2.
-##   area_effects              "normal" or "mixture" (mixture: see ebp_mixture.R, not yet available).
+##   area_effects              "normal" or "mixture". The mixture (ebp_mixture.R) is fitted to the area-mean residuals
+##                              with each area's sampling noise treated as known, constrained to mean zero and total
+##                              variance sigma_u2. A fit that selects one component is the normal model, drawn exactly
+##                              as the normal model is drawn.
 ##   draw_coefficients         TRUE draws beta from N(beta hat, gls_vcov) in every Monte Carlo population, and
 ##                              recomputes the in-sample area effects from the drawn beta.
 ##   draw_variance_components  not yet available.
@@ -36,9 +39,6 @@ ebp_error_options <- function(household_errors = "normal", area_effects = "norma
   if (is.null(draw_coefficients)) draw_coefficients <- identical(uncertainty, "simulation")
   if (!(is.logical(draw_coefficients) && length(draw_coefficients) == 1L && !is.na(draw_coefficients))) {
     stop("draw_coefficients must be TRUE, FALSE or NULL.", call. = FALSE)
-  }
-  if (identical(area_effects, "mixture")) {
-    stop("area_effects = \"mixture\" is not available yet.", call. = FALSE)
   }
   if (isTRUE(draw_variance_components)) {
     stop("draw_variance_components = TRUE is not available yet.", call. = FALSE)
@@ -87,6 +87,20 @@ ebp_opts_aux <- function(framework, fixed, transformation_par, model_par) {
   area <- as.character(framework$smp_domains_vec)
   idx <- split(seq_along(area), factor(area, levels = unique(area)))
   aux <- list(y = y, X = X, w = w, idx = idx, gamma = model_par$gls_gamma)
+  ## Each sampled area's noise variance, sigma_e2 sum(w^2) / sum(w)^2, the term that enters gamma.
+  aux$s2 <- vapply(idx, function(ix) model_par$sigmae2est * sum(w[ix]^2) / sum(w[ix])^2, numeric(1))
+
+  if (identical(framework$ebp_opts$area_effects, "mixture")) {
+    res <- as.numeric(y - X %*% model_par$betas)
+    aux$rbar <- area_wmean(res, w, idx)
+    aux$mixture <- fit_area_mixture(r = aux$rbar, s2 = aux$s2, sigma_u2 = model_par$sigmau2est,
+                                    max_components = framework$ebp_opts$max_components)
+    aux$mixture$unconstrained <- tryCatch({
+      u <- fit_area_mixture(r = aux$rbar, s2 = aux$s2, sigma_u2 = model_par$sigmau2est,
+                            max_components = framework$ebp_opts$max_components, constrain = FALSE)
+      u[c("K", "p", "m", "v", "loglik", "bic")]
+    }, error = function(e) NULL)
+  }
 
   if (identical(framework$ebp_opts$household_errors, "empirical")) {
     res <- as.numeric(y - X %*% model_par$betas)
@@ -116,10 +130,8 @@ ebp_draw_coefficients <- function(framework, model_par, gen_model, fixed) {
   R <- aux$vcov_chol
   beta <- as.numeric(model_par$betas) + as.numeric(crossprod(R, rnorm(ncol(R))))
   res <- as.numeric(aux$y - aux$X %*% beta)
-  re_smp <- vapply(seq_along(aux$idx), function(i) {
-    ix <- aux$idx[[i]]
-    aux$gamma[i] * sum(aux$w[ix] * res[ix]) / sum(aux$w[ix])
-  }, numeric(1))
+  rbar <- area_wmean(res, aux$w, aux$idx)
+  re_smp <- aux$gamma * rbar
   re_full <- numeric(length(framework$dist_obs_dom))
   re_full[framework$dist_obs_dom] <- re_smp
   X_pop <- framework$X_pop_cache
@@ -131,6 +143,7 @@ ebp_draw_coefficients <- function(framework, model_par, gen_model, fixed) {
   }
   gen_model$betas <- beta
   gen_model$rand_eff <- re_full
+  gen_model$rbar_smp <- rbar
   gen_model$mu_fixed <- X_pop %*% beta
   gen_model$mu <- gen_model$mu_fixed + rep(re_full, framework$n_pop)
   gen_model
@@ -146,11 +159,35 @@ errors_gen_opts <- function(framework, model_par, gen_model) {
     rnorm(framework$N_pop, 0, sqrt(model_par$sigmae2est))
   }
   vu <- vector(length = framework$N_pop)
+  mix <- model_par$ebp_aux$mixture
+  if (!is.null(mix) && mix$K > 1L) {
+    ## Out-of-sample areas draw from the fitted mixture. In-sample areas draw their whole effect from the posterior,
+    ## a mixture again. gen_model$mu already holds gamma times the area-mean residual, so that part is subtracted.
+    aux <- model_par$ebp_aux
+    rbar <- if (is.null(gen_model$rbar_smp)) aux$rbar else gen_model$rbar_smp
+    vu[!framework$obs_dom] <- rep(draw_mixture_marginal(mix, framework$N_dom_unobs),
+                                  framework$n_pop[!framework$dist_obs_dom])
+    u_smp <- draw_mixture_posterior(area_mixture_posterior(mix, rbar, aux$s2))
+    vu[framework$obs_dom] <- rep(u_smp - gen_model$rand_eff[framework$dist_obs_dom],
+                                 framework$n_pop[framework$dist_obs_dom])
+  } else {
   vu[!framework$obs_dom] <- rep(rnorm(framework$N_dom_unobs, 0, sqrt(model_par$sigmau2est)),
                                 framework$n_pop[!framework$dist_obs_dom])
   vu[framework$obs_dom] <- rep(rnorm(rep(1, framework$N_dom_smp), 0, sqrt(gen_model$sigmav2est)),
                                framework$n_pop[framework$dist_obs_dom])
+  }
   list(epsilon = epsilon, vu = vu, eta = NULL)
+}
+
+# Weighted mean of x within each area of idx.
+area_wmean <- function(x, w, idx) vapply(idx, function(ix) sum(w[ix] * x[ix]) / sum(w[ix]), numeric(1),
+                                         USE.NAMES = FALSE)
+
+# Area effects of a bootstrap superpopulation, one per population area, under the options.
+ebp_superpop_area_effects <- function(framework, model_par) {
+  mix <- model_par$ebp_aux$mixture
+  if (!is.null(mix) && mix$K > 1L) draw_mixture_marginal(mix, framework$N_dom_pop) else
+    rnorm(framework$N_dom_pop, 0, sqrt(model_par$sigmau2est))
 }
 
 # Household errors for a bootstrap superpopulation or bootstrap sample of size n, under the options.

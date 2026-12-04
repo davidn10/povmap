@@ -272,7 +272,12 @@ Defaults to \code{"normal"}. Options other than the defaults need
 \code{weights_type = "gls"}, a one-fold model and \code{L > 0}.}
 
 \item{area_effects}{a character string, \code{"normal"} or \code{"mixture"}.
-Defaults to \code{"normal"}. The mixture is not available yet.}
+The mixture is fitted to the weighted area-mean residuals, with each area's
+sampling noise treated as known, and is constrained to mean zero and total
+variance equal to the Henderson III area variance. Sampled areas draw their
+effect from the posterior mixture, and other areas from the fitted mixture.
+The number of components is chosen by BIC, and a one-component fit is the
+normal model. Defaults to \code{"normal"}.}
 
 \item{max_components}{the largest number of mixture components, from 1 to 4.
 Defaults to 2.}
