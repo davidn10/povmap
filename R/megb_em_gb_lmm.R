@@ -21,7 +21,7 @@ em_gb_lmm <- function(Y,
                       cv_nfold       = getOption("megb.cv_nfold", 10L),
                       ...) {
   # weights: numeric vector of observation weights aligned to rows of X / data.
-  # Forwarded to train_gbmodel (xgb.DMatrix weight) AND to lme4::lmer (weights).
+  # Forwarded to train_gbmodel (xgb.DMatrix weight) AND to the random-intercept fit (weights).
   # When NULL, behaviour is unchanged.
   #
   # Rescale survey weights WITHIN each domain so that, in every domain, the
@@ -59,12 +59,9 @@ em_gb_lmm <- function(Y,
   # nested-b consistency (opt-in, default off): lmer weights times the area factor, so sigma_u^2 and the shrinkage use b_i (booster weights unchanged)
   .w_nb <- .megb_ea_lmm_weights(data[[dom_name]], if (!is.null(weights)) as.numeric(weights) else NULL)
   if (isTRUE(getOption("povmap.boot_ea.consist", FALSE))) data$.megb_w <- .w_nb
-  suppressMessages(
-    lmefit_init <- lme4::lmer(
-      formula_lmm_init, data = data, REML = FALSE,
-      weights = if (!is.null(data$.megb_w)) data$.megb_w else NULL
-    )
-  )
+  # The random-intercept fits use megb::ri_lmm (the same fit as lme4::lmer).
+  .ri <- function(r) .megb_ri(r, data[[dom_name]], data$.megb_w, REML = FALSE, dom_name = dom_name)
+  lmefit_init <- .ri(target)
   adjusted_target <- target - (stats::predict(lmefit_init) - lme4::fixef(lmefit_init))
 
   # Only the final EM iteration's full-data booster is used (its predictions and
@@ -114,12 +111,7 @@ em_gb_lmm <- function(Y,
     tmp_res    <- if (.use_oof) Y - gbm_results$oof_prediction else Y - unit_pred_smp
     formula_lmm <- as.formula(paste0("tmp_res ~ 1 +", formula_random_effects))
 
-    suppressMessages(
-      lmefit <- lme4::lmer(
-        formula_lmm, data = data, REML = FALSE,
-        weights = if (!is.null(data$.megb_w)) data$.megb_w else NULL
-      )
-    )
+    lmefit <- .ri(tmp_res)
 
     new_log_lik <- as.numeric(stats::logLik(lmefit))
 

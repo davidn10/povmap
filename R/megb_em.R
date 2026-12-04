@@ -116,6 +116,8 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
                     keep_fold_models = FALSE,
                     em_maxit         = .megb_em_max_iterations,
                     em_tol           = .megb_em_error_tolerance,
+                    em_stop          = "plateau",
+                    em_combine       = "average",
                     ...) {
   # smp_weights_vec: numeric vector of observation weights for smp_data rows,
   # aligned to the same indexing as Y / X / smp_data. Forwarded to em_gb_lmm
@@ -182,60 +184,43 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     cov_names   <- colnames(X_smp_mm)
   }
 
-  model <- em_gb_lmm(
-    Y                      = Y,
-    X                      = X,
-    formula_random_effects = formula_random_effects,
-    gradient_params        = gradient_params,
-    data                   = smp_data,
-    initial_random_effects = 0,
-    max_iterations         = em_maxit,
-    error_tolerance        = em_tol,
-    dom_name               = dom_name,
-    cov_names              = cov_names,
-    gbm_engine             = gbm_engine,
-    weights                = smp_weights_vec,
-    cv_folds               = cv_folds,
-    early_stopping         = early_stopping,
-    keep_fold_models       = .crossfit || isTRUE(keep_fold_models) ||
-                             (mse && gbm_engine == "xgboost"),
-    cv_nfold               = cv_nfold,
+  model <- .megb_point_fit(
+    Y                = Y,
+    X                = X,
+    data             = smp_data,
+    dom_name         = dom_name,
+    cov_names        = cov_names,
+    gradient_params  = gradient_params,
+    gbm_engine       = gbm_engine,
+    weights          = smp_weights_vec,
+    cv_folds         = cv_folds,
+    early_stopping   = early_stopping,
+    cv_nfold         = cv_nfold,
+    keep_fold_models = .crossfit || isTRUE(keep_fold_models) ||
+                       (mse && gbm_engine == "xgboost"),
+    em_maxit         = em_maxit,
+    em_tol           = em_tol,
+    em_stop          = em_stop,
+    em_combine       = em_combine,
     ...
   )
 
-  unit_level_predictions <- gbm_predict(
-    model      = model,
-    smp_data   = smp_data,
-    pop_data   = pop_data,
-    Y          = Y,
-    dom_name   = dom_name,
-    gbm_engine = gbm_engine,
-    cov_names  = cov_names
-  )
-
-  unit_pred_smp <- unit_level_predictions$unit_pred_smp
-  gb_smp        <- unit_level_predictions$gb_smp
-  unit_preds    <- unit_level_predictions$unit_pred_pop
-
   # predict_sampled = "crossfit": each sampled domain's population rows are
-  # predicted by the fold model of the final EM iteration that held that domain
-  # out, plus its random effect, so the booster part and the random effect (fitted
-  # to those same out-of-fold residuals) share one baseline. Unsampled domains keep
-  # the full booster; the average of the fold models is returned beside it in
-  # $crossfit. unit_pred_smp and gb_smp stay the full booster's; they feed only the
-  # bootstrap, which under "crossfit" re-centres them on the out-of-fold fit (mse_megb).
-  # predict_unsampled = "foldmean": unsampled domains' booster part is the average
-  # of the fold models' predictions instead of the full booster's.
-  crossfit <- NULL
-  if (.crossfit) {
-    cp <- .megb_compose_preds(model, smp_data, pop_data, dom_name, cov_names,
-                              gb_pop = unit_level_predictions$gb_pop,
-                              predict_sampled = predict_sampled,
-                              predict_unsampled = predict_unsampled)
-    crossfit <- c(cp$diag, list(unit_preds_full = unit_preds$unit_preds))
-    unit_preds$unit_preds <- cp$unit_preds
-    unit_preds$gb_pop     <- cp$gb_pop
-  }
+  # predicted by the fold model that held that domain out, plus its random
+  # effect, so the booster part and the random effect (fitted to those same
+  # out-of-fold residuals) share one baseline. predict_unsampled = "foldmean":
+  # unsampled domains' booster part is the average of the fold models'
+  # predictions. When the fit averages several EM iterates (em_combine =
+  # "average"), so do the predictions. unit_pred_smp and gb_smp are the full
+  # booster's; they feed only the bootstrap, which under "crossfit" re-centres
+  # them on the out-of-fold fit (mse_megb).
+  up <- .megb_unit_preds(model, smp_data, pop_data, Y, dom_name, cov_names, gbm_engine,
+                         predict_sampled = predict_sampled,
+                         predict_unsampled = predict_unsampled)
+  unit_pred_smp <- up$unit_pred_smp
+  gb_smp        <- up$gb_smp
+  unit_preds    <- up$unit_preds
+  crossfit      <- up$crossfit
 
   mean_preds <- unit_preds |>
     dplyr::group_by(dom_name) |>
@@ -292,6 +277,8 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
       gb_smp                 = gb_smp,
       unit_preds             = unit_preds,
       fold_fit               = .megb_fold_fit(model),
+      em_stop                = em_stop,
+      em_combine             = em_combine,
       ...
     )
   } else {
@@ -317,6 +304,8 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     formula_random_effects = formula_random_effects,
     predict_sampled        = predict_sampled,
     predict_unsampled      = predict_unsampled,
+    em_stop                = em_stop,
+    em_combine             = em_combine,
     crossfit               = crossfit
   )
   class(res) <- "MEGB"

@@ -23,6 +23,7 @@ Encoding: UTF-8
 Copyright: inst/COPYRIGHTS
 RoxygenNote: 7.3.3
 Imports:
+    megb (>= 0.0.0.9000),
     nlme,
     moments,
     ggplot2,
@@ -76,3 +77,5 @@ Suggests:
     graphics,
     lightgbm,
 VignetteBuilder: R.rsp
+Remotes:
+    davidn10/megb
