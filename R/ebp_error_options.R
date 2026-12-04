@@ -11,7 +11,10 @@
 ##                              as the normal model is drawn.
 ##   draw_coefficients         TRUE draws beta from N(beta hat, gls_vcov) in every Monte Carlo population, and
 ##                              recomputes the in-sample area effects from the drawn beta.
-##   draw_variance_components  not yet available.
+##   draw_variance_components  TRUE draws sigma_e2 and sigma_u2 in every Monte Carlo population from their sampling
+##                              distribution under the fitted model. A new sample outcome is generated on the sample's
+##                              own X, weights and areas, under the error options set, and Henderson III is refitted.
+##                              gamma, the pool scale and the mixture scale follow the drawn values.
 ##   uncertainty               "bootstrap" (parametric bootstrap, generated under the options above) or
 ##                              "simulation" (variance of each indicator across the L Monte Carlo populations).
 
@@ -40,16 +43,13 @@ ebp_error_options <- function(household_errors = "normal", area_effects = "norma
   if (!(is.logical(draw_coefficients) && length(draw_coefficients) == 1L && !is.na(draw_coefficients))) {
     stop("draw_coefficients must be TRUE, FALSE or NULL.", call. = FALSE)
   }
-  if (isTRUE(draw_variance_components)) {
-    stop("draw_variance_components = TRUE is not available yet.", call. = FALSE)
-  }
 
   active <- !identical(household_errors, "normal") || !identical(area_effects, "normal") ||
     isTRUE(draw_coefficients) || isTRUE(draw_variance_components) ||
     (isTRUE(MSE) && identical(uncertainty, "simulation"))
 
   if (active) {
-    where <- "household_errors, area_effects, draw_coefficients and uncertainty = \"simulation\""
+    where <- "household_errors, area_effects, draw_coefficients, draw_variance_components and uncertainty = \"simulation\""
     if (!identical(weights_type, "gls")) stop(where, " need weights_type = \"gls\".", call. = FALSE)
     if (L < 1) stop(where, " need Monte Carlo draws, L > 0.", call. = FALSE)
     if (!is.null(smp_subdomains) || !is.null(pop_subdomains)) {
@@ -86,7 +86,8 @@ ebp_opts_aux <- function(framework, fixed, transformation_par, model_par) {
   w <- if (is.null(framework$weights)) rep(1, length(y)) else d[[framework$weights]]
   area <- as.character(framework$smp_domains_vec)
   idx <- split(seq_along(area), factor(area, levels = unique(area)))
-  aux <- list(y = y, X = X, w = w, idx = idx, gamma = model_par$gls_gamma)
+  aux <- list(y = y, X = X, w = w, idx = idx, gamma = model_par$gls_gamma, area = area,
+              area_id = match(area, unique(area)))
   ## Each sampled area's noise variance, sigma_e2 sum(w^2) / sum(w)^2, the term that enters gamma.
   aux$s2 <- vapply(idx, function(ix) model_par$sigmae2est * sum(w[ix]^2) / sum(w[ix])^2, numeric(1))
 
@@ -123,12 +124,16 @@ ebp_opts_aux <- function(framework, fixed, transformation_par, model_par) {
   aux
 }
 
-# One coefficient draw. Returns gen_model with beta, the in-sample area effects and mu recomputed from the draw.
-# The variance components, gamma and sigmav2est are unchanged.
-ebp_draw_coefficients <- function(framework, model_par, gen_model, fixed) {
+# One coefficient draw from N(beta hat, gls_vcov).
+ebp_draw_beta <- function(model_par) {
+  R <- model_par$ebp_aux$vcov_chol
+  as.numeric(model_par$betas) + as.numeric(crossprod(R, rnorm(ncol(R))))
+}
+
+# gen_model for coefficients beta and the variance components in model_par: the in-sample area effects
+# gamma times the area-mean residual, mu, and sigmav2est = sigma_u2 (1 - gamma).
+ebp_update_gen_model <- function(framework, model_par, gen_model, beta, fixed) {
   aux <- model_par$ebp_aux
-  R <- aux$vcov_chol
-  beta <- as.numeric(model_par$betas) + as.numeric(crossprod(R, rnorm(ncol(R))))
   res <- as.numeric(aux$y - aux$X %*% beta)
   rbar <- area_wmean(res, aux$w, aux$idx)
   re_smp <- aux$gamma * rbar
@@ -144,9 +149,47 @@ ebp_draw_coefficients <- function(framework, model_par, gen_model, fixed) {
   gen_model$betas <- beta
   gen_model$rand_eff <- re_full
   gen_model$rbar_smp <- rbar
+  gen_model$sigmav2est <- model_par$sigmau2est * (1 - aux$gamma)
   gen_model$mu_fixed <- X_pop %*% beta
   gen_model$mu <- gen_model$mu_fixed + rep(re_full, framework$n_pop)
   gen_model
+}
+
+# One coefficient draw. Returns gen_model with beta, the in-sample area effects and mu recomputed from the draw.
+ebp_draw_coefficients <- function(framework, model_par, gen_model, fixed) {
+  ebp_update_gen_model(framework, model_par, gen_model, ebp_draw_beta(model_par), fixed)
+}
+
+# One draw of the variance components. A sample outcome y* = X beta hat + u* + e* is generated on the sample's own
+# design under the options set (u* normal or from the mixture, e* normal or from the pool), and Henderson III is
+# refitted to it. The draw has the estimator's own finite-sample distribution, with its weighting, its correlation
+# between the two components, and its truncation at zero. Returns model_par with sigma_e2, sigma_u2, gamma, the
+# noise variances s2, the pool and the mixture scaled to the drawn values. The mixture's shape is kept.
+ebp_draw_variance_components <- function(framework, model_par) {
+  aux <- model_par$ebp_aux
+  D <- length(aux$idx); n <- length(aux$y)
+  mix <- aux$mixture
+  u <- if (!is.null(mix) && mix$K > 1L) draw_mixture_marginal(mix, D) else
+    rnorm(D, 0, sqrt(model_par$sigmau2est))
+  e <- ebp_unit_errors(framework, model_par, n)
+  ystar <- as.numeric(aux$X %*% model_par$betas) + u[aux$area_id] + e
+  H <- henderson3_gls(ystar, aux$X, aux$w, aux$area)
+  se <- max(H$sigma2ech, 1e-12 * model_par$sigmae2est)
+  su <- H$sigma2eta
+  gamma <- if (su > 0) H$gamma else { su <- 0; rep(0, D) }
+  fe <- se / model_par$sigmae2est
+  aux$gamma <- gamma
+  aux$s2 <- aux$s2 * fe
+  if (!is.null(aux$pool)) aux$pool <- aux$pool * sqrt(fe)
+  if (!is.null(mix)) {
+    fu <- if (model_par$sigmau2est > 0) su / model_par$sigmau2est else 0
+    mix$m <- mix$m * sqrt(fu); mix$v <- mix$v * fu; mix$sigma_u2 <- su
+    aux$mixture <- mix
+  }
+  model_par$sigmae2est <- se
+  model_par$sigmau2est <- su
+  model_par$ebp_aux <- aux
+  model_par
 }
 
 # Household errors and area effects of one Monte Carlo population under the options. The random numbers are drawn
