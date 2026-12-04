@@ -314,7 +314,12 @@ draws the coefficients from a normal distribution with the GLS covariance
 The default \code{NULL} means \code{TRUE} when \code{uncertainty = "simulation"}
 and \code{FALSE} otherwise.}
 
-\item{draw_variance_components}{a logical. Not available yet. Defaults to \code{FALSE}.}
+\item{draw_variance_components}{a logical. If \code{TRUE}, each Monte Carlo
+population draws the variance components from their sampling distribution.
+A new outcome is generated on the sample under the fitted model and the error
+options set, and the Henderson III variance components are refitted to it.
+The shrinkage factors, the empirical error pool and the mixture are scaled to
+the drawn values. Defaults to \code{FALSE}.}
 
 \item{uncertainty}{a character string, \code{"bootstrap"} or \code{"simulation"}.
 With \code{"bootstrap"} the MSE comes from the parametric bootstrap, which generates

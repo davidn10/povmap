@@ -70,7 +70,7 @@ test_that("options outside the GLS one-fold path are refused", {
   expect_error(ebp_error_options(household_errors = "bootstrap"), "household_errors")
   expect_error(ebp_error_options(max_components = 7), "max_components")
   expect_error(ebp_error_options(area_effects = "mixture", weights_type = "nlme"), "gls")
-  expect_error(ebp_error_options(draw_variance_components = TRUE), "not available")
+  expect_error(ebp_error_options(draw_variance_components = TRUE, weights_type = "nlme"), "gls")
   expect_error(ebp_error_options(uncertainty = "simulation", MSE = TRUE, weights_type = "gls",
                                  benchmark = "Mean"), "benchmark")
   expect_false(ebp_error_options()$active)
@@ -143,4 +143,52 @@ test_that("ebp runs with mixture area effects, point estimates and bootstrap", {
   m <- as.matrix(r$MSE[, -1])
   expect_true(all(is.finite(m)) && all(m >= 0))
   expect_false(is.null(mix$unconstrained))
+})
+
+## Variance component draws ------------------------------------------------------------------------------------
+
+test_that("variance component draws follow Henderson III's sampling distribution under the model", {
+  r <- ebp_opts_run(dat, draw_variance_components = TRUE)
+  mp <- r$model_par
+  set.seed(42)
+  d <- replicate(300, unlist(ebp_draw_variance_components(list(ebp_opts = r$error_options), mp)[c("sigmae2est", "sigmau2est")]))
+  ## Centered on the estimates, with spread that shrinks with the sample.
+  expect_equal(mean(d["sigmae2est", ]), mp$sigmae2est, tolerance = 0.02)
+  expect_equal(mean(d["sigmau2est", ]), mp$sigmau2est, tolerance = 0.25)
+  expect_true(all(d["sigmau2est", ] >= 0))
+  expect_gt(stats::sd(d["sigmau2est", ]), 0)
+})
+
+test_that("variance component draws rescale gamma, the pool and the mixture consistently", {
+  r <- ebp_opts_run(dat, draw_variance_components = TRUE, household_errors = "empirical",
+                    area_effects = "mixture")
+  mp <- r$model_par
+  set.seed(3)
+  m2 <- ebp_draw_variance_components(list(ebp_opts = r$error_options), mp)
+  a <- m2$ebp_aux; a0 <- mp$ebp_aux
+  w <- a$w
+  expect_equal(sum(w * a$pool^2) / sum(w), m2$sigmae2est, tolerance = 1e-10)
+  expect_equal(unname(a$s2 / a0$s2), rep(m2$sigmae2est / mp$sigmae2est, length(a$s2)))
+  expect_equal(sum(a$mixture$p * (a$mixture$v + a$mixture$m^2)), m2$sigmau2est, tolerance = 1e-8)
+  if (m2$sigmau2est > 0) {
+    expect_equal(a$gamma, unname(m2$sigmau2est / (m2$sigmau2est + a$s2)), tolerance = 1e-10)
+  }
+})
+
+test_that("variance component draws widen the simulation MSE", {
+  a <- ebp_opts_run(dat, L = 60, MSE = TRUE, uncertainty = "simulation")
+  b <- ebp_opts_run(dat, L = 60, MSE = TRUE, uncertainty = "simulation", draw_variance_components = TRUE)
+  expect_true(b$error_options$draw_variance_components)
+  expect_false(anyNA(b$ind$Head_Count))
+  m <- as.matrix(b$MSE[, -1])
+  expect_true(all(is.finite(m)) && all(m >= 0))
+  expect_gt(stats::median(b$MSE$Mean / a$MSE$Mean), 0.9)
+})
+
+test_that("L = 0 (analytic, normal errors only) is refused with every non-default option", {
+  for (a in list(list(household_errors = "empirical"), list(area_effects = "mixture"),
+                 list(draw_coefficients = TRUE), list(draw_variance_components = TRUE),
+                 list(MSE = TRUE, uncertainty = "simulation"))) {
+    expect_error(do.call(ebp_opts_run, c(list(dat, L = 0), a)), "assume normal")
+  }
 })

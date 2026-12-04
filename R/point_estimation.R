@@ -963,10 +963,16 @@ monte_carlo <- function(mixed_model,
     # See below for function errors_gen. Under the error options (ebp_error_options.R) a coefficient draw comes
     # first, then the errors in the same order as errors_gen().
     if (opts_on) {
-      gen_model_l <- if (isTRUE(framework$ebp_opts$draw_coefficients))
-        ebp_draw_coefficients(framework = framework, model_par = model_par, gen_model = gen_model0,
-                              fixed = fixed) else gen_model0
-      errors <- errors_gen_opts(framework = framework, model_par = model_par, gen_model = gen_model_l)
+      ## Variance components first (draw_variance_components), then beta (draw_coefficients), then the errors.
+      dvc <- isTRUE(framework$ebp_opts$draw_variance_components)
+      dco <- isTRUE(framework$ebp_opts$draw_coefficients)
+      model_par_l <- if (dvc) ebp_draw_variance_components(framework = framework, model_par = model_par) else
+        model_par
+      gen_model_l <- if (dvc || dco)
+        ebp_update_gen_model(framework = framework, model_par = model_par_l, gen_model = gen_model0,
+                             beta = if (dco) ebp_draw_beta(model_par_l) else as.numeric(model_par$betas),
+                             fixed = fixed) else gen_model0
+      errors <- errors_gen_opts(framework = framework, model_par = model_par_l, gen_model = gen_model_l)
       gen_model <- gen_model_l
     } else {
     errors <- errors_gen(
