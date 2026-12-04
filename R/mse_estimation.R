@@ -553,6 +553,7 @@ superpopulation <- function(framework, model_par, gen_model, lambda, shift,
  
     # superpopulation individual errors
     eps <- vector(length = framework$N_pop)
+    if (!identical(framework$ebp_opts$household_errors, "empirical")) {
     eps[framework$obs_dom] <- rnorm(
       sum(framework$obs_dom), 0,
       sqrt(model_par$sigmae2est)
@@ -564,6 +565,11 @@ superpopulation <- function(framework, model_par, gen_model, lambda, shift,
       sum(!framework$obs_dom), 0,
       sqrt(model_par$sigmae2est)
     )  
+    }
+  ## household_errors = "empirical": the superpopulation's household errors come from the residual pool.
+  if (identical(framework$ebp_opts$household_errors, "empirical")) {
+    eps <- ebp_unit_errors(framework, model_par, framework$N_pop)
+  }
  
   
   # superpopulation random effect
@@ -640,8 +646,10 @@ superpopulation_2f <- function(framework, model_par, gen_model, lambda, shift,
 
 bootstrap_par <- function(fixed, transformation, framework, model_par, lambda,
                           shift, vu_tmp) {
-  # Bootstrap sample individual error term
-  eps <- rnorm(framework$N_smp, 0, sqrt(model_par$sigmae2est))
+  # Bootstrap sample individual error term (from the residual pool under household_errors = "empirical")
+  eps <- if (identical(framework$ebp_opts$household_errors, "empirical"))
+    ebp_unit_errors(framework, model_par, framework$N_smp) else
+    rnorm(framework$N_smp, 0, sqrt(model_par$sigmae2est))
   # Bootstrap sample random effect
   vu_smp <- rep(vu_tmp[framework$dist_obs_dom], framework$n_smp)
   # Extraction of design matrix
