@@ -83,7 +83,7 @@ test_that("identity case: boot equals the replicate booster domain mean (hand ca
 
 ## ---- 4. held-out against the full fit --------------------------------------------------------------------------------
 test_that("a sampled area's stored point synthetic prediction is the held-out fold model's prediction and differs from the full-fit booster's", {
-  skip_if_not_installed("xgboost"); M <- .lc_data(); f <- .lc_fit(M); s <- f$boot_diag$synthetic
+  skip_if_not_installed("xgboost"); M <- .lc_data(); s <- (f <- .lc_fit(M, em_combine = "last"))$boot_diag$synthetic   # last EM iterate: its fold models are kept
   ff <- povmap:::.megb_fold_fit(f$megb_model); skip_if(is.null(ff), "no fold models in the fit")
   X <- data.matrix(M$pop[, c("x1", "x2")]); dom <- as.character(M$pop$dom)
   slice <- function(b) { bi <- xgboost::xgb.attr(b, "best_iteration"); nr <- if (is.null(bi)) xgboost::xgb.get.num.boosted.rounds(b) else as.integer(bi) + 1L; xgboost::xgb.slice.Booster(b, 1L, nr) }
@@ -155,7 +155,7 @@ test_that("with kappa_hat = 1 (fallback) the rebuilt unsampled intervals equal t
   expect_true(ra$fallback); expect_identical(ta$Lower_D, fa$CI$Lower[match(ta$Domain, fa$CI$Domain)]); expect_identical(ta$Upper_D, fa$CI$Upper[match(ta$Domain, fa$CI$Domain)])
 })
 test_that("megb_level_calibration works on a real fit; sampled areas unchanged; mse_type = 'var' rescales the half-widths by sqrt(kappa)", {
-  skip_if_not_installed("xgboost"); M <- .lc_data(); f <- .lc_fit(M); s <- f$boot_diag$synthetic
+  skip_if_not_installed("xgboost"); M <- .lc_data(); s <- (f <- .lc_fit(M, em_combine = "last"))$boot_diag$synthetic   # last EM iterate: its fold models are kept
   set.seed(1); dir <- data.frame(Domain = s$domains[s$sampled], ydir = s$point[s$sampled] + rnorm(sum(s$sampled), 0, 0.5), vdir = 0.01)
   r <- megb_level_calibration(f, dir, which = "unbench", mse_type = "mse"); tb <- r$table
   expect_true(is.finite(r$kappa)); expect_equal(tb$MSE_D[tb$sampled], tb$MSE_legacy[tb$sampled]); expect_equal(tb$MSE_D[!tb$sampled], r$kappa * tb$MSE_legacy[!tb$sampled])

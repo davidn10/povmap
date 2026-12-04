@@ -18,15 +18,17 @@ testthat::skip_on_cran()
   smp$wt <- runif(nrow(smp), 0.3, 3)
   list(pop = pop, smp = smp)
 }
+## em_combine = "last": the fit predicts from the last EM iterate alone, whose fold models and random
+## effect the fit keeps, so that the bootstrap's centre can be rebuilt from them.
 .bc_fit <- function(M, mse = TRUE, B = 3, predict_sampled = "crossfit", predict_unsampled = "foldmean",
-                    bootstrap_refit = "leaves_only")
+                    bootstrap_refit = "leaves_only", em_combine = "last")
   suppressMessages(suppressWarnings(povmap::megb(
   fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = "wt",
   pop_data = M$pop[, c("dom", "x1", "x2", "xm", "w")], pop_weights = "w", domains = "dom",
   transformation = "no", mse = mse, B = B, na.rm = FALSE, seed = 5, cv_nfold = 5,
   gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 100),
   predict_sampled = predict_sampled, predict_unsampled = predict_unsampled,
-  bootstrap_refit = bootstrap_refit)))
+  bootstrap_refit = bootstrap_refit, em_combine = em_combine)))
 ## each sample row's out-of-fold prediction: the fold model that held its domain out
 .bc_oof <- function(model, X, dom) {
   k <- vapply(as.character(dom), function(d) which(vapply(model$fold_domains, function(z) d %in% z, logical(1))), integer(1))
@@ -97,12 +99,14 @@ test_that("the point estimates do not depend on the bootstrap or its centring", 
 test_that("the full-refit replicates use the point fit's EM settings", {
   skip_if_not_installed("xgboost")
   M <- .bc_data(); rec <- new.env()
-  local_mocked_bindings(em_gb_lmm = .bc_record(rec, "em_gb_lmm"), .package = "povmap")
-  f <- .bc_fit(M, B = 2, bootstrap_refit = "full")
-  calls <- rec$em_gb_lmm
+  local_mocked_bindings(.megb_point_fit = .bc_record(rec, ".megb_point_fit"), .package = "povmap")
+  f <- .bc_fit(M, B = 2, bootstrap_refit = "full", em_combine = "average")
+  calls <- rec$.megb_point_fit
   expect_length(calls, 3L)                          # the point fit, then one per replicate
-  it  <- vapply(calls, function(z) as.numeric(z$max_iterations), numeric(1))
-  tol <- vapply(calls, function(z) as.numeric(z$error_tolerance), numeric(1))
+  it  <- vapply(calls, function(z) as.numeric(z$em_maxit), numeric(1))
+  tol <- vapply(calls, function(z) as.numeric(z$em_tol), numeric(1))
   expect_equal(it, rep(25, 3)); expect_equal(tol, rep(1e-4, 3))
+  expect_true(all(vapply(calls, function(z) identical(z$em_stop, "plateau") && identical(z$em_combine, "average"),
+                         logical(1))))
   expect_identical(povmap:::.megb_em_max_iterations, 25L)
 })

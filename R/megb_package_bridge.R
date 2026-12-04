@@ -15,7 +15,7 @@
   fit
 }
 
-#' @importFrom lme4 fixef ranef VarCorr
+#' @importFrom lme4 fixef ranef VarCorr isREML
 #' @export
 fixef.povmap_ri <- function(object, ...) c("(Intercept)" = object$intercept)
 
@@ -37,6 +37,9 @@ VarCorr.povmap_ri <- function(x, sigma = 1, ...) {
              vcov = c(x$sigma_u^2, x$sigma^2), sdcor = c(x$sigma_u, x$sigma),
              stringsAsFactors = FALSE)
 }
+
+#' @export
+isREML.povmap_ri <- function(x, ...) isTRUE(x$REML)
 
 #' @importFrom stats sigma
 #' @export

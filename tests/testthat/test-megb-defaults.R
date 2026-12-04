@@ -51,7 +51,8 @@ test_that("where fold-model prediction does not apply, NULL falls back to 'full'
 test_that("predict_unsampled = 'foldmean': unsampled domains are the mean of the fold models, sampled ones unchanged", {
   skip_if_not_installed("xgboost")
   M <- .df_data()
-  f <- suppressMessages(.df_fit(M, predict_sampled = "full", predict_unsampled = "foldmean"))
+  ## em_combine = "last": predictions from the last EM iterate, whose fold models the fit keeps
+  f <- suppressMessages(.df_fit(M, predict_sampled = "full", predict_unsampled = "foldmean", em_combine = "last"))
   cf <- f$crossfit$ind; fm <- f$megb_model$fold_models
   expect_true(any(!cf$sampled))
   ## equal to machine precision (the random effect is added in a different order), not bit for bit
@@ -69,7 +70,7 @@ test_that("on unperturbed data the bootstrap's fold-model average for unsampled 
   smp <- M$smp[, c("dom", .Xcols)]; pop <- M$pop[, c("dom", .Xcols)]
   f <- suppressMessages(povmap:::megb_em(Y = M$smp$y, X = smp[, -1], dom_name = "dom", smp_data = smp,
          pop_data = pop, gradient_params = .df_params, seed = 5, smp_weights_vec = M$smp$wt,
-         cv_folds = "domain", predict_sampled = "crossfit", predict_unsampled = "foldmean"))
+         cv_folds = "domain", predict_sampled = "crossfit", predict_unsampled = "foldmean", em_combine = "last"))
   mm <- f$megb_model; sd <- f$inp_smp_data$smp_data; Y <- f$inp_smp_data$target_var
   so <- order(as.character(sd$dom)); Xs <- as.matrix(sd[so, f$cov_names_proc, drop = FALSE])
   pp <- f$pop_data_proc; po <- order(as.character(pp$dom)); pp <- pp[po, , drop = FALSE]
@@ -110,12 +111,14 @@ test_that("the default bootstrap refreshes all fold models and averages them for
 test_that("the full-refit bootstrap predicts each replicate from that replicate's own fold models", {
   skip_if_not_installed("xgboost")
   M <- .df_data(); rec <- new.env(); rec$n <- 0L; rec$args <- list()
-  orig <- povmap:::.megb_compose_preds
-  local_mocked_bindings(.megb_compose_preds = function(...) {
-    rec$n <- rec$n + 1L; a <- list(...); rec$args[[rec$n]] <- c(a$predict_sampled, a$predict_unsampled); orig(...) },
+  orig <- povmap:::.megb_unit_preds
+  local_mocked_bindings(.megb_unit_preds = function(model, ...) {
+    rec$n <- rec$n + 1L; a <- list(...); rec$args[[rec$n]] <- c(a$predict_sampled, a$predict_unsampled)
+    rec$own <- c(rec$own, !is.null(model$megb_fit$members[[1]]$fold_models)); orig(model, ...) },
     .package = "povmap")
   f <- suppressMessages(.df_fit(M, mse = TRUE, B = 2, bootstrap_refit = "full", cv_nfold = 5))
   expect_equal(rec$n, 1L + 2L)                          # the point estimate, then each replicate
   expect_true(all(vapply(rec$args, function(z) identical(z, c("crossfit", "foldmean")), logical(1))))
+  expect_true(all(rec$own))                             # each fit carries its own fold models
   expect_true(all(is.finite(f$var$Mean)))
 })
