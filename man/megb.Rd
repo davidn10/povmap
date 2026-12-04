@@ -36,6 +36,8 @@ megb(
   cv_nfold = getOption("megb.cv_nfold", 10L),
   em_maxit = 25L,
   em_tol = 1e-04,
+  em_stop = c("plateau", "tolerance"),
+  em_combine = c("average", "last", "best"),
   perturb_benchmark = FALSE,
   benchmark_target_se = NULL,
   allow_zero_benchmark_se = FALSE,
@@ -311,6 +313,17 @@ boosting the rule is often not met and the fit runs to \code{em_maxit}; check th
 
 \item{em_tol}{the EM stopping tolerance on the relative change of the log-likelihood.
 Default \code{1e-04}.}
+
+\item{em_stop}{when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
+default) stops once the log-likelihood has set no new maximum for 5 iterations, or
+when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
+often cycles without converging, and then only \code{"plateau"} stops it early.
+The model is fitted by the megb package (see \code{megb::megb_control}).}
+
+\item{em_combine}{which EM iterates give the predictions. \code{"average"} (the
+default) averages the last 5 iterates, \code{"last"} uses the final iterate and
+\code{"best"} the iterate with the highest log-likelihood. The leaves_only
+bootstrap builds on the fold models of the last iterate kept.}
 
 \item{perturb_benchmark}{logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 bootstrap replicates are perturbed by the sampling error of the benchmark target,
