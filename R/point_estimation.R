@@ -95,7 +95,12 @@ point_estim <- function(framework,
                weights = weights_arg)
   
   #ptm <- proc.time()
-  mixed_model <- do.call(nlme::lme,args)
+  ## weights_type = "gls" (Huang-Hidiroglou, adjusted, homoskedastic) has no nlme fit.
+  if (identical(framework$weights_type, "gls")) {
+    mixed_model <- NULL
+  } else {
+    mixed_model <- do.call(nlme::lme,args)
+  }
   #proc.time() - ptm     
  
     
@@ -103,20 +108,21 @@ point_estim <- function(framework,
     # error linear regression model. It returns the beta coefficients (betas),
     # sigmae2est, sigmau2est, sigmah2est (which is set to 0 for one-fold models) and the random effect (rand_eff)
 
-    dep_var <- transformation_par$transformed_data[[
-      as.character(mixed_model$terms[[2]])]]
+    dep_var <- if (identical(framework$weights_type, "gls"))
+      transformation_par$transformed_data[[all.vars(fixed)[1]]] else
+      transformation_par$transformed_data[[as.character(mixed_model$terms[[2]])]]
        # this is needed for guadarrama weights calculation in gen_model 
 
 
   # Function gen_model calculates the parameters in the generating model.
   # See Molina and Rao (2010) p. 375 (20)
   # The function returns sigmav2est and the constant part mu.
-    est_par <- model_par(
-      mixed_model = mixed_model,
-      framework = framework,
-      fixed = fixed,
-      transformation_par = transformation_par
-    )
+    est_par <- if (identical(framework$weights_type, "gls"))
+      model_par_gls(framework = framework, fixed = fixed, transformation_par = transformation_par,
+                    error_var = framework$gls_error_var,
+                    negative_var = if (is.null(framework$gls_negative_var)) "truncate" else framework$gls_negative_var) else
+      model_par(mixed_model = mixed_model, framework = framework, fixed = fixed,
+                transformation_par = transformation_par)
     
   if (framework$model_parameters!="variable") {
     gen_par <- gen_model(
@@ -315,8 +321,12 @@ gen_model <- function(fixed,
   rand_eff_h <- model_par$rand_eff_h 
   gamma_sub <- NULL 
   
-  # calculate gamma 
-  if (any(framework$weights_type %in% c("nlme", "nlme_lambda","hybrid2",NULL)) | is.null(framework$weights)) {
+  # calculate gamma
+  if (identical(framework$weights_type, "gls")) {
+    ## GLS: betas, variance components, random effects and gamma all come from
+    ## model_par_gls(); none of the weights_type re-estimation below applies.
+    gamma <- model_par$gls_gamma
+  } else if (any(framework$weights_type %in% c("nlme", "nlme_lambda","hybrid2",NULL)) | is.null(framework$weights)) {
   weight_sum <- rep(0, framework$N_dom_smp)
   sums <- aggregate(data.frame(weight_smp,weight_smp^2), by=list(framework$smp_domains_vec),FUN=sum)
   delta2 <- sums[,3] / sums[,2]^2 # sum of the squares divided by the square of the sum
@@ -451,9 +461,15 @@ gen_model <- function(fixed,
   } # close Guadarrama   
   } # close non-null
 
+  ## glsf: the census design matrix does not change between bootstrap replicates, so ebp() builds it once, in exactly
+  ## this way, and stores it as framework$X_pop_cache. Without the cache it is built here, as before.
+  if (!is.null(framework$X_pop_cache)) {
+    X_pop <- framework$X_pop_cache
+  } else {
   framework$pop_data[[paste0(fixed[2])]] <- seq_len(nrow(framework$pop_data))
   X_pop <- model.matrix(fixed, framework$pop_data)
-  
+  }
+
   # Constant part of predicted y
   mu_fixed <- X_pop %*% betas
   sigmav2est <- sigmau2est * (1 - gamma)
@@ -492,6 +508,30 @@ aggregate_weighted_mean  <-function(df,by,w) {
   #aggregate_weighted_mean <- data.frame(Domain = unique(sort(unlist(by))),wdf_sum[,-1]/wdf_sum$w)
   aggregate_weighted_mean <-within(aggregate_weighted_mean,rm(w))
   return(aggregate_weighted_mean)
+}
+
+## glsh: aggregate_weighted_mean() for one grouping vector, with the grouping built once per framework (per ebp() call)
+## instead of on every call (every bootstrap replicate). aggregate.data.frame() groups by as.factor() of the vector,
+## relabelled in level order, sums each column over split(column, group) with sum(), and returns the groups in level order
+## with each group's first value as its label. This does the same with the factor built once, so every sum runs over the
+## same values in the same order and the result is the same bit for bit. A factor (framework_ebp() makes the domains one,
+## with levels = the values present) is grouped by its own levels, as aggregate does; if any level is unused, which aggregate
+## would drop, or the vector has missing values, it falls back to aggregate_weighted_mean().
+.agg_cache <- new.env(parent = emptyenv())
+aggregate_weighted_mean_grouped <- function(df, dom, w, framework) {
+  if (anyNA(dom)) return(aggregate_weighted_mean(df, by = list("Domain" = dom), w = w))
+  G <- .agg_cache$G
+  if (is.null(G) || !identical(G$dom, dom)) {
+    f <- if (is.factor(dom)) dom else as.factor(dom)
+    G <- if (is.factor(dom) && any(tabulate(as.integer(dom), nlevels(dom)) == 0L)) list(dom = dom, fallback = TRUE) else
+      list(dom = dom, fallback = FALSE, f = f, first = dom[match(seq_len(nlevels(f)), as.integer(f))])
+    .agg_cache$G <- G }
+  if (G$fallback) return(aggregate_weighted_mean(df, by = list("Domain" = dom), w = w))
+  wdf <- as.data.frame(cbind(df*w,w))
+  sums <- lapply(wdf, function(e) unlist(lapply(X = unname(split(e, G$f)), FUN = sum), recursive = FALSE, use.names = FALSE))
+  wdf_sum <- data.frame(Domain = G$first, sums, stringsAsFactors = FALSE, check.names = FALSE)
+  out <- data.frame(Domain = wdf_sum[,1],wdf_sum[,-1]/wdf_sum$w)
+  within(out,rm(w))
 }
 
 # calculated weighted quantile 
@@ -716,7 +756,8 @@ if (!is.null(Ydump)) {
   write.table(Ydumpdf,file=Ydump,row.names = FALSE,append=FALSE,col.names=T, sep=",")
 }
 
-point_estimates <- aggregate_weighted_mean(indicators,by=list("Domain" = pop_domains_vec_tmp),w=pop_weights_vec) 
+point_estimates <- if (identical(getOption("povmap.agg_cache"), FALSE)) aggregate_weighted_mean(indicators,by=list("Domain" = pop_domains_vec_tmp),w=pop_weights_vec) else
+  aggregate_weighted_mean_grouped(indicators, dom = pop_domains_vec_tmp, w = pop_weights_vec, framework = framework)
 #point_estimates <- cbind(point_estimates, data.frame(matrix(ncol=9-length(framework$indicator_names),nrow=N_dom_pop_tmp)))
 colnames(point_estimates) <- c("Domain",framework$indicator_names)
 return(point_estimates)
@@ -866,6 +907,15 @@ monte_carlo <- function(mixed_model,
   ))
 
   betas <- model_par$betas 
+  ## glsh: split() turns its grouping vector into a factor on every call, and the weights are split identically in every
+  ## draw. Both are done once here; split(x, f) with f = as.factor(g) is what split(x, g) does internally, so the groups,
+  ## their order and the values within them are unchanged. options(povmap.mc_split_cache = FALSE) restores the per-draw split.
+  mc_cache <- !identical(getOption("povmap.mc_split_cache"), FALSE)
+  if (mc_cache) {
+    mc_f <- if (is.factor(pop_domains_vec_tmp)) pop_domains_vec_tmp else as.factor(pop_domains_vec_tmp)
+    mc_pw <- if (!is.null(framework$pop_weights)) framework$pop_data[[framework$pop_weights]] else rep(1, nrow(framework$pop_data))
+    mc_pw_split <- split(mc_pw, mc_f)
+  }
   
   for (l in seq_len(L)) {
   
@@ -946,8 +996,8 @@ monte_carlo <- function(mixed_model,
             matrix(
               nrow = N_dom_pop_tmp,
               data = unlist(mapply(
-                y = split(population_vector, pop_domains_vec_tmp),
-                pop_weights = split(pop_weights_vec, pop_domains_vec_tmp),
+                y = if (mc_cache) split(population_vector, mc_f) else split(population_vector, pop_domains_vec_tmp),
+                pop_weights = if (mc_cache) mc_pw_split else split(pop_weights_vec, pop_domains_vec_tmp),
                 f,
                 threshold = framework$threshold
               )), byrow = TRUE
