@@ -23,7 +23,7 @@ Encoding: UTF-8
 Copyright: inst/COPYRIGHTS
 RoxygenNote: 7.3.3
 Imports:
-    saemegb (>= 0.1.0),
+    fastmegb (>= 0.1.0),
     nlme,
     moments,
     ggplot2,

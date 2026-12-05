@@ -89,7 +89,7 @@
 #'   default) stops once the log-likelihood has set no new maximum for 5 iterations, or
 #'   when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
 #'   often cycles without converging, and then only \code{"plateau"} stops it early.
-#'   The model is fitted by the saemegb package (see \code{saemegb::megb_control}).
+#'   The model is fitted by the fastmegb package (see \code{fastmegb::megb_control}).
 #' @param em_combine which EM iterates give the predictions. \code{"average"} (the
 #'   default) averages the last 5 iterates, \code{"last"} uses the final iterate and
 #'   \code{"best"} the iterate with the highest log-likelihood. The leaves_only
@@ -627,7 +627,7 @@ megb <- function(fixed,
 
   # ── 6. Back-transform unit predictions and aggregate to domain level ──────────
   unit_preds_pop      <- megb_fit$unit_preds_all       # columns: unit_preds, dom_name
-  # conditional random-effect variances: from the saemegb package fit (averaged over
+  # conditional random-effect variances: from the fastmegb package fit (averaged over
   # the EM iterates the prediction averages over), or from the random-effect fit
   .megb_re_src <- if (!is.null(megb_fit$megb_model$megb_fit)) megb_fit$megb_model$megb_fit
                   else megb_fit$megb_model$effect_model

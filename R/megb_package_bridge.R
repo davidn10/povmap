@@ -1,15 +1,15 @@
-# Bridge to the saemegb package. Every MEGB model fit in povmap goes through here:
+# Bridge to the fastmegb package. Every MEGB model fit in povmap goes through here:
 # the point fit, the refits of the full-refit bootstrap, and the random-effect
 # fits of the lmm_only and leaves_only bootstraps. With the xgboost engine the
-# whole EM is saemegb::megb_fit(). The random-intercept model is always
-# saemegb::ri_lmm(), which gives the same fit as lme4::lmer(y ~ 1 + (1 | domain))
+# whole EM is fastmegb::megb_fit(). The random-intercept model is always
+# fastmegb::ri_lmm(), which gives the same fit as lme4::lmer(y ~ 1 + (1 | domain))
 # from domain sums in compiled code.
 
 # Random-intercept fit of y on the domains, as an object the rest of povmap can
 # query with fixef(), ranef(), VarCorr(), sigma(), predict(), fitted() and
 # logLik() as it did the lmer fit. REML = TRUE for the lmm_only bootstrap.
 .megb_ri <- function(y, dom, w = NULL, REML = FALSE, dom_name = "domain") {
-  fit <- saemegb::ri_lmm(y, as.factor(as.character(dom)), w, REML = REML)
+  fit <- fastmegb::ri_lmm(y, as.factor(as.character(dom)), w, REML = REML)
   fit$dom_name <- dom_name
   class(fit) <- c("povmap_ri", class(fit))
   fit
@@ -56,16 +56,16 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
   object$intercept + re
 }
 
-# The control of saemegb::megb_fit() for povmap's settings. The diagnostic hooks of
+# The control of fastmegb::megb_fit() for povmap's settings. The diagnostic hooks of
 # em_gb_lmm (options povmap.megb.cv_group_map and povmap.boot_ea.consist) have
-# no counterpart in the saemegb package.
+# no counterpart in the fastmegb package.
 .megb_control <- function(cv_folds, early_stopping, cv_nfold, keep_fold_models,
                           em_maxit, em_tol, em_stop, em_combine) {
   if (!is.null(getOption("povmap.megb.cv_group_map")))
-    stop("options(povmap.megb.cv_group_map) is not supported: megb fits now use the saemegb package.")
+    stop("options(povmap.megb.cv_group_map) is not supported: megb fits now use the fastmegb package.")
   if (isTRUE(getOption("povmap.boot_ea.consist", FALSE)))
-    stop("options(povmap.boot_ea.consist = TRUE) is not supported: megb fits now use the saemegb package.")
-  saemegb::megb_control(em_maxit = em_maxit, em_tol = em_tol, cv_nfold = cv_nfold,
+    stop("options(povmap.boot_ea.consist = TRUE) is not supported: megb fits now use the fastmegb package.")
+  fastmegb::megb_control(em_maxit = em_maxit, em_tol = em_tol, cv_nfold = cv_nfold,
                      cv_folds = match.arg(cv_folds, c("domain", "rows")),
                      early_stopping = !isFALSE(early_stopping),
                      keep_fold_models = isTRUE(keep_fold_models),
@@ -73,12 +73,12 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
 }
 
 # The MEGB model fit, in the layout em_gb_lmm returns. With the xgboost engine
-# the EM is saemegb::megb_fit(), which uses R's random number stream as em_gb_lmm
+# the EM is fastmegb::megb_fit(), which uses R's random number stream as em_gb_lmm
 # did (the caller sets the seed). The single-iterate fields (boosting,
 # effect_model, the fold models and their out-of-fold predictions) are those of
 # the last iterate megb_fit kept, which the leaves_only bootstrap builds on.
 # Predictions use the whole fit (megb_fit), which can average several iterates.
-# Other engines use em_gb_lmm, whose random-effect step is saemegb::ri_lmm().
+# Other engines use em_gb_lmm, whose random-effect step is fastmegb::ri_lmm().
 .megb_point_fit <- function(Y, X, data, dom_name, cov_names, gradient_params, gbm_engine,
                             weights, cv_folds, early_stopping, cv_nfold, keep_fold_models,
                             em_maxit, em_tol, em_stop = "plateau", em_combine = "average", ...) {
@@ -91,7 +91,7 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
                      keep_fold_models = keep_fold_models, cv_nfold = cv_nfold, ...))
   ctl <- .megb_control(cv_folds, early_stopping, cv_nfold, keep_fold_models,
                        em_maxit, em_tol, em_stop, em_combine)
-  fit <- saemegb::megb_fit(Y, data.matrix(X), data[[dom_name]], weights = weights,
+  fit <- fastmegb::megb_fit(Y, data.matrix(X), data[[dom_name]], weights = weights,
                         params = gradient_params, control = ctl, seed = NULL)
   last <- fit$members[[length(fit$members)]]
   lmm <- last$lmm

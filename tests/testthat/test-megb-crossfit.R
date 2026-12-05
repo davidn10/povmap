@@ -36,9 +36,9 @@ test_that("crossfit: each sampled domain is predicted by the fold model that exc
   skip_if_not_installed("xgboost")
   M <- .cf_data(); rec <- new.env()
   local_mocked_bindings(xgb.cv = .cf_record_cv(rec), .package = "xgboost")
-  orig_fit <- saemegb::megb_fit
+  orig_fit <- fastmegb::megb_fit
   local_mocked_bindings(megb_fit = function(y, X, domain, ...) { rec$groups <- as.character(domain); orig_fit(y, X, domain, ...) },
-                        .package = "saemegb")
+                        .package = "fastmegb")
   f  <- .cf_fit(M, predict_sampled = "crossfit")
   fm <- f$megb_model$fold_models; fd <- f$megb_model$fold_domains
   expect_length(fm, 5L); expect_length(fd, 5L)
