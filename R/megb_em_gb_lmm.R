@@ -59,7 +59,7 @@ em_gb_lmm <- function(Y,
   # nested-b consistency (opt-in, default off): lmer weights times the area factor, so sigma_u^2 and the shrinkage use b_i (booster weights unchanged)
   .w_nb <- .megb_ea_lmm_weights(data[[dom_name]], if (!is.null(weights)) as.numeric(weights) else NULL)
   if (isTRUE(getOption("povmap.boot_ea.consist", FALSE))) data$.megb_w <- .w_nb
-  # The random-intercept fits use megb::ri_lmm (the same fit as lme4::lmer).
+  # The random-intercept fits use fastmegb::ri_lmm (the same fit as lme4::lmer).
   .ri <- function(r) .megb_ri(r, data[[dom_name]], data$.megb_w, REML = FALSE, dom_name = dom_name)
   lmefit_init <- .ri(target)
   adjusted_target <- target - (stats::predict(lmefit_init) - lme4::fixef(lmefit_init))
