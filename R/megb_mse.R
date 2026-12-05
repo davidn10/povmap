@@ -477,7 +477,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
       # perturbation it was just handed), while large values over-estimate
       # via cascade artifact. The model's original nrounds is the most
       # defensible structural default - it matches what a naive reader of
-      # the published REBB procedure (Messer & Schmid 2024) would expect -
+      # the published REBB procedure (Messer & Schmid 2026) would expect -
       # but the variance estimate it produces may be inflated. Users
       # investigating uncertainty for sparse outcomes should consider this
       # an open methodological question and may wish to override via
