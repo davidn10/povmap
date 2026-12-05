@@ -103,7 +103,7 @@ test_that("the options also run with weightedBS and the full / lmm_only refits",
   }
 })
 
-# Since the megb package does the fit, 1.0.7's EM is em_stop = "tolerance" with em_combine = "last". Its
+# Since the saemegb package does the fit, 1.0.7's EM is em_stop = "tolerance" with em_combine = "last". Its
 # random-effect step solves the same likelihood as lme4 to about 1e-10, so the match is to 1e-5, not bit for bit.
 test_that("legacy matches povmap 1.0.7 (tag xgb-convention-v0.6.5)", {
   skip_if_not_installed("xgboost"); lib <- Sys.getenv("POVMAP_LIB_107", "D:/David/R/lib-povmap-9888899"); skip_if_not(dir.exists(file.path(lib, "povmap")), "povmap 1.0.7 library not available")

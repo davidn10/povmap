@@ -94,10 +94,10 @@ data_info <- function(dom_name, pop, smp) {
 # Internal: re_var argument for a corrected_bt: the conditional random-effect variances when the
 # back-transformation uses them, otherwise zeros (untransformed and logistic megb run as before).
 .megb_re_var <- function(corrected_bt, lmefit, domains) {
-  # lmefit may be a megb::megb_fit, whose conditional variances average over the
+  # lmefit may be a saemegb::megb_fit, whose conditional variances average over the
   # EM iterates its predictions average over.
   if (isTRUE(attr(corrected_bt, "uses_re_var")) && inherits(lmefit, "megb_fit"))
-    return(megb::megb_condvar(lmefit, domains))
+    return(saemegb::megb_condvar(lmefit, domains))
   if (isTRUE(attr(corrected_bt, "uses_re_var"))) .megb_re_condvar(lmefit, domains)
   else rep(0, length(domains))
 }

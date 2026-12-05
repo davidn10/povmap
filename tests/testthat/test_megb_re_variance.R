@@ -116,7 +116,7 @@ test_that(".megb_re_var computes the random-effect variance only for log, log.sh
 
 # Untransformed and logistic megb are unchanged from the v0.6 convention release (b64e60a, povmap 1.0.2,
 # xgboost 3.1.2.1). The fixture holds that build's ind, var (the MSE-type uncertainty) and CI on this data.
-# Since the megb package does the fit, the old EM is em_stop = "tolerance" with em_combine = "last". Its
+# Since the saemegb package does the fit, the old EM is em_stop = "tolerance" with em_combine = "last". Its
 # random-effect step solves the same likelihood as lme4 to about 1e-10, so the match is to 1e-5, not bit for bit.
 test_that("megb(transformation = 'no' / 'logistic') matches the b64e60a fixture", {
   fx <- testthat::test_path("fixtures", "megb_identity_b64e60a.rds")

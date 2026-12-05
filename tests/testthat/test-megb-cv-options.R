@@ -123,9 +123,9 @@ test_that("megb(): default is domain folds; its arguments override the options",
   skip_if_not_installed("xgboost")
   M <- .megb_data(); rec <- new.env()
   local_mocked_bindings(xgb.cv = .record_cv(rec), .package = "xgboost")
-  orig_fit <- megb::megb_fit                       # record the domain labels megb passes, in its row order
+  orig_fit <- saemegb::megb_fit                       # record the domain labels megb passes, in its row order
   local_mocked_bindings(megb_fit = function(y, X, domain, ...) { rec$groups <- domain; orig_fit(y, X, domain, ...) },
-                        .package = "megb")
+                        .package = "saemegb")
   withr::local_options(megb.cv_folds = NULL, megb.early_stopping = NULL)
   suppressMessages(.megb_fit(M))
   expect_setequal(as.character(rec$groups), as.character(unique(M$smp$dom)))

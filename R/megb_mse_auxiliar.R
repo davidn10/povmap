@@ -376,7 +376,7 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
 }
 
 # The point estimate's random-effect step: ML, survey-weighted, on out-of-fold
-# residuals r, with megb::ri_lmm (lmm_formula is r ~ 1 + (1 | <domain>)).
+# residuals r, with saemegb::ri_lmm (lmm_formula is r ~ 1 + (1 | <domain>)).
 .megb_oof_re_fit <- function(fit_data, lmm_formula, r, w) {
   dn <- setdiff(all.vars(lmm_formula), "r")[1]
   .megb_ri(r, fit_data[[dn]], if (!is.null(w)) as.numeric(w) else NULL, REML = FALSE, dom_name = dn)

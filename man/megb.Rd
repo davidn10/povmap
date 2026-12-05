@@ -318,7 +318,7 @@ Default \code{1e-04}.}
 default) stops once the log-likelihood has set no new maximum for 5 iterations, or
 when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
 often cycles without converging, and then only \code{"plateau"} stops it early.
-The model is fitted by the megb package (see \code{megb::megb_control}).}
+The model is fitted by the saemegb package (see \code{saemegb::megb_control}).}
 
 \item{em_combine}{which EM iterates give the predictions. \code{"average"} (the
 default) averages the last 5 iterates, \code{"last"} uses the final iterate and
