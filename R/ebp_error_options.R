@@ -14,7 +14,8 @@
 ##   draw_variance_components  TRUE draws sigma_e2 and sigma_u2 in every Monte Carlo population from their sampling
 ##                              distribution under the fitted model. A new sample outcome is generated on the sample's
 ##                              own X, weights and areas, under the error options set, and Henderson III is refitted.
-##                              gamma, the pool scale and the mixture scale follow the drawn values.
+##                              gamma and the pool scale follow the drawn values. Under area_effects = "mixture" the
+##                              mixture is refitted to each simulated sample, so its shape is drawn as well.
 ##   uncertainty               "bootstrap" (parametric bootstrap, generated under the options above) or
 ##                              "simulation" (variance of each indicator across the L Monte Carlo populations).
 
@@ -183,9 +184,11 @@ ebp_draw_variance_components <- function(framework, model_par) {
   aux$s2 <- aux$s2 * fe
   if (!is.null(aux$pool)) aux$pool <- aux$pool * sqrt(fe)
   if (!is.null(mix)) {
-    fu <- if (model_par$sigmau2est > 0) su / model_par$sigmau2est else 0
-    mix$m <- mix$m * sqrt(fu); mix$v <- mix$v * fu; mix$sigma_u2 <- su
-    aux$mixture <- mix
+    ## The mixture is refitted to the simulated sample, with the drawn sigma_u2 as its total variance, so the draw
+    ## carries the uncertainty in its shape (weights, means and number of components), not only in its scale.
+    rbar_star <- area_wmean(ystar - as.numeric(aux$X %*% model_par$betas), aux$w, aux$idx)
+    aux$mixture <- fit_area_mixture(r = rbar_star, s2 = aux$s2, sigma_u2 = su,
+                                    max_components = framework$ebp_opts$max_components)
   }
   model_par$sigmae2est <- se
   model_par$sigmau2est <- su

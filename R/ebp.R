@@ -228,8 +228,10 @@
 #' population draws the variance components from their sampling distribution.
 #' A new outcome is generated on the sample under the fitted model and the error
 #' options set, and the Henderson III variance components are refitted to it.
-#' The shrinkage factors, the empirical error pool and the mixture are scaled to
-#' the drawn values. Defaults to \code{FALSE}.
+#' The shrinkage factors and the empirical error pool are scaled to the drawn
+#' values. With \code{area_effects = "mixture"} the mixture is refitted to each
+#' simulated sample, so the draws also carry the uncertainty in its shape and in
+#' the number of components. Defaults to \code{FALSE}.
 #' @param uncertainty a character string, \code{"bootstrap"} or \code{"simulation"}.
 #' With \code{"bootstrap"} the MSE comes from the parametric bootstrap, which generates
 #' its populations under the error options set. With \code{"simulation"} it is the
