@@ -169,7 +169,9 @@ test_that("variance component draws rescale gamma, the pool and the mixture cons
   w <- a$w
   expect_equal(sum(w * a$pool^2) / sum(w), m2$sigmae2est, tolerance = 1e-10)
   expect_equal(unname(a$s2 / a0$s2), rep(m2$sigmae2est / mp$sigmae2est, length(a$s2)))
-  expect_equal(sum(a$mixture$p * (a$mixture$v + a$mixture$m^2)), m2$sigmau2est, tolerance = 1e-8)
+  if (m2$sigmau2est > 0) {
+    expect_equal(sum(a$mixture$p * (a$mixture$v + a$mixture$m^2)), m2$sigmau2est, tolerance = 1e-6)
+  }
   if (m2$sigmau2est > 0) {
     expect_equal(a$gamma, unname(m2$sigmau2est / (m2$sigmau2est + a$s2)), tolerance = 1e-10)
   }
@@ -198,4 +200,17 @@ test_that("model_parameters is deprecated: \"fixed\" warns and changes nothing, 
   expect_warning(b <- ebp_opts_run(dat, model_parameters = "fixed"), "deprecated")
   expect_identical(a$ind, b$ind)
   expect_error(ebp_opts_run(dat, model_parameters = "variable"), "deprecated")
+})
+
+test_that("variance component draws refit the mixture shape", {
+  r <- ebp_opts_run(dat, draw_variance_components = TRUE, area_effects = "mixture", max_components = 2)
+  mp <- r$model_par
+  fw <- list(ebp_opts = r$error_options)
+  set.seed(9)
+  fits <- lapply(1:20, function(i) ebp_draw_variance_components(fw, mp)$ebp_aux$mixture)
+  K <- vapply(fits, `[[`, integer(1), "K")
+  expect_true(all(K %in% 1:2))
+  ## The shape varies across draws, not only the scale.
+  w1 <- vapply(fits[K == 2L], function(f) f$p[1], numeric(1))
+  expect_true(any(K == 1L) || length(unique(round(w1, 6))) > 1L)
 })
