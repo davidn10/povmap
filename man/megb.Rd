@@ -447,6 +447,10 @@ estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
 \references{
 Merfeld, J. D., Dang, H., & Newhouse, D. (2025). Improving Estimates of
 Mean Welfare and Uncertainty in Developing Countries. The World Bank.
+
+Messer, P. and Schmid, T. (2026). Gradient boosting for hierarchical data
+in small area estimation. Statistics and Computing, 36, 218.
+\doi{10.1007/s11222-026-10970-1}
 }
 \seealso{
 \code{\link{xgb}}, \code{\link{write.excel}},
