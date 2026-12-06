@@ -224,6 +224,13 @@
 #' \code{gls_vcov}, and the in-sample area effects are recomputed from the draw.
 #' The default \code{NULL} means \code{TRUE} when \code{uncertainty = "simulation"}
 #' and \code{FALSE} otherwise.
+#' @param insample_area_effects a character string, \code{"recompute"} or \code{"hold"}.
+#' It sets what a coefficient draw does to the area effects of sampled areas. With
+#' \code{"recompute"} they are recomputed from the drawn coefficients. With
+#' \code{"hold"} they stay at their fitted values and only the fixed part
+#' \eqn{X\beta} of the census predictions moves, as in the ELL method. It has an
+#' effect only when \code{draw_coefficients} is \code{TRUE}. Defaults to
+#' \code{"recompute"}.
 #' @param draw_variance_components a logical. If \code{TRUE}, each Monte Carlo
 #' population draws the variance components from their sampling distribution.
 #' A new outcome is generated on the sample under the fitted model and the error
@@ -426,6 +433,7 @@ ebp <- function(fixed,
                 draw_coefficients = NULL,
                 draw_variance_components = FALSE,
                 uncertainty = "bootstrap",
+                insample_area_effects = "recompute",
                 data.table=FALSE,
                 indicators = NULL,
                 model_parameters = NULL
@@ -473,7 +481,7 @@ ebp <- function(fixed,
     household_errors = household_errors, area_effects = area_effects,
     max_components = max_components, draw_coefficients = draw_coefficients,
     draw_variance_components = draw_variance_components, uncertainty = uncertainty,
-    weights_type = weights_type, L = L, MSE = MSE, boot_type = boot_type,
+    insample_area_effects = insample_area_effects, weights_type = weights_type, L = L, MSE = MSE, boot_type = boot_type,
     smp_subdomains = smp_subdomains, pop_subdomains = pop_subdomains,
     MSE_pop_weights = MSE_pop_weights, data.table = data.table, benchmark = benchmark
   )
@@ -674,7 +682,8 @@ ebp <- function(fixed,
       call = call,
       successful_bootstraps = NULL,
       error_options = ebp_opts[c("household_errors", "area_effects", "max_components",
-                                 "draw_coefficients", "draw_variance_components", "uncertainty")]
+                                 "draw_coefficients", "draw_variance_components", "uncertainty",
+                                 "insample_area_effects")]
     )
   } else {
     ebp_out <- list(
@@ -712,7 +721,8 @@ ebp <- function(fixed,
       call = call,
       successful_bootstraps = NULL,
       error_options = ebp_opts[c("household_errors", "area_effects", "max_components",
-                                 "draw_coefficients", "draw_variance_components", "uncertainty")]
+                                 "draw_coefficients", "draw_variance_components", "uncertainty",
+                                 "insample_area_effects")]
     )
   }
 

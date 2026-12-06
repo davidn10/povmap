@@ -1,3 +1,7 @@
+# povmap (development): ebp holds in-sample area effects under coefficient draws
+
+* New `ebp()` argument `insample_area_effects = c("recompute", "hold")`. With `"hold"` a coefficient draw shifts only the fixed part X beta of the census predictions, and the in-sample area-effect means stay at their fitted values. This is the ELL loop of the paper's `ell_core.R` and `ell_core_e7.R`. On synthetic data, `ebp(uncertainty = "simulation", draw_coefficients = TRUE, insample_area_effects = "hold")` reproduces that loop to 1e-17, under the same seed. The default `"recompute"` keeps the current behaviour. The argument has no effect without `draw_coefficients = TRUE`.
+
 # povmap (development): megb fits use the fastmegb package
 
 * The megb package is renamed **fastmegb** for CRAN, where the unrelated package MEGB takes the name. povmap imports fastmegb (>= 0.1.0). The repository is still github.com/davidn10/megb.
