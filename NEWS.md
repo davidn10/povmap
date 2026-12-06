@@ -1,3 +1,11 @@
+# povmap (development): Fay-Herriot parameter draws
+
+* New `fh()` arguments `draw_coefficients`, `draw_variance_components` and `L`, for reporting Fay-Herriot estimates with parameter uncertainty treated as in `ebp(uncertainty = "simulation")`. Each of `L` draws takes beta from N(beta hat, (X'V^-1 X)^-1), and with `draw_variance_components = TRUE` also sigma_u2 from its sampling distribution (direct estimates regenerated under the fitted model and sigma_u2 re-estimated by the same method). Each area's value is then drawn from its posterior (areas without a direct estimate from the model) and back-transformed draw by draw under log or arcsin. The point estimate is the mean over the draws and the MSE the variance over the draws. With both off, `fh()` is unchanged. Without a transformation, the draws' MSE is close to the analytic g1 + g2 + 2 g3 (median ratio about 0.97 in sampled areas on eusilcA), since the draws measure g1 + g2.
+
+# povmap (development): ebp holds in-sample area effects under coefficient draws
+
+* New `ebp()` argument `insample_area_effects = c("recompute", "hold")`. With `"hold"` a coefficient draw shifts only the fixed part X beta of the census predictions, and the in-sample area-effect means stay at their fitted values. This is the ELL loop of the paper's `ell_core.R` and `ell_core_e7.R`. On synthetic data, `ebp(uncertainty = "simulation", draw_coefficients = TRUE, insample_area_effects = "hold")` reproduces that loop to 1e-17, under the same seed. The default `"recompute"` keeps the current behaviour. The argument has no effect without `draw_coefficients = TRUE`.
+
 # povmap (development): megb fits use the fastmegb package
 
 * The megb package is renamed **fastmegb** for CRAN, where the unrelated package MEGB takes the name. povmap imports fastmegb (>= 0.1.0). The repository is still github.com/davidn10/megb.
