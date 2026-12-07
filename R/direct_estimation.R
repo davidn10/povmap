@@ -138,9 +138,10 @@
 #' finest level of \code{deff_group}, stratum label and indicator, when single
 #' PSU cells were smoothed. \code{variance_info} is a data frame with one row
 #' per indicator. It counts the domain by stratum cells, the single PSU cells,
-#' the single PSU cells whose between PSU variance was pooled above their
-#' \code{deff_group} (\code{single_cells_national_B}), the single PSU cells
-#' whose between PSU variance was set to zero, the cells in which every
+#' the smoothed cells (single PSU cells and centered cells) whose between
+#' PSU variance was pooled above their \code{deff_group}
+#' (\code{single_cells_national_B}), the smoothed cells whose between PSU
+#' variance was set to zero, the cells in which every
 #' household has the same value and how many of them were centered on
 #' \code{center}, and the cells in which the CR2 variance could not be
 #' computed (\code{cr2_fallback}). \code{cr2_fallback} lists the
@@ -195,18 +196,18 @@
 #'
 #' A cell in which every household has the same value, such as a head count
 #' ratio of zero, has a linearized variance of zero. If \code{center} gives a
-#' model estimate \eqn{\tilde y} for the cell, the deviations are taken
-#' from \eqn{\tilde y} instead of the cell mean, so the variance is
-#' \eqn{\sum_c a_c (\bar y_c - \tilde y)^2 \sum_c a_c^2}. No mean is
-#' estimated, so the factor \eqn{1 / (1 - \sum_c a_c^2)} does not apply.
-#' With the other working model and with \code{"standard"}, the variance is
-#' \eqn{\sum_c a_c^2 (\bar y_c - \tilde y)^2}. Supplying \code{center}
-#' therefore changes the variance of one status cells under every choice of
-#' \code{lin_correction} and \code{cr2_model}. With \code{"standard"}, a
-#' domain with a centered cell uses the sum over its cells, so it no longer
-#' matches \code{survey::svyby}. Without \code{center}, nothing is centered
-#' and \code{"standard"} matches \code{survey::svyby} exactly. One status cells
-#' are left out of the pools used for smoothing, centered or not.
+#' model estimate \eqn{\tilde y} for the cell, the cell is treated like a
+#' single PSU cell, whatever its number of PSUs. Its variance is
+#' \eqn{V_{hh} + B \sum_c a_c^2}, where \eqn{V_{hh}} is the household level
+#' variance with households centered on \eqn{\tilde y} and B is the pooled
+#' between PSU variance described below. With one PSU, \eqn{\sum_c a_c^2 = 1}.
+#' Supplying \code{center} therefore changes the variance of one status cells
+#' under every choice of \code{lin_correction} and \code{cr2_model}. With
+#' \code{"standard"}, a domain with a centered cell uses the sum over its
+#' cells, so it no longer matches \code{survey::svyby}. Without
+#' \code{center}, nothing is centered and \code{"standard"} matches
+#' \code{survey::svyby} exactly. One status cells are left out of the pools
+#' used for smoothing, centered or not.
 #'
 #' The cluster bootstrap resamples PSUs within each domain, and within strata
 #' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
@@ -705,7 +706,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     if (worst("single_cells_national_B") > 0) {
       warning(strwrap(prefix = " ", initial = "",
                       paste0("Up to ", worst("single_cells_national_B"),
-                             " single PSU cell(s) per indicator used a
+                             " smoothed cell(s) per indicator used a
                              between PSU variance pooled above their
                              deff_group. See variance_info and deff.")),
               call. = FALSE)
@@ -713,7 +714,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     if (worst("single_cells_zero_B") > 0) {
       warning(strwrap(prefix = " ", initial = "",
                       paste0("Up to ", worst("single_cells_zero_B"),
-                             " single PSU cell(s) per indicator got a pooled
+                             " smoothed cell(s) per indicator got a pooled
                              between PSU variance of zero. See
                              variance_info.")), call. = FALSE)
     }

@@ -217,7 +217,7 @@ test_that("Single PSU strata are smoothed with squared stratum shares", {
 
 test_that("One status cells are centred on a supplied model estimate", {
   set.seed(11)
-  s <- sim_two_stage(D = 6, m = 4, n = 6)
+  s <- sim_two_stage(D = 12, m = 4, n = 6, rho = 0.5)
   s$y <- s$y + 2
   # Nobody in domain d01 is poor.
   s$y[s$dom == "d01"] <- abs(s$y[s$dom == "d01"]) + 1
@@ -227,28 +227,32 @@ test_that("One status cells are centred on a supplied model estimate", {
                                    cluster = "psu", B = 3)),
     "same value for every")
   expect_equal(out$MSE$Head_Count[1], 0)
-  ctr <- data.frame(Domain = sprintf("d%02d", 1:6), Head_Count = 0.05,
+  ctr <- data.frame(Domain = sprintf("d%02d", 1:12), Head_Count = 0.05,
                     Poverty_Gap = 0.01)
   out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                  weights = "w", threshold = 1, var = TRUE,
                                  cluster = "psu", B = 3, center = ctr))
   d1 <- s[s$dom == "d01", ]
   a <- tapply(d1$w, d1$psu, sum) / sum(d1$w)
-  # Every PSU mean is 0, so the deviations from the model estimate are
-  # known exactly. No 1 / (1 - sum(a^2)) factor applies.
-  expect_equal(out$MSE$Head_Count[1], 0.05^2 * sum(a^2))
-  for (corr in c("standard", "cr2")) {
-    for (mod in c("equal", "inverse_share")) {
-      o <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
-                                   weights = "w", threshold = 1, var = TRUE,
-                                   cluster = "psu", B = 3, center = ctr,
-                                   lin_correction = corr, cr2_model = mod))
-      expect_equal(o$MSE$Head_Count[1], 0.05^2 * sum(a^2))
-    }
+  # A centered cell gets the household level variance around the model
+  # estimate plus the pooled between PSU variance times sum(a^2), whatever
+  # its number of PSUs.
+  n <- nrow(d1)
+  v_hh <- n / (n - 1) * sum((d1$w * (0 - 0.05) / sum(d1$w))^2)
+  for (corr in c("cr2", "standard")) {
+    o <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                 weights = "w", threshold = 1, var = TRUE,
+                                 cluster = "psu", B = 3, center = ctr,
+                                 lin_correction = corr, smooth_min_psu = 4))
+    b <- o$deff$between_var[o$deff$indicator == "Head_Count"]
+    expect_length(b, 1)
+    expect_true(b > 0)
+    expect_equal(o$MSE$Head_Count[1], v_hh + b * sum(a^2))
   }
   info <- out$variance_info[out$variance_info$indicator == "Head_Count", ]
-  expect_equal(info$one_status_cells, 1)
-  expect_equal(info$one_status_centered, 1)
+  n_one <- sum(tapply(s$y < 1, s$dom, function(p) length(unique(p)) == 1))
+  expect_equal(info$one_status_cells, n_one)
+  expect_equal(info$one_status_centered, n_one)
 })
 
 test_that("The pooled between PSU variance falls back to a coarser level", {

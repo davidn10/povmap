@@ -428,10 +428,8 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
     center_c[use] <- m[use]
     centered <- use
   }
-  cell_var <- function(i, ctr, model, correction, known = FALSE) {
-    # Variance of the cell mean from its PSUs, deviations from ctr. When
-    # ctr is a supplied model estimate (known = TRUE), no degree of freedom
-    # is spent on estimating the mean, so there is no small sample factor.
+  cell_var <- function(i, ctr, model, correction) {
+    # Variance of the cell mean from its PSUs, deviations from ctr.
     p <- psu[i]
     Wc <- tapply(w[i], p, sum)
     a <- as.vector(Wc / sum(w[i]))
@@ -439,12 +437,6 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
     m_c <- length(a)
     if (m_c < 2) return(NA_real_)
     dev <- a * (ybar_c - ctr)
-    if (known) {
-      if (correction == "cr2" && model == "equal") {
-        return(sum(a * (ybar_c - ctr)^2) * sum(a^2))
-      }
-      return(sum(dev^2))
-    }
     if (correction == "standard") {
       return(m_c / (m_c - 1) * sum((dev - mean(dev))^2))
     }
@@ -472,11 +464,10 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
   v_hh <- vapply(seq_len(n_cell), function(k) hh_var(idx[[k]], center_c[k]),
                  numeric(1))
   v_cell <- vapply(seq_len(n_cell), function(k) {
-    cell_var(idx[[k]], center_c[k], cr2_model, lin_correction, centered[k])
+    cell_var(idx[[k]], center_c[k], cr2_model, lin_correction)
   }, numeric(1))
   u_pool <- vapply(seq_len(n_cell), function(k) {
-    cell_var(idx[[k]], center_c[k], cr2_model, smooth_correction,
-             centered[k])
+    cell_var(idx[[k]], center_c[k], cr2_model, smooth_correction)
   }, numeric(1))
   v_within <- vapply(idx, within_var, numeric(1))
   share_sq <- vapply(idx, function(i) {
@@ -500,6 +491,13 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
   } else {
     v_single <- rep(NA_real_, n_cell)
   }
+
+  # A centered one status cell, with any number of PSUs, gets the household
+  # level variance around the model estimate plus the pooled between PSU
+  # variance times its sum of squared PSU shares. With one PSU this is
+  # v_single.
+  v_cell[centered] <- (v_hh + between$pooled * share_sq)[centered]
+  uses_b <- (single & single_psu == "smooth") | centered
 
   # Combine. With lin_correction = "standard", domains without single PSU
   # cells keep the domain level variance.
@@ -541,10 +539,8 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
     indicator = indicator_name,
     cells = n_cell,
     single_psu_cells = sum(single),
-    single_cells_national_B = sum(single & between$level != first_level &
-                                    single_psu == "smooth"),
-    single_cells_zero_B = sum(single & between$pooled == 0 &
-                                single_psu == "smooth", na.rm = TRUE),
+    single_cells_national_B = sum(uses_b & between$level != first_level),
+    single_cells_zero_B = sum(uses_b & between$pooled == 0, na.rm = TRUE),
     one_status_cells = sum(one_status),
     one_status_centered = sum(centered),
     cr2_fallback = length(fallback),
@@ -620,7 +616,8 @@ direct_variance_cluster <- function(direct_estimator,
                             indicator_name = indicator_name)
     v_clust <- sm$v
     cr2_fallback <- union(cr2_fallback, sm$fallback)
-    if (any(single) || isTRUE(design_cells$lonely_cells)) {
+    if (any(single) || isTRUE(design_cells$lonely_cells) ||
+        sm$counts$one_status_centered > 0) {
       deff_table <- sm$table
     }
     counts <- sm$counts
