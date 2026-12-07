@@ -84,10 +84,16 @@
 #' \code{"smooth"}, the variance is the household level variance of the domain
 #' plus a pooled between PSU variance. See Details. With \code{"na"}, the
 #' variance is \code{NA}. Defaults to \code{"smooth"}.
-#' @param deff_group a character string with the name of a variable, such as
-#' region, within which the between PSU variance is pooled for the smoothing
-#' of single PSU domains. The variable must be constant within each domain.
-#' Defaults to \code{NULL}. In this case, it is pooled over all domains.
+#' @param deff_group a character vector with the names of one or more
+#' variables, such as zone and region, within which the between PSU variance is
+#' pooled for the smoothing of single PSU domains. Give them from the finest to
+#' the coarsest level. Each variable must be constant within each domain. If
+#' the pool at one level is too small or not positive, the next coarser level
+#' is used, and finally all domains. Defaults to \code{NULL}. In this case, the
+#' pool covers all domains.
+#' @param smooth_min_psu the smallest number of PSUs, in the domains with two
+#' or more PSUs, that a pool must hold to be used for smoothing. Defaults to
+#' 20.
 #' @param lin_correction a character string that sets the factor applied to
 #' the PSU deviations in the linearized variance that is reported for domains
 #' with two or more PSUs. \code{"standard"} uses m / (m - 1), as in the
@@ -104,9 +110,11 @@
 #' returned object. For a full list and descriptions of the components of objects
 #' of class "emdi", see \code{\link{povmapObject}}. The object also holds
 #' \code{var_method}, the variance method that was used, and \code{deff}, a
-#' data frame with the pooled between PSU variance \code{between_var} and the
-#' design effects \code{deff} and \code{deff1} by group of \code{deff_group}
-#' and indicator when single PSU domains were smoothed.
+#' data frame with the pooled between PSU variance \code{between_var}, the
+#' level of \code{deff_group} it was pooled at, the number of PSUs in the
+#' pool, and the design effects \code{deff} and \code{deff1}, by group of the
+#' finest level of \code{deff_group} and indicator, when single PSU domains
+#' were smoothed.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
@@ -163,16 +171,28 @@
 #' \code{smooth_correction}. Within each group r of \code{deff_group}, the
 #' pooled between PSU variance is
 #' \eqn{B_r = \sum_d (U_d - W_d) / \sum_d \sum_c a_c^2}, over the domains
-#' with two or more PSUs, and it is set to zero if negative. A single PSU domain
-#' has a share of one, so its variance is \eqn{V_{hh} + B_r}. This does not
-#' depend on the size of its PSU. Groups without a domain with two or more PSUs
-#' use the value over all domains. The design effects
+#' with two or more PSUs. A single PSU domain has a share of one, so its
+#' variance is \eqn{V_{hh} + B_r}. This does not depend on the size of its
+#' PSU. A pool is used only if its domains hold at least
+#' \code{smooth_min_psu} PSUs and \eqn{B_r} is positive. Otherwise the next
+#' coarser level of \code{deff_group} is used, and finally all domains. If
+#' the value over all domains is not positive, it is set to zero with a
+#' warning, and single PSU domains get only \eqn{V_{hh}}. The level used is
+#' returned in \code{deff}. The design effects
 #' \eqn{deff_r = \sum_d U_d / \sum_d V_{hh,d}} and
 #' \eqn{deff1_r = \sum_d U_d / \sum_d W_d} are reported for information. For
 #' the mean and rates the variances are computed analytically. For other
 #' indicators \eqn{U_d} comes from the cluster bootstrap, and \eqn{V_{hh}} and
 #' \eqn{W_d} come from household bootstraps within the domain and within the
 #' PSU.
+#'
+#' The variance of a domain with two or three PSUs rests on one or two degrees
+#' of freedom. It is unbiased on average across domains but too noisy to use
+#' domain by domain. Do not use such variances directly as sampling variances,
+#' for example in a Fay-Herriot model. Smooth them first, for example with a
+#' generalized variance function or by pooling a design effect across domains.
+#' The same applies to the smoothed variances of single PSU domains, which
+#' carry the noise of the household level variance.
 #'
 #' The household level bootstrap (\code{var_method = "bootstrap"}) resamples
 #' households from the whole sample and ignores both clustering and strata. With
@@ -254,7 +274,8 @@ direct <- function(y,
                    single_psu = "smooth",
                    deff_group = NULL,
                    lin_correction = "standard",
-                   smooth_correction = "leverage"){
+                   smooth_correction = "leverage",
+                   smooth_min_psu = 20){
 
   smp_data <- as.data.frame(smp_data)
 
@@ -273,7 +294,8 @@ direct <- function(y,
                cluster = cluster, strata = strata, var_method = var_method,
                single_psu = single_psu, deff_group = deff_group,
                lin_correction = lin_correction,
-               smooth_correction = smooth_correction)
+               smooth_correction = smooth_correction,
+               smooth_min_psu = smooth_min_psu)
 
   var_method <- dir_resolve_var_method(var = var, var_method = var_method,
                                        HT = HT, cluster = cluster)
@@ -317,6 +339,7 @@ direct <- function(y,
                                   deff_group = deff_group,
                                   lin_correction = lin_correction,
                                   smooth_correction = smooth_correction,
+                                  smooth_min_psu = smooth_min_psu,
                                   boot_type = boot_type, B = B, seed = seed,
                                   X_calib = X_calib, totals = totals)
     deff_info <- res$deff
@@ -435,7 +458,8 @@ direct <- function(y,
 direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                    var_method, single_psu, deff_group,
                                    lin_correction = "standard",
-                                   smooth_correction = "leverage", boot_type,
+                                   smooth_correction = "leverage",
+                                   smooth_min_psu = 20, boot_type,
                                    B, seed, X_calib, totals) {
   smp <- framework$smp_data
   domain <- framework$smp_domains_vec
@@ -450,16 +474,20 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                             strata = strata_vec)
   dom_levels <- levels(domain)
   if (is.null(deff_group)) {
-    group <- rep("all", length(dom_levels))
+    group <- data.frame(group = rep("all", length(dom_levels)))
   } else {
-    group_by_dom <- tapply(as.character(smp[[deff_group]]), domain,
-                           function(g) unique(g))
-    if (any(lengths(group_by_dom) != 1)) {
-      stop(strwrap(prefix = " ", initial = "",
-                   "deff_group must be constant within each domain."))
-    }
-    group <- unname(unlist(group_by_dom[dom_levels]))
+    group <- data.frame(lapply(stats::setNames(deff_group, deff_group),
+                               function(v) {
+      g <- tapply(as.character(smp[[v]]), domain, function(x) unique(x))
+      if (any(lengths(g) != 1)) {
+        stop(strwrap(prefix = " ", initial = "",
+                     paste0("deff_group variable ", v, " must be constant
+                            within each domain.")))
+      }
+      unname(unlist(g[dom_levels]))
+    }), stringsAsFactors = FALSE, check.names = FALSE)
   }
+
 
   n_psu <- cells$n_psu_dom[dom_levels]
   if (any(n_psu < 2)) {
@@ -523,7 +551,8 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                 totals = totals,
                                 B = B,
                                 lin_correction = lin_correction,
-               smooth_correction = smooth_correction),
+               smooth_correction = smooth_correction,
+               smooth_min_psu = smooth_min_psu),
                 SIMPLIFY = FALSE)
   names(res) <- framework$indicator_names
 

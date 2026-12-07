@@ -105,6 +105,35 @@ test_that("The defaults and the argument checks behave as documented", {
   expect_equal(na$MSE$Mean[-1], sm$MSE$Mean[-1])
 })
 
+test_that("The pooled between PSU variance falls back to a coarser level", {
+  # Six domains with two PSUs each. U - W is 0.02 per unit squared share in
+  # zone z1, negative in zone z2, and 0.01 in zone z3. Each zone holds 4 PSUs.
+  n_psu <- c(2, 2, 2, 2, 2, 2, 1)
+  share_sq <- rep(0.5, 7)
+  v_within <- rep(0.01, 7)
+  v_clust <- v_within + share_sq * c(0.02, 0.02, -0.01, -0.01, 0.01, 0.01,
+                                     NA)
+  groups <- data.frame(zone = c("z1", "z1", "z2", "z2", "z3", "z3", "z2"),
+                       region = c("A", "A", "A", "A", "B", "B", "A"))
+  out <- dir_pooled_between(v_clust, v_within, share_sq, n_psu, groups,
+                            min_psu = 4)
+  # Zone z1 qualifies. Zone z2 is negative and moves to region A.
+  expect_equal(out$level, c("zone", "zone", "region", "region", "zone",
+                            "zone", "region"))
+  expect_equal(out$pooled[7], (0.02 * 2 - 0.01 * 2) / 4)
+  # With a higher minimum, zone z3 and region B are too small, so all
+  # domains are pooled.
+  out <- dir_pooled_between(v_clust, v_within, share_sq, n_psu, groups,
+                            min_psu = 8)
+  expect_equal(out$level[5], "all")
+  expect_equal(out$pooled[5], (0.02 * 2 - 0.01 * 2 + 0.01 * 2) / 6)
+  # If even the value over all domains is negative, it is set to zero.
+  out <- dir_pooled_between(v_within - 0.001, v_within, share_sq, n_psu,
+                            groups, min_psu = 4)
+  expect_equal(out$pooled, rep(0, 7))
+  expect_equal(out$level, rep("all", 7))
+})
+
 test_that("The Horvitz-Thompson variance of a mean is centered", {
   set.seed(3)
   s <- sim_two_stage(D = 3, m = 4, n = 5, rho = 0)

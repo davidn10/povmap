@@ -356,6 +356,7 @@
 #'
 #' @examples
 #' \donttest{
+#' if (requireNamespace("fastmegb", quietly = TRUE)) {
 #' data("eusilcA_pop")
 #' data("eusilcA_smp")
 #'
@@ -372,6 +373,7 @@
 #' )
 #'
 #' estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
+#' }
 #' }
 
 megb <- function(fixed,
@@ -414,6 +416,7 @@ megb <- function(fixed,
                  boot_area_var = c("legacy", "centred", "centred_mm"),
                  boot_synthetic = FALSE,
                  ...) {
+  .require_fastmegb()
   # weightedBS: when TRUE and smp_weights is supplied, the bootstrap residual
   # sampling uses probabilities proportional to weights (mirroring xgb's
   # weightedBS semantics). When FALSE, residuals are sampled with equal

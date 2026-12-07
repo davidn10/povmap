@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # options(povmap.leaves_only.leaf_aggregate = TRUE): the leaves_only bootstrap
 # computes its domain means from refreshed leaf values instead of predicting every

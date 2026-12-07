@@ -23,8 +23,21 @@ direct_check <- function(y,
                          single_psu = "smooth",
                          deff_group = NULL,
                          lin_correction = "standard",
-                         smooth_correction = "leverage") {
-  for (arg in c("cluster", "strata", "deff_group")) {
+                         smooth_correction = "leverage",
+                         smooth_min_psu = 20) {
+  if (!is.null(deff_group) && !(is.character(deff_group) &&
+                                all(deff_group %in% colnames(smp_data)))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "deff_group must be NULL or the names of one or more
+                 variables in smp_data. See also help(direct)."))
+  }
+  if (!(is.numeric(smooth_min_psu) &&
+        length(smooth_min_psu) == 1 && smooth_min_psu >= 2)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "smooth_min_psu must be a single number of at least 2. See
+                 also help(direct)."))
+  }
+  for (arg in c("cluster", "strata")) {
     val <- get(arg)
     if (!is.null(val) && !(is.character(val) && length(val) == 1 &&
                            val %in% colnames(smp_data))) {

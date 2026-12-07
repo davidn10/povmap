@@ -426,6 +426,7 @@ sample-to-population matching internally.
 }
 \examples{
 \donttest{
+if (requireNamespace("fastmegb", quietly = TRUE)) {
 data("eusilcA_pop")
 data("eusilcA_smp")
 
@@ -442,6 +443,7 @@ megb_model <- megb(
 )
 
 estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
+}
 }
 }
 \references{

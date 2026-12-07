@@ -265,29 +265,49 @@ dir_pooled_ratio <- function(v_clust, v_ref, n_psu, group) {
 # Pooled between PSU variance for the smoothing of domains with one PSU. In a
 # domain with two or more PSUs, the clustered variance minus the within PSU
 # variance estimates the between PSU variance times the sum of the squared PSU
-# shares of the domain weight. Within each group, the pooled between PSU
-# variance is the sum of these differences divided by the sum of the squared
-# shares. A domain with one PSU has a share of one, so its variance is its
-# household level variance plus the pooled value. Groups without a domain
-# with two or more PSUs use the value over all groups. Negative values are set
-# to zero.
-dir_pooled_between <- function(v_clust, v_within, share_sq, n_psu, group) {
-  group <- as.character(unname(group))
-  groups <- unique(group)
+# shares of the domain weight. Within a group, the pooled between PSU variance
+# is the sum of these differences divided by the sum of the squared shares,
+# over the domains with two or more PSUs. A domain with one PSU has a share of
+# one, so its variance is its household level variance plus the pooled value.
+#
+# groups is a data frame with one row per domain and one column per level of
+# deff_group, from the finest to the coarsest. A pooled value is accepted if
+# the contributing domains hold at least min_psu PSUs and the value is
+# positive. Otherwise the next coarser level is tried, and finally all
+# domains together. If no level qualifies, the value over all domains is
+# used, set to zero if negative. Returns the value and the level used for
+# each domain.
+dir_pooled_between <- function(v_clust, v_within, share_sq, n_psu, groups,
+                               min_psu = 20) {
+  if (!is.data.frame(groups)) {
+    groups <- data.frame(group = as.character(unname(groups)))
+  }
+  groups$all <- "all"
   ok <- n_psu >= 2 & is.finite(v_clust) & is.finite(v_within) &
     is.finite(share_sq)
   pool <- function(sel) {
-    if (!any(sel)) return(NA_real_)
-    max(0, sum(v_clust[sel] - v_within[sel]) / sum(share_sq[sel]))
+    sel <- sel & ok
+    if (!any(sel)) return(c(value = NA_real_, n = 0))
+    c(value = sum(v_clust[sel] - v_within[sel]) / sum(share_sq[sel]),
+      n = sum(n_psu[sel]))
   }
-  overall <- pool(ok)
-  by_group <- vapply(groups, function(g) {
-    sel <- ok & group == g
-    if (any(sel)) pool(sel) else overall
-  }, numeric(1))
-  names(by_group) <- groups
-  list(pooled = unname(by_group[group]), by_group = by_group,
-       overall = overall)
+  n_dom <- length(n_psu)
+  value <- rep(NA_real_, n_dom)
+  level <- rep(NA_character_, n_dom)
+  n_used <- rep(NA_real_, n_dom)
+  for (d in seq_len(n_dom)) {
+    for (lv in names(groups)) {
+      p <- pool(groups[[lv]] == groups[[lv]][d])
+      if (lv == "all" || (p[["n"]] >= min_psu && is.finite(p[["value"]]) &&
+                          p[["value"]] > 0)) {
+        value[d] <- max(0, p[["value"]])
+        level[d] <- lv
+        n_used[d] <- p[["n"]]
+        break
+      }
+    }
+  }
+  list(pooled = value, level = level, n_psu_used = n_used)
 }
 
 
@@ -309,7 +329,11 @@ direct_variance_cluster <- function(direct_estimator,
                                     totals,
                                     B,
                                     lin_correction = "standard",
-                                    smooth_correction = "leverage") {
+                                    smooth_correction = "leverage",
+                                    smooth_min_psu = 20) {
+  if (!is.data.frame(deff_group)) {
+    deff_group <- data.frame(group = as.character(unname(deff_group)))
+  }
   dom_levels <- levels(domain)
   n_psu <- as.vector(design_cells$n_psu_dom[dom_levels])
   thr_point <- threshold
@@ -373,18 +397,28 @@ direct_variance_cluster <- function(direct_estimator,
     }
     between <- dir_pooled_between(v_clust = v_pool, v_within = v_within,
                                   share_sq = share_sq, n_psu = n_psu,
-                                  group = deff_group)
+                                  groups = deff_group, min_psu = smooth_min_psu)
+    if (any(single & between$pooled == 0, na.rm = TRUE)) {
+      warning(strwrap(prefix = " ", initial = "",
+                      paste0("For ", indicator_name, ", the pooled between PSU
+                             variance is zero even over all domains. Single
+                             PSU domains get only their household level
+                             variance.")), call. = FALSE)
+    }
+    finest <- as.character(unname(deff_group[[1]]))
     deff <- dir_pooled_ratio(v_clust = v_pool, v_ref = v_hh, n_psu = n_psu,
-                             group = deff_group)
+                             group = finest)
     deff1 <- dir_pooled_ratio(v_clust = v_pool, v_ref = v_within,
-                              n_psu = n_psu, group = deff_group)
+                              n_psu = n_psu, group = finest)
     v_clust[single] <- v_hh[single] + between$pooled[single]
-    deff_table <- data.frame(deff_group = names(deff$by_group),
+    first <- !duplicated(finest)
+    deff_table <- data.frame(deff_group = finest[first],
                              indicator = indicator_name,
-                             n_domains_used = deff$n_used,
-                             between_var = unname(between$by_group),
-                             deff = unname(deff$by_group),
-                             deff1 = unname(deff1$by_group))
+                             between_var = between$pooled[first],
+                             pool_level = between$level[first],
+                             n_psu_pooled = between$n_psu_used[first],
+                             deff = unname(deff$by_group[finest[first]]),
+                             deff1 = unname(deff1$by_group[finest[first]]))
   }
 
   indicator$varByDomain <- data.frame(Domain = dom_levels, var = v_clust)

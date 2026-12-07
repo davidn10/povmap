@@ -27,7 +27,8 @@ direct(
   single_psu = "smooth",
   deff_group = NULL,
   lin_correction = "standard",
-  smooth_correction = "leverage"
+  smooth_correction = "leverage",
+  smooth_min_psu = 20
 )
 }
 \arguments{
@@ -130,10 +131,13 @@ a single PSU under the linearized variance and the cluster bootstrap. With
 plus a pooled between PSU variance. See Details. With \code{"na"}, the
 variance is \code{NA}. Defaults to \code{"smooth"}.}
 
-\item{deff_group}{a character string with the name of a variable, such as
-region, within which the between PSU variance is pooled for the smoothing
-of single PSU domains. The variable must be constant within each domain.
-Defaults to \code{NULL}. In this case, it is pooled over all domains.}
+\item{deff_group}{a character vector with the names of one or more
+variables, such as zone and region, within which the between PSU variance is
+pooled for the smoothing of single PSU domains. Give them from the finest to
+the coarsest level. Each variable must be constant within each domain. If
+the pool at one level is too small or not positive, the next coarser level
+is used, and finally all domains. Defaults to \code{NULL}. In this case, the
+pool covers all domains.}
 
 \item{lin_correction}{a character string that sets the factor applied to
 the PSU deviations in the linearized variance that is reported for domains
@@ -144,6 +148,10 @@ described in Details. Defaults to \code{"standard"}.}
 \item{smooth_correction}{a character string that sets the same factor for
 the linearized variances that are pooled to smooth single PSU domains.
 Defaults to \code{"leverage"}.}
+
+\item{smooth_min_psu}{the smallest number of PSUs, in the domains with two
+or more PSUs, that a pool must hold to be used for smoothing. Defaults to
+20.}
 }
 \value{
 An object of class "direct", "emdi" that provides direct estimators
@@ -152,9 +160,11 @@ estimates. Several generic functions have methods for the
 returned object. For a full list and descriptions of the components of objects
 of class "emdi", see \code{\link{povmapObject}}. The object also holds
 \code{var_method}, the variance method that was used, and \code{deff}, a
-data frame with the pooled between PSU variance \code{between_var} and the
-design effects \code{deff} and \code{deff1} by group of \code{deff_group}
-and indicator when single PSU domains were smoothed.
+data frame with the pooled between PSU variance \code{between_var}, the
+level of \code{deff_group} it was pooled at, the number of PSUs in the
+pool, and the design effects \code{deff} and \code{deff1}, by group of the
+finest level of \code{deff_group} and indicator, when single PSU domains
+were smoothed.
 }
 \description{
 Function \code{direct} estimates indicators only based on sample information.
@@ -221,16 +231,28 @@ estimates the between PSU variance per household times
 \code{smooth_correction}. Within each group r of \code{deff_group}, the
 pooled between PSU variance is
 \eqn{B_r = \sum_d (U_d - W_d) / \sum_d \sum_c a_c^2}, over the domains
-with two or more PSUs, and it is set to zero if negative. A single PSU domain
-has a share of one, so its variance is \eqn{V_{hh} + B_r}. This does not
-depend on the size of its PSU. Groups without a domain with two or more PSUs
-use the value over all domains. The design effects
+with two or more PSUs. A single PSU domain has a share of one, so its
+variance is \eqn{V_{hh} + B_r}. This does not depend on the size of its
+PSU. A pool is used only if its domains hold at least
+\code{smooth_min_psu} PSUs and \eqn{B_r} is positive. Otherwise the next
+coarser level of \code{deff_group} is used, and finally all domains. If
+the value over all domains is not positive, it is set to zero with a
+warning, and single PSU domains get only \eqn{V_{hh}}. The level used is
+returned in \code{deff}. The design effects
 \eqn{deff_r = \sum_d U_d / \sum_d V_{hh,d}} and
 \eqn{deff1_r = \sum_d U_d / \sum_d W_d} are reported for information. For
 the mean and rates the variances are computed analytically. For other
 indicators \eqn{U_d} comes from the cluster bootstrap, and \eqn{V_{hh}} and
 \eqn{W_d} come from household bootstraps within the domain and within the
 PSU.
+
+The variance of a domain with two or three PSUs rests on one or two degrees
+of freedom. It is unbiased on average across domains but too noisy to use
+domain by domain. Do not use such variances directly as sampling variances,
+for example in a Fay-Herriot model. Smooth them first, for example with a
+generalized variance function or by pooling a design effect across domains.
+The same applies to the smoothed variances of single PSU domains, which
+carry the noise of the household level variance.
 
 The household level bootstrap (\code{var_method = "bootstrap"}) resamples
 households from the whole sample and ignores both clustering and strata. With

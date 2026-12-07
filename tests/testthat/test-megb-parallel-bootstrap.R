@@ -1,3 +1,4 @@
+testthat::skip_if_not_installed("fastmegb")
 # bootstrap_cores > 1 with bootstrap_refit = "leaves_only" runs the replicates on a PSOCK cluster. The replicate draws no random numbers, so the
 # result must be identical (not just close) to the sequential loop for the same seed. Needs the installed package on the workers.
 test_that("parallel leaves_only bootstrap is identical to the sequential loop", {

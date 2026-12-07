@@ -8,7 +8,18 @@
 # Random-intercept fit of y on the domains, as an object the rest of povmap can
 # query with fixef(), ranef(), VarCorr(), sigma(), predict(), fitted() and
 # logLik() as it did the lmer fit. REML = TRUE for the lmm_only bootstrap.
+# fastmegb is in Suggests. Every path that needs it calls this first.
+.require_fastmegb <- function() {
+  if (!requireNamespace("fastmegb", quietly = TRUE)) {
+    stop(paste0("megb() needs the fastmegb package, which is not installed. ",
+                "Install it with remotes::install_github(\"davidn10/megb\")."),
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 .megb_ri <- function(y, dom, w = NULL, REML = FALSE, dom_name = "domain") {
+  .require_fastmegb()
   fit <- fastmegb::ri_lmm(y, as.factor(as.character(dom)), w, REML = REML)
   fit$dom_name <- dom_name
   class(fit) <- c("povmap_ri", class(fit))
@@ -61,6 +72,7 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
 # no counterpart in the fastmegb package.
 .megb_control <- function(cv_folds, early_stopping, cv_nfold, keep_fold_models,
                           em_maxit, em_tol, em_stop, em_combine) {
+  .require_fastmegb()
   if (!is.null(getOption("povmap.megb.cv_group_map")))
     stop("options(povmap.megb.cv_group_map) is not supported: megb fits now use the fastmegb package.")
   if (isTRUE(getOption("povmap.boot_ea.consist", FALSE)))
