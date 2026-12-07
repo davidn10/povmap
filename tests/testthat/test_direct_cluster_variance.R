@@ -24,11 +24,16 @@ sim_two_stage <- function(D = 20, m = 6, n = 8, rho = 0.3, n_single = 0) {
 test_that("The linearized variance equals the survey package", {
   set.seed(1)
   s <- sim_two_stage(D = 5, m = 6, n = 6)
+  # Nobody in domain d01 is poor. Without center, its head count variance
+  # still matches survey::svyby.
+  s$y[s$dom == "d01"] <- abs(s$y[s$dom == "d01"]) + 0.1
   s$poor <- as.numeric(s$y < 0)
-  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
-                                 weights = "w", threshold = 0, var = TRUE,
-                                 cluster = "psu", strata = "str", B = 5,
-                                 lin_correction = "standard"))
+  expect_warning(
+    out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                   weights = "w", threshold = 0, var = TRUE,
+                                   cluster = "psu", strata = "str", B = 5,
+                                   lin_correction = "standard")),
+    "same value for every")
   expect_equal(out$var_method, "linearized")
   des <- survey::svydesign(ids = ~psu, strata = ~interaction(dom, str),
                            weights = ~w, data = s)

@@ -200,8 +200,13 @@
 #' \eqn{\sum_c a_c (\bar y_c - \tilde y)^2 \sum_c a_c^2}. No mean is
 #' estimated, so the factor \eqn{1 / (1 - \sum_c a_c^2)} does not apply.
 #' With the other working model and with \code{"standard"}, the variance is
-#' \eqn{\sum_c a_c^2 (\bar y_c - \tilde y)^2}. Such cells are left out of
-#' the pools used for smoothing.
+#' \eqn{\sum_c a_c^2 (\bar y_c - \tilde y)^2}. Supplying \code{center}
+#' therefore changes the variance of one status cells under every choice of
+#' \code{lin_correction} and \code{cr2_model}. With \code{"standard"}, a
+#' domain with a centered cell uses the sum over its cells, so it no longer
+#' matches \code{survey::svyby}. Without \code{center}, nothing is centered
+#' and \code{"standard"} matches \code{survey::svyby} exactly. One status cells
+#' are left out of the pools used for smoothing, centered or not.
 #'
 #' The cluster bootstrap resamples PSUs within each domain, and within strata
 #' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
