@@ -164,7 +164,7 @@ size drives their weight. Defaults to \code{"equal"}.}
 
 \item{smooth_min_psu}{the smallest number of PSUs, in the cells with two
 or more PSUs, that a pool must hold to be used for smoothing. Defaults to
-20. This default is provisional and may change after further testing.}
+20. Smaller values overstate the variance. See Details.}
 
 \item{stratum_share}{a character string with the name of a variable that
 holds the known population share of each stratum in the weight of its
@@ -219,7 +219,11 @@ Gini coefficient and the quintile share ratio.
 
 The linearized variance treats each domain as a separate population. The
 threshold is treated as fixed. PSUs are treated as sampled with
-replacement within strata. This is the ultimate cluster approximation.
+replacement within strata. This is the ultimate cluster approximation. No
+finite population correction is applied. Where a large share of the PSUs
+of an area is sampled, the variance is therefore overstated. In a
+simulation for Malawi, the overstatement was about 10 to 30 percent for
+areas with many PSUs.
 
 Without strata, a domain is one cell. With strata, each domain by stratum
 cell h gets its own variance \eqn{V_{dh}} of its weighted mean, and
@@ -237,7 +241,8 @@ gets \eqn{z_i = w_i (y_i - \bar y_d) / W_d}, the PSU totals \eqn{t_c} of
 \eqn{m_h / (m_h - 1) \sum_c (t_c - \bar t_h)^2}. For a domain whose
 strata all have two or more PSUs this gives the same result as
 \code{survey::svyby} with \code{svymean} when PSUs and strata are nested
-within domains. The factor is exact only when all PSUs carry the same
+within domains. It matches \code{survey::svyby} only when no model
+estimate is supplied in \code{center}. The factor is exact only when all PSUs carry the same
 share of the weight. Otherwise the estimator is biased downward, because a
 PSU with a large share pulls the mean toward itself.
 
@@ -305,7 +310,13 @@ PSU. A pool is used only if its domains hold at least
 \code{smooth_min_psu} PSUs and \eqn{B_r} is positive. Otherwise the next
 coarser level of \code{deff_group} is used, and finally all domains. If
 the value over all domains is not positive, it is set to zero with a
-warning, and single PSU domains get only \eqn{V_{hh}}. The numbers of
+warning, and single PSU domains get only \eqn{V_{hh}}. Because only
+positive values of \eqn{B_r} are kept, small pools overstate the
+variance. In a simulation for Malawi, the ratio of the estimated to the
+true variance of single PSU areas was about 1.35 with
+\code{smooth_min_psu = 2} and 1.15 with the default of 20. Even the
+pooled value thus runs about 15 percent high for single PSU areas. The
+numbers of
 cells pooled above their group and of cells with a zero value are
 returned in \code{variance_info}, with a warning. The level used is
 returned in \code{deff}. The design effects
