@@ -262,6 +262,20 @@
 #' PSU. Indicators that use the cluster bootstrap still collapse the strata
 #' of a domain that has a stratum with a single PSU.
 #'
+#' In summary, the pooled between PSU variance and centering follow these
+#' rules. Without \code{deff_group}, B is pooled nationally within each
+#' stratum label, such as urban or rural. With \code{deff_group}, a pool
+#' with fewer than \code{smooth_min_psu} PSUs or a non-positive B falls back
+#' to the next coarser level, then to the national value for its stratum
+#' label, then to all cells, and finally to zero. One status cells are left
+#' out of the pools. Centering requires a model estimate in \code{center}.
+#' Without one, a domain whose cells are all one status gets a variance of
+#' zero, and \code{direct()} warns. \code{lin_correction = "standard"}
+#' matches \code{survey::svyby} only when no model estimate is supplied. All
+#' linearized variances treat PSUs as drawn with replacement, so they
+#' overstate the variance where a large share of the PSUs of a domain is
+#' sampled.
+#'
 #' The variance of a domain with two or three PSUs rests on one or two degrees
 #' of freedom. It is unbiased on average across domains but too noisy to use
 #' domain by domain. Do not use such variances directly as sampling variances,
@@ -481,6 +495,9 @@ direct <- function(y,
                  as.data.frame(lapply(res, function(erg){erg$varByDomain[,2]}))
     )
     colnames(MSE) <- colnames(ind) <- c("Domain", framework$indicator_names)
+  }
+  if (var && var_method == "linearized") {
+    dir_warn_zero_variance(MSE, center)
   }
 
   if (var_method %in% c("linearized", "cluster_bootstrap")) {
@@ -740,4 +757,38 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     }
   }
   list(res = res, deff = deff, cr2_fallback = cr2_fallback, info = info)
+}
+
+# Warns when a domain has a linearized variance of exactly zero for the mean,
+# the head count ratio or the poverty gap, and no model estimate for that
+# domain and indicator was supplied in center.
+dir_warn_zero_variance <- function(MSE, center) {
+  msgs <- character(0)
+  for (nm in intersect(colnames(MSE),
+                       c("Mean", "Head_Count", "Poverty_Gap"))) {
+    v <- MSE[[nm]]
+    zero <- is.finite(v) & v == 0
+    if (!any(zero)) next
+    has_center <- rep(FALSE, length(v))
+    if (!is.null(center) && nm %in% names(center)) {
+      ok <- as.character(center$Domain[is.finite(center[[nm]])])
+      has_center <- as.character(MSE$Domain) %in% ok
+    }
+    bad <- zero & !has_center
+    if (any(bad)) {
+      dom <- as.character(MSE$Domain[bad])
+      msgs <- c(msgs, paste0(nm, ": ", sum(bad), " domain(s) (",
+                             paste(utils::head(dom, 5), collapse = ", "),
+                             if (length(dom) > 5) ", ..." else "", ")"))
+    }
+  }
+  if (length(msgs) > 0) {
+    warning(paste0("Some domains have a variance of zero and no model ",
+                   "estimate in center. ", paste(msgs, collapse = "; "),
+                   ". A zero arises when every household in a domain has the same ",
+                   "value, or when all its PSU means are equal. Supply center ",
+                   "to give one status domains a variance."),
+            call. = FALSE)
+  }
+  invisible(NULL)
 }
