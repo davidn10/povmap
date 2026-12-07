@@ -84,6 +84,18 @@ test_that("The Horvitz-Thompson variance of a mean is centered", {
   expect_equal(out$MSE$Mean, unname(manual))
 })
 
+test_that("The Horvitz-Thompson variance runs with UPSvarApprox methods", {
+  skip_if_not_installed("UPSvarApprox")
+  set.seed(4)
+  s <- sim_two_stage(D = 3, m = 10, n = 1, rho = 0)
+  s$w <- s$w + 1
+  out <- direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w",
+                threshold = 0, var = TRUE, HT = TRUE, HTmethod = "Hajek")
+  expect_true(all(is.finite(out$MSE$Mean)))
+  expect_true(all(out$MSE$Mean > 0))
+  expect_true(all(is.finite(out$MSE$Head_Count)))
+})
+
 test_that("Each variance estimator matches the Monte Carlo variance", {
   skip_on_cran()
   set.seed(20261207)

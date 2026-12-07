@@ -90,7 +90,7 @@ direct_variance <- function(direct_estimator,
       dom <- as.character(smp_data$Domain)
       xbar <- (tapply(smp_data$weight * x_lin, dom, sum) /
                  tapply(smp_data$weight, dom, sum))[dom]
-      smp_data$indicator <- x_lin - xbar
+      smp_data$indicator <- as.vector(x_lin - xbar)
     } else if (indicator_name == "Gini") {
       sumweight <- sum(smp_data$weight)
       sumwy <- sum(smp_data$weight*smp_data$y)
