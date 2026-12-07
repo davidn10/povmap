@@ -21,7 +21,9 @@ direct_check <- function(y,
                          strata = NULL,
                          var_method = NULL,
                          single_psu = "smooth",
-                         deff_group = NULL) {
+                         deff_group = NULL,
+                         lin_correction = "standard",
+                         smooth_correction = "leverage") {
   for (arg in c("cluster", "strata", "deff_group")) {
     val <- get(arg)
     if (!is.null(val) && !(is.character(val) && length(val) == 1 &&
@@ -46,6 +48,15 @@ direct_check <- function(y,
     stop(strwrap(prefix = " ", initial = "",
                  paste0("var_method = '", var_method, "' requires the cluster
                         argument. See also help(direct).")))
+  }
+  for (arg in c("lin_correction", "smooth_correction")) {
+    val <- get(arg)
+    if (!(is.character(val) && length(val) == 1 &&
+          val %in% c("leverage", "standard"))) {
+      stop(strwrap(prefix = " ", initial = "",
+                   paste0(arg, " must be 'leverage' or 'standard'. See also
+                          help(direct).")))
+    }
   }
   if (!(is.character(single_psu) && length(single_psu) == 1 &&
         single_psu %in% c("smooth", "na"))) {

@@ -36,6 +36,30 @@ test_that("The linearized variance equals the survey package", {
   expect_equal(out$MSE$Head_Count, unname(ref$se.poor^2))
 })
 
+test_that("The leverage correction reduces to m / (m - 1) for equal shares", {
+  set.seed(5)
+  s <- sim_two_stage(D = 4, m = 5, n = 6)
+  s$w <- 1
+  domain <- factor(s$dom)
+  cells <- dir_design_cells(domain, s$psu, NULL)
+  lev <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
+                            correction = "leverage")
+  std <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
+                            correction = "standard")
+  expect_equal(lev, std)
+  # With unequal shares the multipliers make the estimator unbiased for
+  # independent PSUs, both without and with strata.
+  a <- c(60, 80, 40, 60, 80, 40)
+  a <- a / sum(a)
+  for (h in list(rep(1, 6), c(1, 1, 1, 2, 2, 2))) {
+    g <- dir_leverage_coef(a = a, h = h, fallback = rep(NA, 6))
+    C <- diag(6) - outer(h, h, "==") / as.vector(table(h)[h])
+    M <- (C %*% (diag(6) - outer(a, rep(1, 6))))^2
+    expect_equal(as.vector(crossprod(M, g)), rep(1, 6))
+    expect_false(isTRUE(all.equal(g, rep(6 / 5, 6))))
+  }
+})
+
 test_that("The defaults and the argument checks behave as documented", {
   set.seed(2)
   s <- sim_two_stage(D = 4, m = 3, n = 5, n_single = 1)
@@ -66,12 +90,13 @@ test_that("The defaults and the argument checks behave as documented", {
   mean_deff <- sm$deff[sm$deff$indicator == "Mean", ]
   expect_true(all(is.finite(mean_deff$deff)))
   expect_true(all(is.finite(mean_deff$deff1)))
-  # The single PSU domain d01 is in region B and uses deff1 of region B.
+  # The single PSU domain d01 is in region B. Its variance is its household
+  # level variance plus the pooled between PSU variance of region B.
   hh <- s[s$dom == "d01", ]
   z <- hh$w * (hh$y - weighted.mean(hh$y, hh$w)) / sum(hh$w)
   v_hh <- nrow(hh) / (nrow(hh) - 1) * sum(z^2)
   expect_equal(sm$MSE$Mean[1],
-               mean_deff$deff1[mean_deff$deff_group == "B"] * v_hh)
+               v_hh + mean_deff$between_var[mean_deff$deff_group == "B"])
 
   na <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                 weights = "w", threshold = 0, var = TRUE,
@@ -186,12 +211,67 @@ test_that("Each variance estimator matches the Monte Carlo variance", {
     # is about the inverse of the design effect 1 + (n - 1) * rho.
     expect_lt(naive, 0.6)
     # The household variance of a single PSU domain reflects the variation
-    # within one PSU only. The multiplier deff1 is the ratio of the clustered
-    # variance to the within PSU variance, so it restores the variation
-    # between PSUs and the smoothed variance is close to unbiased.
+    # within one PSU only. Adding the pooled between PSU variance makes the
+    # smoothed variance close to unbiased.
     expect_gt(smooth, 0.8)
     expect_lt(smooth, 1.2)
   }
+})
+
+test_that("The linearized and smoothed variances are unbiased with unequal
+          PSU sizes and weights", {
+  skip_on_cran()
+  set.seed(777)
+  D <- 24
+  n_single <- 6
+  dom_levels <- sprintf("d%02d", seq_len(D))
+  # The design is drawn once and held fixed.
+  design <- do.call(rbind, lapply(seq_len(D), function(d) {
+    md <- if (d <= n_single) 1 else 6
+    do.call(rbind, lapply(seq_len(md), function(c) {
+      nc <- sample(5:30, 1)
+      data.frame(dom = dom_levels[d], psu = paste(d, c),
+                 region = if (d %% 2 == 0) "A" else "B",
+                 w = runif(1, 40, 120) * runif(nc, 0.5, 1.5))
+    }))
+  }))
+  domain <- factor(design$dom, levels = dom_levels)
+  psu_f <- factor(design$psu, levels = unique(design$psu))
+  cells <- dir_design_cells(domain, design$psu, NULL)
+  group <- ifelse(seq_len(D) %% 2 == 0, "A", "B")
+  mean_est <- getIndicatorList_fixed()$mean_wrap
+  n_rep <- 400
+  rho <- 0.3
+  est <- v_lev <- v_std <- matrix(NA_real_, n_rep, D)
+  for (r in seq_len(n_rep)) {
+    u <- rnorm(nlevels(psu_f), 0, sqrt(rho))[as.integer(psu_f)]
+    y <- u + rnorm(nrow(design), 0, sqrt(1 - rho))
+    est[r, ] <- tapply(design$w * y, domain, sum) / tapply(design$w, domain,
+                                                            sum)
+    for (corr in c("leverage", "standard")) {
+      v <- direct_variance_cluster(
+        direct_estimator = mean_est, indicator_name = "Mean",
+        indicator = list(domain = factor(dom_levels)), y_vec = y,
+        weights_vec = design$w, domain = domain, design_cells = cells,
+        var_method = "linearized", single_psu = "smooth", deff_group = group,
+        threshold = 0, multipliers = list(), X_calib = NULL, totals = NULL,
+        B = 1, lin_correction = corr,
+        smooth_correction = corr)$varByDomain$var
+      if (corr == "leverage") v_lev[r, ] <- v else v_std[r, ] <- v
+    }
+  }
+  ratio <- function(v, rows) {
+    sum(colMeans(v[, rows])) / sum(apply(est[, rows], 2, var))
+  }
+  multi <- (n_single + 1):D
+  single <- seq_len(n_single)
+  # The standard estimator understates the variance when the PSU shares of
+  # the domain weight differ. The leverage correction removes this.
+  expect_lt(ratio(v_std, multi), 0.95)
+  expect_gt(ratio(v_lev, multi), 0.92)
+  expect_lt(ratio(v_lev, multi), 1.08)
+  expect_gt(ratio(v_lev, single), 0.88)
+  expect_lt(ratio(v_lev, single), 1.12)
 })
 
 test_that("The Horvitz-Thompson variance matches the Monte Carlo variance

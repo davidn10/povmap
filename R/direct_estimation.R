@@ -82,13 +82,20 @@
 #' @param single_psu a character string that sets the treatment of domains with
 #' a single PSU under the linearized variance and the cluster bootstrap. With
 #' \code{"smooth"}, the variance is the household level variance of the domain
-#' times a pooled multiplier. See Details. With \code{"na"}, the variance is \code{NA}.
-#' Defaults to \code{"smooth"}.
+#' plus a pooled between PSU variance. See Details. With \code{"na"}, the
+#' variance is \code{NA}. Defaults to \code{"smooth"}.
 #' @param deff_group a character string with the name of a variable, such as
-#' region, within which the multipliers are pooled for the smoothing of
-#' single PSU domains. The variable must be constant within each domain.
-#' Defaults to \code{NULL}. In this case, the multipliers are pooled over
-#' all domains.
+#' region, within which the between PSU variance is pooled for the smoothing
+#' of single PSU domains. The variable must be constant within each domain.
+#' Defaults to \code{NULL}. In this case, it is pooled over all domains.
+#' @param lin_correction a character string that sets the factor applied to
+#' the PSU deviations in the linearized variance that is reported for domains
+#' with two or more PSUs. \code{"standard"} uses m / (m - 1), as in the
+#' \pkg{survey} package. \code{"leverage"} uses the leverage correction
+#' described in Details. Defaults to \code{"standard"}.
+#' @param smooth_correction a character string that sets the same factor for
+#' the linearized variances that are pooled to smooth single PSU domains.
+#' Defaults to \code{"leverage"}.
 #' @param na.rm if \code{TRUE}, observations with \code{NA} values are deleted
 #' from the sample data. Defaults to \code{FALSE}.
 #' @return An object of class "direct", "emdi" that provides direct estimators
@@ -97,20 +104,43 @@
 #' returned object. For a full list and descriptions of the components of objects
 #' of class "emdi", see \code{\link{povmapObject}}. The object also holds
 #' \code{var_method}, the variance method that was used, and \code{deff}, a
-#' data frame with the multipliers \code{deff} and \code{deff1} by group of
-#' \code{deff_group} and indicator when single PSU domains were smoothed.
+#' data frame with the pooled between PSU variance \code{between_var} and the
+#' design effects \code{deff} and \code{deff1} by group of \code{deff_group}
+#' and indicator when single PSU domains were smoothed.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
 #'
-#' The linearized variance treats each domain as a separate population. The
-#' household variable is centered on the weighted domain mean and divided by
-#' the sum of weights in the domain. Its PSU totals are then compared within
-#' strata, and PSUs are treated as sampled with replacement. This is the
-#' ultimate cluster approximation, and it gives the same result as
-#' \code{survey::svyby} with \code{svymean} when PSUs and strata are nested
-#' within domains. If a stratum within a domain holds a single PSU, the strata
-#' of that domain are collapsed. The threshold is treated as fixed.
+#' The linearized variance treats each domain as a separate population. In
+#' domain d with weight total \eqn{W_d} and weighted mean \eqn{\bar y_d}, each
+#' household gets \eqn{z_i = w_i (y_i - \bar y_d) / W_d}. The PSU totals
+#' \eqn{t_c} of \eqn{z_i} are compared with their stratum mean
+#' \eqn{\bar t_h}, and the variance is
+#' \eqn{\sum_h \sum_{c \in h} g_c (t_c - \bar t_h)^2}. PSUs are treated as
+#' sampled with replacement. This is the ultimate cluster approximation. If a
+#' stratum within a domain holds a single PSU, the strata of that domain are
+#' collapsed. The threshold is treated as fixed.
+#'
+#' With \code{lin_correction = "standard"}, \eqn{g_c = m_h / (m_h - 1)}, where
+#' \eqn{m_h} is the number of PSUs in the stratum. This gives the same result
+#' as \code{survey::svyby} with \code{svymean} when PSUs and strata are
+#' nested within domains. The factor is exact only when all PSUs carry the
+#' same share of the domain weight. Otherwise the estimator is biased
+#' downward, because a PSU with a large share pulls the domain mean toward
+#' itself. With \code{lin_correction = "leverage"}, the factors \eqn{g_c}
+#' remove this bias. Let \eqn{a_c} be the share of PSU c in the domain weight.
+#' Then \eqn{t = (I - a 1') t^0}, where \eqn{t^0} are the PSU totals around
+#' the true mean, with variances \eqn{v_c}. Let C center within strata and
+#' \eqn{M = (C (I - a 1'))^2}, squared element by element. Then the expected
+#' squared deviation of PSU c is \eqn{\sum_k M_{ck} v_k}. The factors solve
+#' \eqn{M' g = 1}, so the estimator is unbiased for \eqn{\sum_c v_c} when
+#' PSUs are independent. With equal shares and no strata, \eqn{g_c = m / (m -
+#' 1)}. If the system has no positive solution, the standard factors are used.
+#' This follows the idea of the bias reduced linearization of Bell and
+#' McCaffrey (2002). In simulations with unequal PSU sizes and weights, the
+#' standard estimator was 10 to 13 percent too low and the leverage corrected
+#' estimator was unbiased. Variances that are used as sampling variances in a
+#' Fay-Herriot model should use \code{lin_correction = "leverage"}.
 #'
 #' The cluster bootstrap resamples PSUs within each domain, and within strata
 #' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
@@ -122,28 +152,36 @@
 #'
 #' A domain with a single PSU has no estimate of the between PSU variance. With
 #' \code{single_psu = "smooth"}, its variance is its household level variance
-#' times a pooled multiplier. The household level variance treats households as
-#' independent, with deviations centered on the domain mean. In a domain with
-#' one PSU it reflects only the variation within that PSU. The multiplier is
-#' therefore the ratio of the clustered variance to the within PSU variance.
-#' The within PSU variance is computed like the household level variance, but
-#' each household is centered on the mean of its own PSU, and the degrees of
-#' freedom are corrected for the number of PSUs. Within each group of
-#' \code{deff_group}, the multiplier is the sum of the clustered variances
-#' divided by the sum of the within PSU variances, over the domains with two or
-#' more PSUs. It is reported as \code{deff1}. The design effect \code{deff} is
-#' the same ratio with the household level variance in the denominator. It is
-#' reported for comparison but not applied. Groups without a domain with two or
-#' more PSUs use the ratios over all domains. For the mean and rates the
-#' variances are computed analytically. For other indicators the household level
-#' and within PSU variances come from household bootstraps within the domain and
-#' within the PSU, respectively.
+#' plus a pooled between PSU variance. The household level variance is
+#' \eqn{V_{hh} = n / (n - 1) \sum_i z_i^2}, with \eqn{z_i} as above. In a
+#' domain with one PSU it reflects only the variation within that PSU. The
+#' within PSU variance \eqn{W_d} is computed in the same way, but each
+#' household is centered on the mean of its own PSU, and the factor is
+#' \eqn{n / (n - m)}. In a domain with two or more PSUs, \eqn{U_d - W_d} then
+#' estimates the between PSU variance per household times
+#' \eqn{\sum_c a_c^2}, where \eqn{U_d} is the linearized variance with
+#' \code{smooth_correction}. Within each group r of \code{deff_group}, the
+#' pooled between PSU variance is
+#' \eqn{B_r = \sum_d (U_d - W_d) / \sum_d \sum_c a_c^2}, over the domains
+#' with two or more PSUs, and it is set to zero if negative. A single PSU domain
+#' has a share of one, so its variance is \eqn{V_{hh} + B_r}. This does not
+#' depend on the size of its PSU. Groups without a domain with two or more PSUs
+#' use the value over all domains. The design effects
+#' \eqn{deff_r = \sum_d U_d / \sum_d V_{hh,d}} and
+#' \eqn{deff1_r = \sum_d U_d / \sum_d W_d} are reported for information. For
+#' the mean and rates the variances are computed analytically. For other
+#' indicators \eqn{U_d} comes from the cluster bootstrap, and \eqn{V_{hh}} and
+#' \eqn{W_d} come from household bootstraps within the domain and within the
+#' PSU.
 #'
 #' The household level bootstrap (\code{var_method = "bootstrap"}) resamples
 #' households from the whole sample and ignores both clustering and strata. With
 #' clustered samples it understates the variance, often by a factor close to the
 #' design effect.
 #' @references
+#' Bell, R. M. and McCaffrey, D. F. (2002). Bias Reduction in Standard Errors
+#' for Linear Regression with Multi-Stage Samples. Survey Methodology, 28(2),
+#' 169-181. \cr \cr
 #' Rao, J. N. K. and Wu, C. F. J. (1988). Resampling Inference with Complex
 #' Survey Data. Journal of the American Statistical Association, 83(401),
 #' 231-241. \cr \cr
@@ -214,7 +252,9 @@ direct <- function(y,
                    strata = NULL,
                    var_method = NULL,
                    single_psu = "smooth",
-                   deff_group = NULL){
+                   deff_group = NULL,
+                   lin_correction = "standard",
+                   smooth_correction = "leverage"){
 
   smp_data <- as.data.frame(smp_data)
 
@@ -231,7 +271,9 @@ direct <- function(y,
                B = B, seed = seed, X_calib = X_calib, totals = totals,
                na.rm = na.rm, custom_indicator = custom_indicator,HT=HT,
                cluster = cluster, strata = strata, var_method = var_method,
-               single_psu = single_psu, deff_group = deff_group)
+               single_psu = single_psu, deff_group = deff_group,
+               lin_correction = lin_correction,
+               smooth_correction = smooth_correction)
 
   var_method <- dir_resolve_var_method(var = var, var_method = var_method,
                                        HT = HT, cluster = cluster)
@@ -273,6 +315,8 @@ direct <- function(y,
                                   var_method = var_method,
                                   single_psu = single_psu,
                                   deff_group = deff_group,
+                                  lin_correction = lin_correction,
+                                  smooth_correction = smooth_correction,
                                   boot_type = boot_type, B = B, seed = seed,
                                   X_calib = X_calib, totals = totals)
     deff_info <- res$deff
@@ -390,7 +434,9 @@ direct <- function(y,
 # applies direct_variance_cluster() to every indicator.
 direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                    var_method, single_psu, deff_group,
-                                   boot_type, B, seed, X_calib, totals) {
+                                   lin_correction = "standard",
+                                   smooth_correction = "leverage", boot_type,
+                                   B, seed, X_calib, totals) {
   smp <- framework$smp_data
   domain <- framework$smp_domains_vec
   cluster_vec <- smp[[cluster]]
@@ -420,8 +466,8 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     if (single_psu == "smooth") {
       message(strwrap(prefix = " ", initial = "",
                       paste0(sum(n_psu < 2), " domain(s) have a single PSU.
-                      Their variance is the household level variance times a
-                      pooled multiplier.")))
+                      Their variance is the household level variance plus a
+                      pooled between PSU variance.")))
     } else {
       message(strwrap(prefix = " ", initial = "",
                       paste0(sum(n_psu < 2), " domain(s) have a single PSU.
@@ -475,7 +521,9 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                 multipliers = multipliers,
                                 X_calib = X_calib,
                                 totals = totals,
-                                B = B),
+                                B = B,
+                                lin_correction = lin_correction,
+               smooth_correction = smooth_correction),
                 SIMPLIFY = FALSE)
   names(res) <- framework$indicator_names
 

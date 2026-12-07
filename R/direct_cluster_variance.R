@@ -85,20 +85,73 @@ dir_design_cells <- function(domain, cluster, strata) {
 
 # Linearized variance of the weighted mean of x in each domain. The PSUs are
 # treated as sampled with replacement within each cell (ultimate cluster
-# approximation). Returns a named vector over the levels of domain.
-dir_linearized_var <- function(x, w, domain, cell, psu) {
+# approximation). With correction = "standard", the squared deviations of the
+# PSU totals from their cell mean are multiplied by m / (m - 1). This is the
+# usual estimator, as in the survey package. With correction = "leverage", the
+# multipliers are chosen so that the estimator is unbiased when the PSUs are
+# independent, given the PSU shares of the domain weight. See
+# dir_leverage_coef(). Returns a named vector over the levels of domain.
+dir_linearized_var <- function(x, w, domain, cell, psu,
+                               correction = "leverage") {
   dom_levels <- levels(domain)
-  W <- tapply(w, domain, sum)[as.character(domain)]
-  xbar <- (tapply(w * x, domain, sum) /
-             tapply(w, domain, sum))[as.character(domain)]
-  z <- w * (x - xbar) / W
+  dom_chr <- as.character(domain)
+  W <- tapply(w, domain, sum)[dom_chr]
+  xbar <- (tapply(w * x, domain, sum) / tapply(w, domain, sum))[dom_chr]
+  z <- as.vector(w * (x - xbar) / W)
   t_psu <- tapply(z, psu, sum)
-  psu_cell <- cell[match(names(t_psu), psu)]
-  psu_dom <- as.character(domain)[match(names(t_psu), psu)]
-  m <- tapply(t_psu, psu_cell, length)[psu_cell]
-  tbar <- tapply(t_psu, psu_cell, mean)[psu_cell]
-  contrib <- ifelse(m > 1, m / (m - 1) * (t_psu - tbar)^2, NA_real_)
-  tapply(contrib, factor(psu_dom, levels = dom_levels), sum)
+  w_psu <- as.vector(tapply(w, psu, sum)[names(t_psu)])
+  first <- match(names(t_psu), psu)
+  psu_cell <- cell[first]
+  psu_dom <- dom_chr[first]
+  out <- stats::setNames(rep(NA_real_, length(dom_levels)), dom_levels)
+  for (d in unique(psu_dom)) {
+    k <- which(psu_dom == d)
+    if (length(k) < 2) next
+    t <- as.vector(t_psu[k])
+    h <- psu_cell[k]
+    m_h <- as.vector(table(h)[h])
+    dev <- t - stats::ave(t, h)
+    g <- m_h / (m_h - 1)
+    if (correction == "leverage") {
+      g <- dir_leverage_coef(a = w_psu[k] / sum(w_psu[k]), h = h,
+                             fallback = g)
+    }
+    out[d] <- sum(g * dev^2)
+  }
+  out
+}
+
+
+# Multipliers of the leverage corrected linearized variance for one domain.
+# The PSU totals of the linearized variable are t = (I - a 1') t0, where a
+# holds the PSU shares of the domain weight and t0 are independent PSU totals
+# with variances v. The deviations from the cell means are C t, where C
+# centers within cells. The expected squared deviation of PSU c is
+# sum_k (C B)[c, k]^2 v_k with B = I - a 1'. The multipliers g solve
+# t(M) g = 1 with M = (C B)^2, so that sum(g * deviation^2) has expectation
+# sum(v). With equal shares and one cell, g = m / (m - 1). If the system
+# cannot be solved or gives a multiplier that is not positive, the fallback
+# m / (m - 1) is used.
+dir_leverage_coef <- function(a, h, fallback) {
+  m <- length(a)
+  C <- diag(m) - outer(h, h, "==") / as.vector(table(h)[h])
+  B <- diag(m) - outer(a, rep(1, m))
+  M <- (C %*% B)^2
+  g <- tryCatch(solve(t(M), rep(1, m)), error = function(e) NULL)
+  if (is.null(g) || any(!is.finite(g)) || any(g <= 0)) {
+    return(fallback)
+  }
+  as.vector(g)
+}
+
+
+# Sum of the squared PSU shares of the domain weight, for each domain.
+dir_share_sq <- function(w, domain, psu) {
+  w_psu <- tapply(w, psu, sum)
+  dom_psu <- as.character(domain)[match(names(w_psu), psu)]
+  W <- tapply(w, domain, sum)[dom_psu]
+  tapply(as.vector((w_psu / W)^2),
+         factor(dom_psu, levels = levels(domain)), sum)
 }
 
 
@@ -209,6 +262,35 @@ dir_pooled_ratio <- function(v_clust, v_ref, n_psu, group) {
 }
 
 
+# Pooled between PSU variance for the smoothing of domains with one PSU. In a
+# domain with two or more PSUs, the clustered variance minus the within PSU
+# variance estimates the between PSU variance times the sum of the squared PSU
+# shares of the domain weight. Within each group, the pooled between PSU
+# variance is the sum of these differences divided by the sum of the squared
+# shares. A domain with one PSU has a share of one, so its variance is its
+# household level variance plus the pooled value. Groups without a domain
+# with two or more PSUs use the value over all groups. Negative values are set
+# to zero.
+dir_pooled_between <- function(v_clust, v_within, share_sq, n_psu, group) {
+  group <- as.character(unname(group))
+  groups <- unique(group)
+  ok <- n_psu >= 2 & is.finite(v_clust) & is.finite(v_within) &
+    is.finite(share_sq)
+  pool <- function(sel) {
+    if (!any(sel)) return(NA_real_)
+    max(0, sum(v_clust[sel] - v_within[sel]) / sum(share_sq[sel]))
+  }
+  overall <- pool(ok)
+  by_group <- vapply(groups, function(g) {
+    sel <- ok & group == g
+    if (any(sel)) pool(sel) else overall
+  }, numeric(1))
+  names(by_group) <- groups
+  list(pooled = unname(by_group[group]), by_group = by_group,
+       overall = overall)
+}
+
+
 # Main function. Returns, for one indicator, a list of the same shape as
 # direct_variance(): the point estimates plus varByDomain and varMethod.
 direct_variance_cluster <- function(direct_estimator,
@@ -225,7 +307,9 @@ direct_variance_cluster <- function(direct_estimator,
                                     multipliers,
                                     X_calib,
                                     totals,
-                                    B) {
+                                    B,
+                                    lin_correction = "standard",
+                                    smooth_correction = "leverage") {
   dom_levels <- levels(domain)
   n_psu <- as.vector(design_cells$n_psu_dom[dom_levels])
   thr_point <- threshold
@@ -240,7 +324,9 @@ direct_variance_cluster <- function(direct_estimator,
     v_clust <- as.vector(dir_linearized_var(x = x_lin, w = weights_vec,
                                             domain = domain,
                                             cell = design_cells$cell,
-                                            psu = design_cells$psu)[dom_levels])
+                                            psu = design_cells$psu,
+                                            correction = lin_correction
+                                            )[dom_levels])
     method <- "linearized"
   } else {
     rv <- dir_replicate_var(direct_estimator = direct_estimator, y = y_vec,
@@ -272,14 +358,31 @@ direct_variance_cluster <- function(direct_estimator,
       v_hh <- boot_hh(multipliers$household)
       v_within <- boot_hh(multipliers$within_psu)
     }
-    deff <- dir_pooled_ratio(v_clust = v_clust, v_ref = v_hh, n_psu = n_psu,
+    share_sq <- as.vector(dir_share_sq(weights_vec, domain, psu)[dom_levels])
+    # The pooled between PSU variance uses the linearized variance with
+    # smooth_correction, which can differ from the reported lin_correction.
+    v_pool <- v_clust
+    if (use_lin && smooth_correction != lin_correction) {
+      v_pool <- as.vector(dir_linearized_var(x = x_lin, w = weights_vec,
+                                             domain = domain,
+                                             cell = design_cells$cell,
+                                             psu = design_cells$psu,
+                                             correction = smooth_correction
+                                             )[dom_levels])
+      v_pool[n_psu < 2] <- NA_real_
+    }
+    between <- dir_pooled_between(v_clust = v_pool, v_within = v_within,
+                                  share_sq = share_sq, n_psu = n_psu,
+                                  group = deff_group)
+    deff <- dir_pooled_ratio(v_clust = v_pool, v_ref = v_hh, n_psu = n_psu,
                              group = deff_group)
-    deff1 <- dir_pooled_ratio(v_clust = v_clust, v_ref = v_within,
+    deff1 <- dir_pooled_ratio(v_clust = v_pool, v_ref = v_within,
                               n_psu = n_psu, group = deff_group)
-    v_clust[single] <- deff1$pooled[single] * v_hh[single]
+    v_clust[single] <- v_hh[single] + between$pooled[single]
     deff_table <- data.frame(deff_group = names(deff$by_group),
                              indicator = indicator_name,
                              n_domains_used = deff$n_used,
+                             between_var = unname(between$by_group),
                              deff = unname(deff$by_group),
                              deff1 = unname(deff1$by_group))
   }
