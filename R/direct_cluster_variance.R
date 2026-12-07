@@ -60,7 +60,9 @@ dir_resolve_var_method <- function(var, var_method, HT, cluster) {
 
 # Builds the cells used for variance estimation. A cell is a stratum within a
 # domain. If a stratum within a domain holds only one PSU, the strata of that
-# domain are collapsed, so the domain forms a single cell.
+# domain are collapsed in cell and psu, so the domain forms a single cell. The
+# cells before collapsing are kept in cell_full and psu_full. They are used by
+# the smoothing of single PSU strata in dir_strata_smoothed().
 dir_design_cells <- function(domain, cluster, strata) {
   domain <- as.character(domain)
   cluster <- as.character(cluster)
@@ -70,6 +72,8 @@ dir_design_cells <- function(domain, cluster, strata) {
   strata <- as.character(strata)
   cell <- paste(domain, strata, sep = ":_:")
   psu <- paste(domain, strata, cluster, sep = ":_:")
+  cell_full <- cell
+  psu_full <- psu
   n_psu_cell <- tapply(psu, cell, function(p) length(unique(p)))
   lonely <- n_psu_cell[cell] < 2
   collapse_dom <- unique(domain[lonely])
@@ -78,6 +82,8 @@ dir_design_cells <- function(domain, cluster, strata) {
   psu[collapse] <- paste(domain[collapse], cluster[collapse], sep = ":_:")
   n_psu_dom <- tapply(psu, domain, function(p) length(unique(p)))
   list(cell = cell, psu = psu, n_psu_dom = n_psu_dom,
+       cell_full = cell_full, psu_full = psu_full, stratum = strata,
+       lonely_cells = any(n_psu_cell < 2),
        collapsed_domains = setdiff(collapse_dom,
                                    names(n_psu_dom)[n_psu_dom < 2]))
 }
@@ -87,12 +93,15 @@ dir_design_cells <- function(domain, cluster, strata) {
 # treated as sampled with replacement within each cell (ultimate cluster
 # approximation). With correction = "standard", the squared deviations of the
 # PSU totals from their cell mean are multiplied by m / (m - 1). This is the
-# usual estimator, as in the survey package. With correction = "leverage", the
-# multipliers are chosen so that the estimator is unbiased when the PSUs are
-# independent, given the PSU shares of the domain weight. See
-# dir_leverage_coef(). Returns a named vector over the levels of domain.
+# usual estimator, as in the survey package. With correction = "cr2", each
+# squared deviation gets the CR2 factor of dir_cr2_coef() under the working
+# model cr2_model. Returns a named vector over the levels of domain, with the
+# attribute "cr2_fallback" that names the domains where the CR2 factor could
+# not be formed and m / (m - 1) was used.
 dir_linearized_var <- function(x, w, domain, cell, psu,
-                               correction = "leverage") {
+                               correction = "cr2",
+                               cr2_model = "equal",
+                               by_cell = FALSE) {
   dom_levels <- levels(domain)
   dom_chr <- as.character(domain)
   W <- tapply(w, domain, sum)[dom_chr]
@@ -104,6 +113,9 @@ dir_linearized_var <- function(x, w, domain, cell, psu,
   psu_cell <- cell[first]
   psu_dom <- dom_chr[first]
   out <- stats::setNames(rep(NA_real_, length(dom_levels)), dom_levels)
+  cell_levels <- unique(psu_cell)
+  out_cell <- stats::setNames(rep(NA_real_, length(cell_levels)), cell_levels)
+  fallback <- character(0)
   for (d in unique(psu_dom)) {
     k <- which(psu_dom == d)
     if (length(k) < 2) next
@@ -111,37 +123,78 @@ dir_linearized_var <- function(x, w, domain, cell, psu,
     h <- psu_cell[k]
     m_h <- as.vector(table(h)[h])
     dev <- t - stats::ave(t, h)
-    g <- m_h / (m_h - 1)
-    if (correction == "leverage") {
-      g <- dir_leverage_coef(a = w_psu[k] / sum(w_psu[k]), h = h,
-                             fallback = g)
+    # A cell with one PSU has a deviation of zero and contributes nothing.
+    g <- ifelse(m_h > 1, m_h / pmax(m_h - 1, 1), 0)
+    part <- g * dev^2
+    if (correction == "cr2") {
+      p_cr2 <- dir_cr2_parts(a = w_psu[k] / sum(w_psu[k]), h = h, dev = dev,
+                             model = cr2_model)
+      if (is.null(p_cr2)) {
+        fallback <- c(fallback, d)
+      } else {
+        part <- p_cr2
+      }
     }
-    out[d] <- sum(g * dev^2)
+    out[d] <- sum(part)
+    out_cell[unique(h)] <- tapply(part, h, sum)[unique(h)]
   }
+  if (by_cell) out <- out_cell
+  attr(out, "cr2_fallback") <- fallback
   out
 }
 
 
-# Multipliers of the leverage corrected linearized variance for one domain.
-# The PSU totals of the linearized variable are t = (I - a 1') t0, where a
-# holds the PSU shares of the domain weight and t0 are independent PSU totals
-# with variances v. The deviations from the cell means are C t, where C
-# centers within cells. The expected squared deviation of PSU c is
-# sum_k (C B)[c, k]^2 v_k with B = I - a 1'. The multipliers g solve
-# t(M) g = 1 with M = (C B)^2, so that sum(g * deviation^2) has expectation
-# sum(v). With equal shares and one cell, g = m / (m - 1). If the system
-# cannot be solved or gives a multiplier that is not positive, the fallback
-# m / (m - 1) is used.
-dir_leverage_coef <- function(a, h, fallback) {
+# CR2 corrections for the linearized variance of one domain (Bell and
+# McCaffrey, 2002). The PSU totals of the linearized variable are
+# t = (I - a 1') t0, where a holds the PSU shares of the domain weight and t0
+# are independent PSU totals, t0_c = a_c (ybar_c - mu). The deviations from
+# the cell means are r = C t, where C centers within cells. Under a working
+# model var(t0_k) = phi_k, the expected squared deviation of PSU c is
+# (M phi)_c with M = (C (I - a 1'))^2, squared element by element.
+#
+# Working model "equal": every PSU mean ybar_c has the same variance sigma^2,
+# so phi = sigma^2 a^2. The weight corrected variance pools sigma^2 over the
+# PSUs of the domain, sigma2_hat = sum(r_c^2 / a_c) / sum((M a^2)_c / a_c), and
+# gives each PSU the part sigma2_hat a_c^2. Without strata,
+# sum(r_c^2 / a_c) = sum(a_c (ybar_c - ybar)^2) and sum((M a^2)_c / a_c) =
+# 1 - sum(a^2), so the variance is sigma2_hat sum(a^2) with
+# sigma2_hat = sum(a_c (ybar_c - ybar)^2) / (1 - sum(a^2)). It is unbiased
+# under the working model. With two PSUs it equals the CR2 estimator with
+# factors phi_c / (M phi)_c.
+#
+# Working model "inverse_share": the variance of ybar_c is proportional to
+# 1 / a_c, so phi = a, as when households are independent with equal
+# variance. Each PSU gets the CR2 factor g_c = phi_c / (M phi)_c, which makes
+# g_c r_c^2 unbiased for var(t0_c). Without strata g_c = 1 / (1 - a_c).
+#
+# With equal shares and one cell, both give m / (m - 1). A PSU that is alone
+# in its cell has a deviation of zero. It gets a part of zero and is smoothed
+# separately. Returns the part of each PSU, or NULL if the correction cannot
+# be formed, which happens only if every deviation is zero by construction.
+dir_cr2_parts <- function(a, h, dev, model = "equal") {
   m <- length(a)
-  C <- diag(m) - outer(h, h, "==") / as.vector(table(h)[h])
-  B <- diag(m) - outer(a, rep(1, m))
-  M <- (C %*% B)^2
-  g <- tryCatch(solve(t(M), rep(1, m)), error = function(e) NULL)
-  if (is.null(g) || any(!is.finite(g)) || any(g <= 0)) {
-    return(fallback)
+  phi <- if (model == "equal") a^2 else a
+  if (length(unique(h)) == 1) {
+    # One cell: (M phi)_c = (1 - a_c)^2 phi_c + a_c^2 (sum(phi) - phi_c).
+    denom <- (1 - a)^2 * phi + a^2 * (sum(phi) - phi)
+  } else {
+    C <- diag(m) - outer(h, h, "==") / as.vector(table(h)[h])
+    B <- diag(m) - outer(a, rep(1, m))
+    denom <- as.vector(((C %*% B)^2) %*% phi)
   }
-  as.vector(g)
+  alone <- as.vector(table(h)[h]) < 2
+  if (!any(!alone) || any(!is.finite(denom[!alone])) ||
+      any(denom[!alone] <= 1e-12 * max(phi))) {
+    return(NULL)
+  }
+  part <- rep(0, m)
+  if (model == "equal") {
+    sigma2 <- sum(dev[!alone]^2 / a[!alone]) / sum(denom[!alone] / a[!alone])
+    part[!alone] <- sigma2 * a[!alone]^2
+  } else {
+    part[!alone] <- phi[!alone] / denom[!alone] * dev[!alone]^2
+  }
+  part
 }
 
 
@@ -311,6 +364,184 @@ dir_pooled_between <- function(v_clust, v_within, share_sq, n_psu, groups,
 }
 
 
+# Linearized variance of the mean, the head count ratio and the poverty gap,
+# built cell by cell. A cell is a stratum within a domain, and without strata
+# it is the whole domain. Strata are not collapsed.
+#
+# The domain mean is sum_h S_h ybar_h, where S_h is the share of stratum h in
+# the domain weight, or a known population share. The variance is
+# sum_h S_h^2 V_h.
+#
+# A cell with two or more PSUs gets the CR2 variance of its mean with the PSU
+# shares a_c of the cell weight, see dir_cr2_parts(). Under the default working
+# model "equal" this is the weight corrected variance sigma2_hat sum(a_c^2),
+# with sigma2_hat = sum(a_c (ybar_c - ybar_h)^2) / (1 - sum(a_c^2)). With
+# lin_correction = "standard", a domain without single PSU cells instead gets
+# the usual domain level linearized variance, which matches survey::svyby().
+#
+# A cell with one PSU gets V_hh + B. V_hh is its household level variance. B
+# is the pooled between PSU variance of dir_pooled_between(), built from the
+# cells with two or more PSUs, by group of deff_group crossed with the stratum
+# label, then by stratum label over all domains (the national value for that
+# stratum), then over all cells.
+#
+# In a one status cell, every household has the same value of the variable, so
+# the variance around the cell mean is zero. If center gives a model estimate
+# for the cell, the household and PSU deviations are taken from it instead.
+# One status cells do not enter the pool for B.
+#
+# Returns the variance of each domain, the CR2 fallback domains, a table of the
+# pooled values by group and stratum, and counts for reporting.
+dir_cell_variance <- function(x, w, domain, cells, deff_group,
+                              lin_correction = "cr2",
+                              smooth_correction = "cr2",
+                              cr2_model = "equal", min_psu = 20,
+                              single_psu = "smooth", stratum_share = NULL,
+                              center = NULL, indicator_name = "") {
+  dom_levels <- levels(domain)
+  cell <- cells$cell_full
+  psu <- cells$psu_full
+  cell_f <- factor(cell, levels = unique(cell))
+  cl <- levels(cell_f)
+  first <- match(cl, cell)
+  cell_dom <- as.character(domain)[first]
+  cell_str <- cells$stratum[first]
+  n_cell <- length(cl)
+  idx <- split(seq_along(x), cell_f)[cl]
+  n_psu_cell <- vapply(idx, function(i) length(unique(psu[i])), numeric(1))
+  W_cell <- vapply(idx, function(i) sum(w[i]), numeric(1))
+  W_dom <- tapply(w, domain, sum)[cell_dom]
+  S <- as.vector(W_cell / W_dom)
+  if (!is.null(stratum_share)) {
+    S <- as.vector(stratum_share[first])
+  }
+
+  # Cell level pieces. center_c is the value the deviations are taken from:
+  # the cell mean, or the model estimate in a one status cell.
+  one_status <- vapply(idx, function(i) length(unique(x[i])) == 1, logical(1))
+  center_c <- vapply(idx, function(i) sum(w[i] * x[i]) / sum(w[i]),
+                     numeric(1))
+  centered <- rep(FALSE, n_cell)
+  if (!is.null(center)) {
+    m <- center[first]
+    use <- one_status & is.finite(m)
+    center_c[use] <- m[use]
+    centered <- use
+  }
+  cell_var <- function(i, ctr, model, correction) {
+    # Variance of the cell mean from its PSUs, deviations from ctr.
+    p <- psu[i]
+    Wc <- tapply(w[i], p, sum)
+    a <- as.vector(Wc / sum(w[i]))
+    ybar_c <- as.vector(tapply(w[i] * x[i], p, sum) / Wc)
+    m_c <- length(a)
+    if (m_c < 2) return(NA_real_)
+    dev <- a * (ybar_c - ctr)
+    if (correction == "standard") {
+      return(m_c / (m_c - 1) * sum((dev - mean(dev))^2))
+    }
+    if (model == "equal") {
+      return(sum(a * (ybar_c - ctr)^2) / (1 - sum(a^2)) * sum(a^2))
+    }
+    parts <- dir_cr2_parts(a, rep(1, m_c), dev, model)
+    if (is.null(parts)) NA_real_ else sum(parts)
+  }
+  hh_var <- function(i, ctr) {
+    n <- length(i)
+    if (n < 2) return(NA_real_)
+    z <- w[i] * (x[i] - ctr) / sum(w[i])
+    n / (n - 1) * sum(z^2)
+  }
+  within_var <- function(i) {
+    p <- psu[i]
+    n <- length(i)
+    m_c <- length(unique(p))
+    if (n <= m_c) return(NA_real_)
+    xb <- (tapply(w[i] * x[i], p, sum) / tapply(w[i], p, sum))[p]
+    z <- w[i] * (x[i] - xb) / sum(w[i])
+    n / (n - m_c) * sum(z^2)
+  }
+  v_hh <- vapply(seq_len(n_cell), function(k) hh_var(idx[[k]], center_c[k]),
+                 numeric(1))
+  v_cell <- vapply(seq_len(n_cell), function(k) {
+    cell_var(idx[[k]], center_c[k], cr2_model, lin_correction)
+  }, numeric(1))
+  u_pool <- vapply(seq_len(n_cell), function(k) {
+    cell_var(idx[[k]], center_c[k], cr2_model, smooth_correction)
+  }, numeric(1))
+  v_within <- vapply(idx, within_var, numeric(1))
+  share_sq <- vapply(idx, function(i) {
+    sum((tapply(w[i], psu[i], sum) / sum(w[i]))^2)
+  }, numeric(1))
+
+  # Pool for B. One status cells carry no information on it.
+  gd <- deff_group[match(cell_dom, dom_levels), , drop = FALSE]
+  groups <- data.frame(lapply(gd, function(g) paste(g, cell_str,
+                                                    sep = " x ")),
+                       check.names = FALSE, stringsAsFactors = FALSE)
+  groups$stratum <- cell_str
+  pool_n <- ifelse(one_status, 1, n_psu_cell)
+  between <- dir_pooled_between(v_clust = ifelse(one_status, NA, u_pool),
+                                v_within = v_within, share_sq = share_sq,
+                                n_psu = pool_n, groups = groups,
+                                min_psu = min_psu)
+  single <- n_psu_cell < 2
+  if (single_psu == "smooth") {
+    v_single <- v_hh + between$pooled
+  } else {
+    v_single <- rep(NA_real_, n_cell)
+  }
+
+  # Combine. With lin_correction = "standard", domains without single PSU
+  # cells keep the domain level variance.
+  part <- ifelse(single, S^2 * v_single, S^2 * v_cell)
+  v <- as.vector(tapply(part, factor(cell_dom, levels = dom_levels), sum))
+  fallback <- character(0)
+  if (lin_correction == "standard") {
+    lv <- dir_linearized_var(x, w, domain, cell, psu,
+                             correction = "standard")
+    dom_single <- unique(cell_dom[single])
+    keep <- !(dom_levels %in% dom_single)
+    v[keep] <- as.vector(lv[dom_levels])[keep]
+  }
+  finite_x <- vapply(idx, function(i) all(is.finite(x[i]) &
+                                             is.finite(w[i])), logical(1))
+  bad <- !single & is.na(v_cell) & finite_x & lin_correction == "cr2"
+  if (any(bad)) fallback <- unique(cell_dom[bad])
+
+  finest <- groups[[1]]
+  deff <- dir_pooled_ratio(v_clust = ifelse(one_status, NA, u_pool),
+                           v_ref = v_hh, n_psu = n_psu_cell, group = finest)
+  deff1 <- dir_pooled_ratio(v_clust = ifelse(one_status, NA, u_pool),
+                            v_ref = v_within, n_psu = n_psu_cell,
+                            group = finest)
+  keep_row <- !duplicated(finest)
+  table <- data.frame(deff_group = as.character(gd[[1]])[keep_row],
+                      stratum = cell_str[keep_row],
+                      indicator = indicator_name,
+                      between_var = between$pooled[keep_row],
+                      pool_level = between$level[keep_row],
+                      n_psu_pooled = between$n_psu_used[keep_row],
+                      deff = unname(deff$by_group[finest[keep_row]]),
+                      deff1 = unname(deff1$by_group[finest[keep_row]]),
+                      stringsAsFactors = FALSE)
+  first_level <- names(groups)[1]
+  counts <- data.frame(
+    indicator = indicator_name,
+    cells = n_cell,
+    single_psu_cells = sum(single),
+    single_cells_national_B = sum(single & between$level != first_level &
+                                    single_psu == "smooth"),
+    single_cells_zero_B = sum(single & between$pooled == 0 &
+                                single_psu == "smooth", na.rm = TRUE),
+    one_status_cells = sum(one_status),
+    one_status_centered = sum(centered),
+    cr2_fallback = length(fallback),
+    stringsAsFactors = FALSE)
+  list(v = v, fallback = fallback, table = table, counts = counts)
+}
+
+
 # Main function. Returns, for one indicator, a list of the same shape as
 # direct_variance(): the point estimates plus varByDomain and varMethod.
 direct_variance_cluster <- function(direct_estimator,
@@ -328,9 +559,12 @@ direct_variance_cluster <- function(direct_estimator,
                                     X_calib,
                                     totals,
                                     B,
-                                    lin_correction = "standard",
-                                    smooth_correction = "leverage",
-                                    smooth_min_psu = 20) {
+                                    lin_correction = "cr2",
+                                    smooth_correction = "cr2",
+                                    cr2_model = "equal",
+                                    smooth_min_psu = 20,
+                                    stratum_share = NULL,
+                                    center = NULL) {
   if (!is.data.frame(deff_group)) {
     deff_group <- data.frame(group = as.character(unname(deff_group)))
   }
@@ -344,13 +578,10 @@ direct_variance_cluster <- function(direct_estimator,
   use_lin <- var_method == "linearized" && !is.null(x_lin)
   n_success <- rep(B, length(dom_levels))
 
+  cr2_fallback <- character(0)
   if (use_lin) {
-    v_clust <- as.vector(dir_linearized_var(x = x_lin, w = weights_vec,
-                                            domain = domain,
-                                            cell = design_cells$cell,
-                                            psu = design_cells$psu,
-                                            correction = lin_correction
-                                            )[dom_levels])
+    # Filled in by dir_cell_variance() below.
+    v_clust <- rep(NA_real_, length(dom_levels))
     method <- "linearized"
   } else {
     rv <- dir_replicate_var(direct_estimator = direct_estimator, y = y_vec,
@@ -365,7 +596,24 @@ direct_variance_cluster <- function(direct_estimator,
 
   deff_table <- NULL
   single <- n_psu < 2
-  if (any(single) && single_psu == "smooth") {
+  counts <- NULL
+  if (use_lin) {
+    sm <- dir_cell_variance(x = x_lin, w = weights_vec, domain = domain,
+                            cells = design_cells, deff_group = deff_group,
+                            lin_correction = lin_correction,
+                            smooth_correction = smooth_correction,
+                            cr2_model = cr2_model, min_psu = smooth_min_psu,
+                            single_psu = single_psu,
+                            stratum_share = stratum_share,
+                            center = center[[indicator_name]],
+                            indicator_name = indicator_name)
+    v_clust <- sm$v
+    cr2_fallback <- union(cr2_fallback, sm$fallback)
+    if (any(single) || isTRUE(design_cells$lonely_cells)) {
+      deff_table <- sm$table
+    }
+    counts <- sm$counts
+  } else if (any(single) && single_psu == "smooth") {
     psu <- design_cells$psu
     if (!is.null(x_lin)) {
       v_hh <- as.vector(dir_household_var(x_lin, weights_vec,
@@ -387,12 +635,13 @@ direct_variance_cluster <- function(direct_estimator,
     # smooth_correction, which can differ from the reported lin_correction.
     v_pool <- v_clust
     if (use_lin && smooth_correction != lin_correction) {
-      v_pool <- as.vector(dir_linearized_var(x = x_lin, w = weights_vec,
-                                             domain = domain,
-                                             cell = design_cells$cell,
-                                             psu = design_cells$psu,
-                                             correction = smooth_correction
-                                             )[dom_levels])
+      lv <- dir_linearized_var(x = x_lin, w = weights_vec, domain = domain,
+                               cell = design_cells$cell,
+                               psu = design_cells$psu,
+                               correction = smooth_correction,
+                               cr2_model = cr2_model)
+      cr2_fallback <- union(cr2_fallback, attr(lv, "cr2_fallback"))
+      v_pool <- as.vector(lv[dom_levels])
       v_pool[n_psu < 2] <- NA_real_
     }
     between <- dir_pooled_between(v_clust = v_pool, v_within = v_within,
@@ -413,6 +662,7 @@ direct_variance_cluster <- function(direct_estimator,
     v_clust[single] <- v_hh[single] + between$pooled[single]
     first <- !duplicated(finest)
     deff_table <- data.frame(deff_group = finest[first],
+                             stratum = NA_character_,
                              indicator = indicator_name,
                              between_var = between$pooled[first],
                              pool_level = between$level[first],
@@ -425,6 +675,8 @@ direct_variance_cluster <- function(direct_estimator,
   indicator$var <- NA_real_
   indicator$varMethod <- method
   indicator$n_success <- n_success
+  indicator$cr2_fallback <- cr2_fallback
+  indicator$counts <- counts
   indicator$deff <- deff_table
   indicator
 }

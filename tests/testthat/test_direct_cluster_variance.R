@@ -27,7 +27,8 @@ test_that("The linearized variance equals the survey package", {
   s$poor <- as.numeric(s$y < 0)
   out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                  weights = "w", threshold = 0, var = TRUE,
-                                 cluster = "psu", strata = "str", B = 5))
+                                 cluster = "psu", strata = "str", B = 5,
+                                 lin_correction = "standard"))
   expect_equal(out$var_method, "linearized")
   des <- survey::svydesign(ids = ~psu, strata = ~interaction(dom, str),
                            weights = ~w, data = s)
@@ -36,28 +37,80 @@ test_that("The linearized variance equals the survey package", {
   expect_equal(out$MSE$Head_Count, unname(ref$se.poor^2))
 })
 
-test_that("The leverage correction reduces to m / (m - 1) for equal shares", {
+test_that("The CR2 factors reduce to m / (m - 1) for equal shares", {
   set.seed(5)
   s <- sim_two_stage(D = 4, m = 5, n = 6)
   s$w <- 1
   domain <- factor(s$dom)
   cells <- dir_design_cells(domain, s$psu, NULL)
-  lev <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
-                            correction = "leverage")
   std <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
                             correction = "standard")
-  expect_equal(lev, std)
-  # With unequal shares the multipliers make the estimator unbiased for
-  # independent PSUs, both without and with strata.
-  a <- c(60, 80, 40, 60, 80, 40)
-  a <- a / sum(a)
-  for (h in list(rep(1, 6), c(1, 1, 1, 2, 2, 2))) {
-    g <- dir_leverage_coef(a = a, h = h, fallback = rep(NA, 6))
-    C <- diag(6) - outer(h, h, "==") / as.vector(table(h)[h])
-    M <- (C %*% (diag(6) - outer(a, rep(1, 6))))^2
-    expect_equal(as.vector(crossprod(M, g)), rep(1, 6))
-    expect_false(isTRUE(all.equal(g, rep(6 / 5, 6))))
+  for (model in c("inverse_share", "equal")) {
+    cr2 <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
+                              correction = "cr2", cr2_model = model)
+    expect_equal(as.vector(cr2), as.vector(std))
+    expect_length(attr(cr2, "cr2_fallback"), 0)
   }
+})
+
+test_that("The CR2 corrections always resolve and are unbiased under their
+          working models", {
+  # Two PSUs with unequal shares. The exact unbiased solve has no solution
+  # here, but both CR2 working models do.
+  a <- c(0.3, 0.7)
+  dev <- c(0.21, -0.21)
+  expect_equal(dir_cr2_parts(a, c(1, 1), dev, "inverse_share"),
+               dev^2 / (1 - a))
+  # With two PSUs, the weight corrected variance equals the CR2 estimator
+  # with factors phi_c / (M phi)_c and phi = a^2, which is 1 / (2 a_k^2) with
+  # k the other PSU.
+  expect_equal(sum(dir_cr2_parts(a, c(1, 1), dev, "equal")),
+               sum(dev^2 / (2 * rev(a)^2)))
+  # Without strata, the weight corrected variance is
+  # sum(a_c (ybar_c - ybar)^2) / (1 - sum(a^2)) * sum(a^2).
+  set.seed(8)
+  n_c <- c(5, 12, 8, 20, 9)
+  s <- data.frame(dom = "d1", psu = rep(seq_along(n_c), n_c),
+                  w = rep(c(50, 80, 60, 30, 100), n_c))
+  s$y <- rnorm(5)[s$psu] + rnorm(nrow(s))
+  domain <- factor(s$dom)
+  cells <- dir_design_cells(domain, s$psu, NULL)
+  v <- dir_linearized_var(s$y, s$w, domain, cells$cell, cells$psu,
+                          correction = "cr2", cr2_model = "equal")
+  a <- tapply(s$w, s$psu, sum) / sum(s$w)
+  ybar_c <- tapply(s$w * s$y, s$psu, sum) / tapply(s$w, s$psu, sum)
+  ybar <- sum(s$w * s$y) / sum(s$w)
+  sigma2 <- sum(a * (ybar_c - ybar)^2) / (1 - sum(a^2))
+  expect_equal(as.vector(v), sigma2 * sum(a^2))
+  # Unbiased under the working model, without and with strata.
+  a <- c(60, 80, 40, 60, 80, 40, 120)
+  a <- a / sum(a)
+  set.seed(9)
+  for (model in c("inverse_share", "equal")) {
+    phi <- if (model == "equal") a^2 else a
+    for (h in list(rep(1, 7), c(1, 1, 1, 2, 2, 2, 2))) {
+      C <- diag(7) - outer(h, h, "==") / as.vector(table(h)[h])
+      B <- diag(7) - outer(a, rep(1, 7))
+      draws <- replicate(20000, {
+        t0 <- rnorm(7, 0, sqrt(phi))
+        sum(dir_cr2_parts(a, h, as.vector(C %*% B %*% t0), model))
+      })
+      expect_equal(mean(draws), sum(phi), tolerance = 0.03)
+    }
+  }
+  # In a sample where every domain with two or more PSUs has two PSUs of
+  # unequal weight, no domain falls back to m / (m - 1).
+  set.seed(6)
+  s <- sim_two_stage(D = 6, m = 2, n = 5)
+  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                 weights = "w", threshold = 0, var = TRUE,
+                                 cluster = "psu", B = 3,
+                                 lin_correction = "cr2"))
+  expect_length(out$cr2_fallback, 0)
+  std <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                 weights = "w", threshold = 0, var = TRUE,
+                                 cluster = "psu", B = 3))
+  expect_true(all(out$MSE$Mean >= std$MSE$Mean))
 })
 
 test_that("The defaults and the argument checks behave as documented", {
@@ -103,6 +156,81 @@ test_that("The defaults and the argument checks behave as documented", {
                                 cluster = "psu", B = 3, single_psu = "na"))
   expect_true(is.na(na$MSE$Mean[1]))
   expect_equal(na$MSE$Mean[-1], sm$MSE$Mean[-1])
+})
+
+test_that("Single PSU strata are smoothed with squared stratum shares", {
+  set.seed(10)
+  s <- sim_two_stage(D = 8, m = 6, n = 6)
+  s$str <- ifelse(as.integer(sub(".*_c", "", s$psu)) <= 3, "urban", "rural")
+  # In domain d01, the urban stratum keeps one PSU.
+  s <- s[!(s$dom == "d01" & s$psu %in% c("d1_c2", "d1_c3")), ]
+  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                 weights = "w", threshold = 0, var = TRUE,
+                                 cluster = "psu", strata = "str", B = 3,
+                                 smooth_min_psu = 4))
+  tab <- out$deff[out$deff$indicator == "Mean", ]
+  expect_setequal(tab$stratum, c("rural", "urban"))
+  expect_true(all(tab$pool_level == "group"))
+  # Rebuild the variance of d01 from its parts.
+  d1 <- s[s$dom == "d01", ]
+  W <- sum(d1$w)
+  ybar <- sum(d1$w * d1$y) / W
+  # The rural stratum has three PSUs and gets the weight corrected variance
+  # of its mean, times its squared share of the domain weight.
+  rur <- d1[d1$str == "rural", ]
+  a <- tapply(rur$w, rur$psu, sum) / sum(rur$w)
+  ybar_c <- tapply(rur$w * rur$y, rur$psu, sum) / tapply(rur$w, rur$psu, sum)
+  ybar_r <- sum(rur$w * rur$y) / sum(rur$w)
+  v_rural <- sum(a * (ybar_c - ybar_r)^2) / (1 - sum(a^2)) * sum(a^2)
+  part_rural <- (sum(rur$w) / W)^2 * v_rural
+  urb <- d1[d1$str == "urban", ]
+  S <- sum(urb$w) / W
+  z <- urb$w * (urb$y - weighted.mean(urb$y, urb$w)) / sum(urb$w)
+  v_hh <- nrow(urb) / (nrow(urb) - 1) * sum(z^2)
+  b_urban <- tab$between_var[tab$stratum == "urban"]
+  expect_equal(out$MSE$Mean[1], part_rural + S^2 * (v_hh + b_urban))
+  # Domains whose strata all have two or more PSUs do not depend on d01.
+  ref <- suppressMessages(direct(y = "y", smp_data = s[s$dom != "d01", ],
+                                 smp_domains = "dom", weights = "w",
+                                 threshold = 0, var = TRUE, cluster = "psu",
+                                 strata = "str", B = 3))
+  expect_equal(out$MSE$Mean[-1], ref$MSE$Mean)
+  expect_equal(out$variance_info$single_psu_cells[1], 1)
+  # Known population shares replace the sample shares.
+  s$share <- ifelse(s$str == "urban", 0.4, 0.6)
+  known <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                   weights = "w", threshold = 0, var = TRUE,
+                                   cluster = "psu", strata = "str", B = 3,
+                                   smooth_min_psu = 4,
+                                   stratum_share = "share"))
+  expect_equal(known$MSE$Mean[1],
+               0.6^2 * v_rural + 0.4^2 * (v_hh + b_urban))
+})
+
+test_that("One status cells are centred on a supplied model estimate", {
+  set.seed(11)
+  s <- sim_two_stage(D = 6, m = 4, n = 6)
+  s$y <- s$y + 2
+  # Nobody in domain d01 is poor.
+  s$y[s$dom == "d01"] <- abs(s$y[s$dom == "d01"]) + 1
+  expect_warning(
+    out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                   weights = "w", threshold = 1, var = TRUE,
+                                   cluster = "psu", B = 3)),
+    "same value for every")
+  expect_equal(out$MSE$Head_Count[1], 0)
+  ctr <- data.frame(Domain = sprintf("d%02d", 1:6), Head_Count = 0.05,
+                    Poverty_Gap = 0.01)
+  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                 weights = "w", threshold = 1, var = TRUE,
+                                 cluster = "psu", B = 3, center = ctr))
+  d1 <- s[s$dom == "d01", ]
+  a <- tapply(d1$w, d1$psu, sum) / sum(d1$w)
+  expect_equal(out$MSE$Head_Count[1],
+               0.05^2 / (1 - sum(a^2)) * sum(a^2))
+  info <- out$variance_info[out$variance_info$indicator == "Head_Count", ]
+  expect_equal(info$one_status_cells, 1)
+  expect_equal(info$one_status_centered, 1)
 })
 
 test_that("The pooled between PSU variance falls back to a coarser level", {
@@ -277,7 +405,7 @@ test_that("The linearized and smoothed variances are unbiased with unequal
     y <- u + rnorm(nrow(design), 0, sqrt(1 - rho))
     est[r, ] <- tapply(design$w * y, domain, sum) / tapply(design$w, domain,
                                                             sum)
-    for (corr in c("leverage", "standard")) {
+    for (corr in c("cr2", "standard")) {
       v <- direct_variance_cluster(
         direct_estimator = mean_est, indicator_name = "Mean",
         indicator = list(domain = factor(dom_levels)), y_vec = y,
@@ -286,7 +414,7 @@ test_that("The linearized and smoothed variances are unbiased with unequal
         threshold = 0, multipliers = list(), X_calib = NULL, totals = NULL,
         B = 1, lin_correction = corr,
         smooth_correction = corr)$varByDomain$var
-      if (corr == "leverage") v_lev[r, ] <- v else v_std[r, ] <- v
+      if (corr == "cr2") v_lev[r, ] <- v else v_std[r, ] <- v
     }
   }
   ratio <- function(v, rows) {
@@ -295,7 +423,7 @@ test_that("The linearized and smoothed variances are unbiased with unequal
   multi <- (n_single + 1):D
   single <- seq_len(n_single)
   # The standard estimator understates the variance when the PSU shares of
-  # the domain weight differ. The leverage correction removes this.
+  # the domain weight differ. The CR2 correction removes most of this.
   expect_lt(ratio(v_std, multi), 0.95)
   expect_gt(ratio(v_lev, multi), 0.92)
   expect_lt(ratio(v_lev, multi), 1.08)
