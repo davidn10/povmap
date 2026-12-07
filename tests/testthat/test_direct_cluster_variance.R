@@ -133,10 +133,11 @@ test_that("The defaults and the argument checks behave as documented", {
                       cluster = "psu", deff_group = "str"),
                "constant within each domain")
 
-  sm <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+  sm <- expect_warning(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                 weights = "w", threshold = 0, var = TRUE,
                                 cluster = "psu", B = 3,
-                                deff_group = "region"))
+                                deff_group = "region")),
+    "pooled above their deff_group")
   expect_true(all(is.finite(sm$MSE$Mean)))
   expect_true(all(sm$MSE$Mean > 0))
   expect_equal(nrow(sm$deff), 2 * 10)
@@ -164,10 +165,11 @@ test_that("Single PSU strata are smoothed with squared stratum shares", {
   s$str <- ifelse(as.integer(sub(".*_c", "", s$psu)) <= 3, "urban", "rural")
   # In domain d01, the urban stratum keeps one PSU.
   s <- s[!(s$dom == "d01" & s$psu %in% c("d1_c2", "d1_c3")), ]
-  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+  out <- expect_warning(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                  weights = "w", threshold = 0, var = TRUE,
                                  cluster = "psu", strata = "str", B = 3,
-                                 smooth_min_psu = 4))
+                                 smooth_min_psu = 4)),
+    "pooled above their deff_group")
   tab <- out$deff[out$deff$indicator == "Mean", ]
   expect_setequal(tab$stratum, c("rural", "urban"))
   expect_true(all(tab$pool_level == "group"))
@@ -198,11 +200,12 @@ test_that("Single PSU strata are smoothed with squared stratum shares", {
   expect_equal(out$variance_info$single_psu_cells[1], 1)
   # Known population shares replace the sample shares.
   s$share <- ifelse(s$str == "urban", 0.4, 0.6)
-  known <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+  known <- expect_warning(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                    weights = "w", threshold = 0, var = TRUE,
                                    cluster = "psu", strata = "str", B = 3,
                                    smooth_min_psu = 4,
-                                   stratum_share = "share"))
+                                   stratum_share = "share")),
+    "pooled above their deff_group")
   expect_equal(known$MSE$Mean[1],
                0.6^2 * v_rural + 0.4^2 * (v_hh + b_urban))
 })
