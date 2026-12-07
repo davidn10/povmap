@@ -172,22 +172,40 @@ dir_replicate_var <- function(direct_estimator, y, w, domain, mult, threshold,
 }
 
 
-# Pooled design effect for the smoothing of domains with one PSU. The design
-# effect of each domain with two or more PSUs is the ratio of its clustered
-# variance to its household level variance. The domain design effects are
-# averaged with weights equal to the number of PSUs minus one, within each
-# group of deff_group. Groups without a domain with two or more PSUs use the
-# average over all such domains.
-dir_pooled_deff <- function(v_clust, v_hh, n_psu, group) {
-  ok <- n_psu >= 2 & is.finite(v_clust) & is.finite(v_hh) & v_hh > 0
-  deff <- v_clust / v_hh
-  wt <- n_psu - 1
-  overall <- if (any(ok)) sum(wt[ok] * deff[ok]) / sum(wt[ok]) else NA_real_
-  pooled <- vapply(group, function(g) {
+# Within PSU household variance of the weighted mean of x in each domain. It
+# is computed like dir_household_var(), but each household is centered on the
+# weighted mean of its own PSU. It measures the variation within PSUs only.
+# The degrees of freedom are corrected for the number of PSU means.
+dir_within_psu_var <- function(x, w, domain, psu) {
+  W <- tapply(w, domain, sum)[as.character(domain)]
+  xbar <- (tapply(w * x, psu, sum) / tapply(w, psu, sum))[psu]
+  z <- as.vector(w * (x - xbar) / W)
+  n <- tapply(z, domain, length)
+  m <- tapply(psu, domain, function(p) length(unique(p)))
+  s <- tapply(z^2, domain, sum)
+  # Centering on m PSU means uses m degrees of freedom. With one PSU this
+  # equals the factor n / (n - 1) of dir_household_var().
+  ifelse(n > m, n / (n - m) * s, NA_real_)
+}
+
+
+# Pooled multipliers for the smoothing of domains with one PSU. Over the
+# domains with two or more PSUs in a group, the multiplier is the sum of the
+# clustered variances divided by the sum of the reference variances. Groups
+# without such domains use the ratio over all groups.
+dir_pooled_ratio <- function(v_clust, v_ref, n_psu, group) {
+  group <- as.character(unname(group))
+  groups <- unique(group)
+  ok <- n_psu >= 2 & is.finite(v_clust) & is.finite(v_ref) & v_ref > 0
+  overall <- if (any(ok)) sum(v_clust[ok]) / sum(v_ref[ok]) else NA_real_
+  by_group <- vapply(groups, function(g) {
     sel <- ok & group == g
-    if (any(sel)) sum(wt[sel] * deff[sel]) / sum(wt[sel]) else overall
+    if (any(sel)) sum(v_clust[sel]) / sum(v_ref[sel]) else overall
   }, numeric(1))
-  list(pooled = pooled, overall = overall)
+  n_used <- vapply(groups, function(g) sum(ok & group == g), numeric(1))
+  names(by_group) <- names(n_used) <- groups
+  list(pooled = unname(by_group[group]), by_group = by_group,
+       n_used = n_used, overall = overall)
 }
 
 
@@ -238,21 +256,32 @@ direct_variance_cluster <- function(direct_estimator,
   deff_table <- NULL
   single <- n_psu < 2
   if (any(single) && single_psu == "smooth") {
+    psu <- design_cells$psu
     if (!is.null(x_lin)) {
       v_hh <- as.vector(dir_household_var(x_lin, weights_vec,
                                           domain)[dom_levels])
+      v_within <- as.vector(dir_within_psu_var(x_lin, weights_vec, domain,
+                                               psu)[dom_levels])
     } else {
-      v_hh <- dir_replicate_var(direct_estimator = direct_estimator,
-                                y = y_vec, w = weights_vec, domain = domain,
-                                mult = multipliers$household,
-                                threshold = threshold, X_calib = X_calib,
-                                totals = totals)$var
+      boot_hh <- function(mult) {
+        dir_replicate_var(direct_estimator = direct_estimator, y = y_vec,
+                          w = weights_vec, domain = domain, mult = mult,
+                          threshold = threshold, X_calib = X_calib,
+                          totals = totals)$var
+      }
+      v_hh <- boot_hh(multipliers$household)
+      v_within <- boot_hh(multipliers$within_psu)
     }
-    pd <- dir_pooled_deff(v_clust = v_clust, v_hh = v_hh, n_psu = n_psu,
-                          group = deff_group)
-    v_clust[single] <- pd$pooled[single] * v_hh[single]
-    deff_table <- data.frame(Domain = dom_levels, deff_group = deff_group,
-                             n_psu = n_psu, pooled_deff = pd$pooled)
+    deff <- dir_pooled_ratio(v_clust = v_clust, v_ref = v_hh, n_psu = n_psu,
+                             group = deff_group)
+    deff1 <- dir_pooled_ratio(v_clust = v_clust, v_ref = v_within,
+                              n_psu = n_psu, group = deff_group)
+    v_clust[single] <- deff1$pooled[single] * v_hh[single]
+    deff_table <- data.frame(deff_group = names(deff$by_group),
+                             indicator = indicator_name,
+                             n_domains_used = deff$n_used,
+                             deff = unname(deff$by_group),
+                             deff1 = unname(deff1$by_group))
   }
 
   indicator$varByDomain <- data.frame(Domain = dom_levels, var = v_clust)

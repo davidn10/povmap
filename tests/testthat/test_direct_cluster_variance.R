@@ -62,7 +62,16 @@ test_that("The defaults and the argument checks behave as documented", {
                                 deff_group = "region"))
   expect_true(all(is.finite(sm$MSE$Mean)))
   expect_true(all(sm$MSE$Mean > 0))
-  expect_equal(sm$deff$n_psu, c(1, 3, 3, 3))
+  expect_equal(nrow(sm$deff), 2 * 10)
+  mean_deff <- sm$deff[sm$deff$indicator == "Mean", ]
+  expect_true(all(is.finite(mean_deff$deff)))
+  expect_true(all(is.finite(mean_deff$deff1)))
+  # The single PSU domain d01 is in region B and uses deff1 of region B.
+  hh <- s[s$dom == "d01", ]
+  z <- hh$w * (hh$y - weighted.mean(hh$y, hh$w)) / sum(hh$w)
+  v_hh <- nrow(hh) / (nrow(hh) - 1) * sum(z^2)
+  expect_equal(sm$MSE$Mean[1],
+               mean_deff$deff1[mean_deff$deff_group == "B"] * v_hh)
 
   na <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                 weights = "w", threshold = 0, var = TRUE,
@@ -124,7 +133,7 @@ test_that("Each variance estimator matches the Monte Carlo variance", {
     mult_psu <- dir_rescaled_multipliers(
       cells$cell[match(psu_ids, cells$psu)], B)
     multipliers <- list(psu = mult_psu[match(cells$psu, psu_ids), ],
-                        household = NULL)
+                        household = NULL, within_psu = NULL)
     for (i in names(estimators)) {
       point <- tapply(seq_len(nrow(s)), domain, function(k) {
         estimators[[i]](s$y[k], s$w[k], 0)
@@ -176,10 +185,12 @@ test_that("Each variance estimator matches the Monte Carlo variance", {
     # The household bootstrap ignores the clustering. Its expected shortfall
     # is about the inverse of the design effect 1 + (n - 1) * rho.
     expect_lt(naive, 0.6)
-    # The smoothed variance of a single PSU domain uses the variation within
-    # one PSU only. Its expected ratio to the true variance is about 1 - rho.
-    expect_gt(smooth, 1 - rho - 0.2)
-    expect_lt(smooth, 1 - rho + 0.2)
+    # The household variance of a single PSU domain reflects the variation
+    # within one PSU only. The multiplier deff1 is the ratio of the clustered
+    # variance to the within PSU variance, so it restores the variation
+    # between PSUs and the smoothed variance is close to unbiased.
+    expect_gt(smooth, 0.8)
+    expect_lt(smooth, 1.2)
   }
 })
 

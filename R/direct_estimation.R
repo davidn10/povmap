@@ -82,12 +82,12 @@
 #' @param single_psu a character string that sets the treatment of domains with
 #' a single PSU under the linearized variance and the cluster bootstrap. With
 #' \code{"smooth"}, the variance is the household level variance of the domain
-#' times a pooled design effect. With \code{"na"}, the variance is \code{NA}.
+#' times a pooled multiplier. See Details. With \code{"na"}, the variance is \code{NA}.
 #' Defaults to \code{"smooth"}.
 #' @param deff_group a character string with the name of a variable, such as
-#' region, within which the design effects are pooled for the smoothing of
+#' region, within which the multipliers are pooled for the smoothing of
 #' single PSU domains. The variable must be constant within each domain.
-#' Defaults to \code{NULL}. In this case, the design effects are pooled over
+#' Defaults to \code{NULL}. In this case, the multipliers are pooled over
 #' all domains.
 #' @param na.rm if \code{TRUE}, observations with \code{NA} values are deleted
 #' from the sample data. Defaults to \code{FALSE}.
@@ -97,8 +97,8 @@
 #' returned object. For a full list and descriptions of the components of objects
 #' of class "emdi", see \code{\link{povmapObject}}. The object also holds
 #' \code{var_method}, the variance method that was used, and \code{deff}, a
-#' data frame with the pooled design effects by domain and indicator when
-#' single PSU domains were smoothed.
+#' data frame with the multipliers \code{deff} and \code{deff1} by group of
+#' \code{deff_group} and indicator when single PSU domains were smoothed.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
@@ -121,18 +121,23 @@
 #' calibrated to \code{totals}.
 #'
 #' A domain with a single PSU has no estimate of the between PSU variance. With
-#' \code{single_psu = "smooth"}, its variance is the household level variance
-#' times a pooled design effect. The household level variance treats households
-#' as independent, with deviations centered on the domain mean. For the mean and
-#' rates it is computed analytically. For other indicators it is a household
-#' bootstrap within the domain. The design effect of a domain with two or more
-#' PSUs is its clustered variance divided by its household level variance. The
-#' pooled design effect is the average of these, weighted by the number of PSUs
-#' minus one, within the groups of \code{deff_group}. Groups without such
-#' domains use the average over all domains.
-#' The household level variance of a single PSU domain does not include the
-#' variation between PSUs. For a mean with intra-cluster correlation rho, the
-#' smoothed variance is therefore about 1 - rho times the true variance.
+#' \code{single_psu = "smooth"}, its variance is its household level variance
+#' times a pooled multiplier. The household level variance treats households as
+#' independent, with deviations centered on the domain mean. In a domain with
+#' one PSU it reflects only the variation within that PSU. The multiplier is
+#' therefore the ratio of the clustered variance to the within PSU variance.
+#' The within PSU variance is computed like the household level variance, but
+#' each household is centered on the mean of its own PSU, and the degrees of
+#' freedom are corrected for the number of PSUs. Within each group of
+#' \code{deff_group}, the multiplier is the sum of the clustered variances
+#' divided by the sum of the within PSU variances, over the domains with two or
+#' more PSUs. It is reported as \code{deff1}. The design effect \code{deff} is
+#' the same ratio with the household level variance in the denominator. It is
+#' reported for comparison but not applied. Groups without a domain with two or
+#' more PSUs use the ratios over all domains. For the mean and rates the
+#' variances are computed analytically. For other indicators the household level
+#' and within PSU variances come from household bootstraps within the domain and
+#' within the PSU, respectively.
 #'
 #' The household level bootstrap (\code{var_method = "bootstrap"}) resamples
 #' households from the whole sample and ignores both clustering and strata. With
@@ -407,7 +412,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
       stop(strwrap(prefix = " ", initial = "",
                    "deff_group must be constant within each domain."))
     }
-    group <- unlist(group_by_dom[dom_levels])
+    group <- unname(unlist(group_by_dom[dom_levels]))
   }
 
   n_psu <- cells$n_psu_dom[dom_levels]
@@ -416,7 +421,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
       message(strwrap(prefix = " ", initial = "",
                       paste0(sum(n_psu < 2), " domain(s) have a single PSU.
                       Their variance is the household level variance times a
-                      pooled design effect.")))
+                      pooled multiplier.")))
     } else {
       message(strwrap(prefix = " ", initial = "",
                       paste0(sum(n_psu < 2), " domain(s) have a single PSU.
@@ -439,7 +444,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     any(vapply(framework$indicator_names, function(nm) {
       is.null(dir_linear_variable(nm, 1, 0))
     }, logical(1)))
-  multipliers <- list(psu = NULL, household = NULL)
+  multipliers <- list(psu = NULL, household = NULL, within_psu = NULL)
   if (needs_boot) {
     if (!is.null(seed)) {
       set.seed(seed)
@@ -451,6 +456,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     if (any(n_psu < 2) && single_psu == "smooth") {
       multipliers$household <- dir_rescaled_multipliers(as.character(domain),
                                                         B)
+      multipliers$within_psu <- dir_rescaled_multipliers(cells$psu, B)
     }
   }
 
@@ -475,11 +481,8 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
 
   deff <- NULL
   if (any(n_psu < 2) && single_psu == "smooth") {
-    deff <- data.frame(Domain = dom_levels, deff_group = group,
-                       n_psu = as.vector(n_psu))
-    for (nm in framework$indicator_names) {
-      deff[[nm]] <- res[[nm]]$deff$pooled_deff
-    }
+    deff <- do.call(rbind, lapply(res, function(erg) erg$deff))
+    rownames(deff) <- NULL
   }
   list(res = res, deff = deff)
 }
