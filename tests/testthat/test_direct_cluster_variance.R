@@ -229,8 +229,18 @@ test_that("One status cells are centred on a supplied model estimate", {
                                  cluster = "psu", B = 3, center = ctr))
   d1 <- s[s$dom == "d01", ]
   a <- tapply(d1$w, d1$psu, sum) / sum(d1$w)
-  expect_equal(out$MSE$Head_Count[1],
-               0.05^2 / (1 - sum(a^2)) * sum(a^2))
+  # Every PSU mean is 0, so the deviations from the model estimate are
+  # known exactly. No 1 / (1 - sum(a^2)) factor applies.
+  expect_equal(out$MSE$Head_Count[1], 0.05^2 * sum(a^2))
+  for (corr in c("standard", "cr2")) {
+    for (mod in c("equal", "inverse_share")) {
+      o <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+                                   weights = "w", threshold = 1, var = TRUE,
+                                   cluster = "psu", B = 3, center = ctr,
+                                   lin_correction = corr, cr2_model = mod))
+      expect_equal(o$MSE$Head_Count[1], 0.05^2 * sum(a^2))
+    }
+  }
   info <- out$variance_info[out$variance_info$indicator == "Head_Count", ]
   expect_equal(info$one_status_cells, 1)
   expect_equal(info$one_status_centered, 1)

@@ -96,7 +96,7 @@
 #' covers all cells of the same stratum label.
 #' @param smooth_min_psu the smallest number of PSUs, in the cells with two
 #' or more PSUs, that a pool must hold to be used for smoothing. Defaults to
-#' 20.
+#' 20. This default is provisional and may change after further testing.
 #' @param lin_correction a character string that sets the linearized variance
 #' that is reported for domains with two or more PSUs. \code{"cr2"} uses the
 #' bias reduced (CR2) variance with the working model set by
@@ -197,8 +197,11 @@
 #' ratio of zero, has a linearized variance of zero. If \code{center} gives a
 #' model estimate \eqn{\tilde y} for the cell, the deviations are taken
 #' from \eqn{\tilde y} instead of the cell mean, so the variance is
-#' \eqn{\sum_c a_c (\bar y_c - \tilde y)^2 / (1 - \sum_c a_c^2) \sum_c
-#' a_c^2}. Such cells are left out of the pools used for smoothing.
+#' \eqn{\sum_c a_c (\bar y_c - \tilde y)^2 \sum_c a_c^2}. No mean is
+#' estimated, so the factor \eqn{1 / (1 - \sum_c a_c^2)} does not apply.
+#' With the other working model and with \code{"standard"}, the variance is
+#' \eqn{\sum_c a_c^2 (\bar y_c - \tilde y)^2}. Such cells are left out of
+#' the pools used for smoothing.
 #'
 #' The cluster bootstrap resamples PSUs within each domain, and within strata
 #' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell

@@ -428,8 +428,10 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
     center_c[use] <- m[use]
     centered <- use
   }
-  cell_var <- function(i, ctr, model, correction) {
-    # Variance of the cell mean from its PSUs, deviations from ctr.
+  cell_var <- function(i, ctr, model, correction, known = FALSE) {
+    # Variance of the cell mean from its PSUs, deviations from ctr. When
+    # ctr is a supplied model estimate (known = TRUE), no degree of freedom
+    # is spent on estimating the mean, so there is no small sample factor.
     p <- psu[i]
     Wc <- tapply(w[i], p, sum)
     a <- as.vector(Wc / sum(w[i]))
@@ -437,6 +439,12 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
     m_c <- length(a)
     if (m_c < 2) return(NA_real_)
     dev <- a * (ybar_c - ctr)
+    if (known) {
+      if (correction == "cr2" && model == "equal") {
+        return(sum(a * (ybar_c - ctr)^2) * sum(a^2))
+      }
+      return(sum(dev^2))
+    }
     if (correction == "standard") {
       return(m_c / (m_c - 1) * sum((dev - mean(dev))^2))
     }
@@ -464,10 +472,11 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
   v_hh <- vapply(seq_len(n_cell), function(k) hh_var(idx[[k]], center_c[k]),
                  numeric(1))
   v_cell <- vapply(seq_len(n_cell), function(k) {
-    cell_var(idx[[k]], center_c[k], cr2_model, lin_correction)
+    cell_var(idx[[k]], center_c[k], cr2_model, lin_correction, centered[k])
   }, numeric(1))
   u_pool <- vapply(seq_len(n_cell), function(k) {
-    cell_var(idx[[k]], center_c[k], cr2_model, smooth_correction)
+    cell_var(idx[[k]], center_c[k], cr2_model, smooth_correction,
+             centered[k])
   }, numeric(1))
   v_within <- vapply(idx, within_var, numeric(1))
   share_sq <- vapply(idx, function(i) {
@@ -500,7 +509,9 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
   if (lin_correction == "standard") {
     lv <- dir_linearized_var(x, w, domain, cell, psu,
                              correction = "standard")
-    dom_single <- unique(cell_dom[single])
+    # Domains with a single PSU cell or a centered cell keep the cell level
+    # variance. The others match survey::svyby.
+    dom_single <- unique(cell_dom[single | centered])
     keep <- !(dom_levels %in% dom_single)
     v[keep] <- as.vector(lv[dom_levels])[keep]
   }
