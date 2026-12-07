@@ -22,14 +22,36 @@ direct_check <- function(y,
                          var_method = NULL,
                          single_psu = "smooth",
                          deff_group = NULL,
-                         lin_correction = "standard",
-                         smooth_correction = "leverage",
-                         smooth_min_psu = 20) {
+                         lin_correction = "cr2",
+                         smooth_correction = "cr2",
+                         cr2_model = "equal",
+                         smooth_min_psu = 20,
+                         stratum_share = NULL,
+                         center = NULL) {
+  if (!is.null(stratum_share) && !(is.character(stratum_share) &&
+                                   length(stratum_share) == 1 &&
+                                   stratum_share %in% colnames(smp_data))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "stratum_share must be NULL or the name of a variable in
+                 smp_data. See also help(direct)."))
+  }
+  if (!is.null(stratum_share) && is.null(strata) && is.null(design)) {
+    stop("stratum_share needs strata. See also help(direct).")
+  }
+  if (!is.null(center) && !is.data.frame(center)) {
+    stop("center must be NULL or a data frame. See also help(direct).")
+  }
   if (!is.null(deff_group) && !(is.character(deff_group) &&
                                 all(deff_group %in% colnames(smp_data)))) {
     stop(strwrap(prefix = " ", initial = "",
                  "deff_group must be NULL or the names of one or more
                  variables in smp_data. See also help(direct)."))
+  }
+  if (!(is.character(cr2_model) && length(cr2_model) == 1 &&
+        cr2_model %in% c("inverse_share", "equal"))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "cr2_model must be 'inverse_share' or 'equal'. See also
+                 help(direct)."))
   }
   if (!(is.numeric(smooth_min_psu) &&
         length(smooth_min_psu) == 1 && smooth_min_psu >= 2)) {
@@ -65,9 +87,9 @@ direct_check <- function(y,
   for (arg in c("lin_correction", "smooth_correction")) {
     val <- get(arg)
     if (!(is.character(val) && length(val) == 1 &&
-          val %in% c("leverage", "standard"))) {
+          val %in% c("cr2", "standard"))) {
       stop(strwrap(prefix = " ", initial = "",
-                   paste0(arg, " must be 'leverage' or 'standard'. See also
+                   paste0(arg, " must be 'cr2' or 'standard'. See also
                           help(direct).")))
     }
   }

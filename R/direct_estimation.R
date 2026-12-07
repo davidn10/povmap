@@ -68,7 +68,8 @@
 #' PSUs. Defaults to \code{NULL}.
 #' @param strata a character string with the name of the variable that
 #' identifies the sampling strata. It is used only by the linearized variance
-#' and the cluster bootstrap. Defaults to \code{NULL}.
+#' and the cluster bootstrap. A stratum may hold a single PSU within a domain.
+#' See Details. Defaults to \code{NULL}.
 #' @param var_method a character string that selects the variance estimator.
 #' \code{"linearized"} uses the linearized (ultimate cluster) variance for the
 #' mean, the head count ratio and the poverty gap, and the cluster bootstrap for
@@ -79,29 +80,50 @@
 #' \code{NULL}. In this case, \code{"linearized"} is used when \code{cluster}
 #' is supplied. Otherwise \code{"bootstrap"} is used with a warning that
 #' clustering is ignored. See Details.
-#' @param single_psu a character string that sets the treatment of domains with
-#' a single PSU under the linearized variance and the cluster bootstrap. With
-#' \code{"smooth"}, the variance is the household level variance of the domain
-#' plus a pooled between PSU variance. See Details. With \code{"na"}, the
-#' variance is \code{NA}. Defaults to \code{"smooth"}.
+#' @param single_psu a character string that sets the treatment of domains, or
+#' domain by stratum cells, with a single PSU under the linearized variance and
+#' the cluster bootstrap. With \code{"smooth"}, the variance is the household
+#' level variance plus a pooled between PSU variance. See Details. With
+#' \code{"na"}, the variance is \code{NA}. Defaults to \code{"smooth"}.
 #' @param deff_group a character vector with the names of one or more
 #' variables, such as zone and region, within which the between PSU variance is
-#' pooled for the smoothing of single PSU domains. Give them from the finest to
-#' the coarsest level. Each variable must be constant within each domain. If
-#' the pool at one level is too small or not positive, the next coarser level
-#' is used, and finally all domains. Defaults to \code{NULL}. In this case, the
-#' pool covers all domains.
-#' @param smooth_min_psu the smallest number of PSUs, in the domains with two
+#' pooled for the smoothing of single PSU cells. Give them from the finest to
+#' the coarsest level. Each variable must be constant within each domain. When
+#' \code{strata} is given, the pool is formed by \code{deff_group} and stratum
+#' label, such as urban and rural. If the pool at one level is too small or
+#' not positive, the next coarser level is used, then the stratum label alone,
+#' and finally all cells. Defaults to \code{NULL}. In this case, the pool
+#' covers all cells of the same stratum label.
+#' @param smooth_min_psu the smallest number of PSUs, in the cells with two
 #' or more PSUs, that a pool must hold to be used for smoothing. Defaults to
-#' 20.
-#' @param lin_correction a character string that sets the factor applied to
-#' the PSU deviations in the linearized variance that is reported for domains
-#' with two or more PSUs. \code{"standard"} uses m / (m - 1), as in the
-#' \pkg{survey} package. \code{"leverage"} uses the leverage correction
-#' described in Details. Defaults to \code{"standard"}.
-#' @param smooth_correction a character string that sets the same factor for
-#' the linearized variances that are pooled to smooth single PSU domains.
-#' Defaults to \code{"leverage"}.
+#' 20. Smaller values overstate the variance. See Details.
+#' @param lin_correction a character string that sets the linearized variance
+#' that is reported for domains with two or more PSUs. \code{"cr2"} uses the
+#' bias reduced (CR2) variance with the working model set by
+#' \code{cr2_model}. \code{"standard"} uses the factor m / (m - 1), as in the
+#' \pkg{survey} package. See Details. Defaults to \code{"cr2"}.
+#' @param smooth_correction a character string that sets the same choice for
+#' the linearized variances that are pooled to smooth single PSU cells.
+#' Defaults to \code{"cr2"}.
+#' @param cr2_model a character string with the working model of the CR2
+#' variance. \code{"equal"} assumes that all PSU means in a cell have the same
+#' variance. This gives the weight corrected variance described in Details.
+#' \code{"inverse_share"} assumes that the variance of a PSU mean is
+#' proportional to one over its share of the cell weight, as for PSUs whose
+#' size drives their weight. Defaults to \code{"equal"}.
+#' @param stratum_share a character string with the name of a variable that
+#' holds the known population share of each stratum in the weight of its
+#' domain. It must be constant within each domain by stratum cell, and the
+#' shares of a domain should sum to one. It requires \code{strata}. Defaults
+#' to \code{NULL}. In this case, the shares are estimated from the sample
+#' weights.
+#' @param center a data frame with model estimates used to center the variance
+#' of cells in which every household has the same value, such as a head count
+#' ratio of zero. It has a column \code{Domain}, the column named by
+#' \code{strata} when strata are given, and one or more of the columns
+#' \code{Mean}, \code{Head_Count} and \code{Poverty_Gap}. Defaults to
+#' \code{NULL}. In this case, such cells get a variance of zero with a
+#' warning.
 #' @param na.rm if \code{TRUE}, observations with \code{NA} values are deleted
 #' from the sample data. Defaults to \code{FALSE}.
 #' @return An object of class "direct", "emdi" that provides direct estimators
@@ -113,42 +135,84 @@
 #' data frame with the pooled between PSU variance \code{between_var}, the
 #' level of \code{deff_group} it was pooled at, the number of PSUs in the
 #' pool, and the design effects \code{deff} and \code{deff1}, by group of the
-#' finest level of \code{deff_group} and indicator, when single PSU domains
-#' were smoothed.
+#' finest level of \code{deff_group}, stratum label and indicator, when single
+#' PSU cells were smoothed. \code{variance_info} is a data frame with one row
+#' per indicator. It counts the domain by stratum cells, the single PSU cells,
+#' the smoothed cells (single PSU cells and centered cells) whose between
+#' PSU variance was pooled above their \code{deff_group}
+#' (\code{single_cells_national_B}), the smoothed cells whose between PSU
+#' variance was set to zero, the cells in which every
+#' household has the same value and how many of them were centered on
+#' \code{center}, and the cells in which the CR2 variance could not be
+#' computed (\code{cr2_fallback}). \code{cr2_fallback} lists the
+#' indicators and domains of those cells. Each nonzero count also gives a
+#' warning.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
 #'
-#' The linearized variance treats each domain as a separate population. In
-#' domain d with weight total \eqn{W_d} and weighted mean \eqn{\bar y_d}, each
-#' household gets \eqn{z_i = w_i (y_i - \bar y_d) / W_d}. The PSU totals
-#' \eqn{t_c} of \eqn{z_i} are compared with their stratum mean
-#' \eqn{\bar t_h}, and the variance is
-#' \eqn{\sum_h \sum_{c \in h} g_c (t_c - \bar t_h)^2}. PSUs are treated as
-#' sampled with replacement. This is the ultimate cluster approximation. If a
-#' stratum within a domain holds a single PSU, the strata of that domain are
-#' collapsed. The threshold is treated as fixed.
+#' The linearized variance treats each domain as a separate population. The
+#' threshold is treated as fixed. PSUs are treated as sampled with
+#' replacement within strata. This is the ultimate cluster approximation. No
+#' finite population correction is applied. Where a large share of the PSUs
+#' of an area is sampled, the variance is therefore overstated. In a
+#' simulation for Malawi, the overstatement was about 10 to 30 percent for
+#' areas with many PSUs.
 #'
-#' With \code{lin_correction = "standard"}, \eqn{g_c = m_h / (m_h - 1)}, where
-#' \eqn{m_h} is the number of PSUs in the stratum. This gives the same result
-#' as \code{survey::svyby} with \code{svymean} when PSUs and strata are
-#' nested within domains. The factor is exact only when all PSUs carry the
-#' same share of the domain weight. Otherwise the estimator is biased
-#' downward, because a PSU with a large share pulls the domain mean toward
-#' itself. With \code{lin_correction = "leverage"}, the factors \eqn{g_c}
-#' remove this bias. Let \eqn{a_c} be the share of PSU c in the domain weight.
-#' Then \eqn{t = (I - a 1') t^0}, where \eqn{t^0} are the PSU totals around
-#' the true mean, with variances \eqn{v_c}. Let C center within strata and
-#' \eqn{M = (C (I - a 1'))^2}, squared element by element. Then the expected
-#' squared deviation of PSU c is \eqn{\sum_k M_{ck} v_k}. The factors solve
-#' \eqn{M' g = 1}, so the estimator is unbiased for \eqn{\sum_c v_c} when
-#' PSUs are independent. With equal shares and no strata, \eqn{g_c = m / (m -
-#' 1)}. If the system has no positive solution, the standard factors are used.
-#' This follows the idea of the bias reduced linearization of Bell and
-#' McCaffrey (2002). In simulations with unequal PSU sizes and weights, the
-#' standard estimator was 10 to 13 percent too low and the leverage corrected
-#' estimator was unbiased. Variances that are used as sampling variances in a
-#' Fay-Herriot model should use \code{lin_correction = "leverage"}.
+#' Without strata, a domain is one cell. With strata, each domain by stratum
+#' cell h gets its own variance \eqn{V_{dh}} of its weighted mean, and
+#' \deqn{V_d = \sum_h S_h^2 V_{dh},} where \eqn{S_h} is the share of the
+#' cell in the weight of the domain. \eqn{S_h} is estimated from the sample
+#' weights, or taken from \code{stratum_share} when the population shares are
+#' known. The variation of estimated shares is ignored. Strata are never
+#' collapsed, and a cell may hold a single PSU.
+#'
+#' Let a cell have m PSUs, with \eqn{a_c} the share of PSU c in the weight of
+#' the cell, \eqn{\bar y_c} the weighted PSU mean and \eqn{\bar y} the
+#' weighted cell mean. With \code{lin_correction = "standard"}, each household
+#' gets \eqn{z_i = w_i (y_i - \bar y_d) / W_d}, the PSU totals \eqn{t_c} of
+#' \eqn{z_i} are compared with their stratum mean, and the variance is
+#' \eqn{m_h / (m_h - 1) \sum_c (t_c - \bar t_h)^2}. For a domain whose
+#' strata all have two or more PSUs this gives the same result as
+#' \code{survey::svyby} with \code{svymean} when PSUs and strata are nested
+#' within domains. It matches \code{survey::svyby} only when no model
+#' estimate is supplied in \code{center}. The factor is exact only when all PSUs carry the same
+#' share of the weight. Otherwise the estimator is biased downward, because a
+#' PSU with a large share pulls the mean toward itself.
+#'
+#' With \code{lin_correction = "cr2"}, the bias reduced linearization (CR2)
+#' of Bell and McCaffrey (2002) removes this bias under a working model for
+#' the variances of the PSU means. With \code{cr2_model = "equal"}, all PSU
+#' means have the same variance \eqn{\sigma^2}. Its unbiased estimate is
+#' \deqn{\hat\sigma^2 = \sum_c a_c (\bar y_c - \bar y)^2 / (1 - \sum_c
+#' a_c^2),} and the variance of the cell mean is
+#' \eqn{\hat\sigma^2 \sum_c a_c^2}. This is the weight corrected variance.
+#' With equal shares it equals the standard variance. With
+#' \code{cr2_model = "inverse_share"}, the variance of PSU mean c is
+#' proportional to \eqn{1 / a_c}, and each squared PSU deviation
+#' \eqn{a_c^2 (\bar y_c - \bar y)^2} is scaled by \eqn{1 / (1 - a_c)}.
+#' Both forms exist whenever the cell has two or more PSUs, including
+#' cells with two PSUs. If a cell cannot be computed, the standard factor is
+#' used, the cell is counted in \code{variance_info} and a warning is given.
+#' In simulations with unequal PSU sizes and weights, the standard estimator
+#' was 10 to 13 percent too low. The CR2 variance with \code{"equal"} was
+#' within 3 percent of the true variance, and with \code{"inverse_share"}
+#' about 5 percent too low.
+#'
+#' A cell in which every household has the same value, such as a head count
+#' ratio of zero, has a linearized variance of zero. If \code{center} gives a
+#' model estimate \eqn{\tilde y} for the cell, the cell is treated like a
+#' single PSU cell, whatever its number of PSUs. Its variance is
+#' \eqn{V_{hh} + B \sum_c a_c^2}, where \eqn{V_{hh}} is the household level
+#' variance with households centered on \eqn{\tilde y} and B is the pooled
+#' between PSU variance described below. With one PSU, \eqn{\sum_c a_c^2 = 1}.
+#' Supplying \code{center} therefore changes the variance of one status cells
+#' under every choice of \code{lin_correction} and \code{cr2_model}. With
+#' \code{"standard"}, a domain with a centered cell uses the sum over its
+#' cells, so it no longer matches \code{survey::svyby}. Without
+#' \code{center}, nothing is centered and \code{"standard"} matches
+#' \code{survey::svyby} exactly. One status cells are left out of the pools
+#' used for smoothing, centered or not.
 #'
 #' The cluster bootstrap resamples PSUs within each domain, and within strata
 #' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
@@ -158,9 +222,11 @@
 #' each replicate. When \code{boot_type = "calibrate"}, each replicate is
 #' calibrated to \code{totals}.
 #'
-#' A domain with a single PSU has no estimate of the between PSU variance. With
+#' A cell with a single PSU has no estimate of the between PSU variance. With
 #' \code{single_psu = "smooth"}, its variance is its household level variance
-#' plus a pooled between PSU variance. The household level variance is
+#' plus a pooled between PSU variance. The rest of this paragraph describes
+#' domains. With strata, it applies in the same way to domain by stratum
+#' cells, and the pools are formed within stratum labels. The household level variance is
 #' \eqn{V_{hh} = n / (n - 1) \sum_i z_i^2}, with \eqn{z_i} as above. In a
 #' domain with one PSU it reflects only the variation within that PSU. The
 #' within PSU variance \eqn{W_d} is computed in the same way, but each
@@ -168,7 +234,8 @@
 #' \eqn{n / (n - m)}. In a domain with two or more PSUs, \eqn{U_d - W_d} then
 #' estimates the between PSU variance per household times
 #' \eqn{\sum_c a_c^2}, where \eqn{U_d} is the linearized variance with
-#' \code{smooth_correction}. Within each group r of \code{deff_group}, the
+#' \code{smooth_correction}, which is the weight corrected variance by
+#' default. Within each group r of \code{deff_group}, the
 #' pooled between PSU variance is
 #' \eqn{B_r = \sum_d (U_d - W_d) / \sum_d \sum_c a_c^2}, over the domains
 #' with two or more PSUs. A single PSU domain has a share of one, so its
@@ -177,14 +244,23 @@
 #' \code{smooth_min_psu} PSUs and \eqn{B_r} is positive. Otherwise the next
 #' coarser level of \code{deff_group} is used, and finally all domains. If
 #' the value over all domains is not positive, it is set to zero with a
-#' warning, and single PSU domains get only \eqn{V_{hh}}. The level used is
+#' warning, and single PSU domains get only \eqn{V_{hh}}. Because only
+#' positive values of \eqn{B_r} are kept, small pools overstate the
+#' variance. In a simulation for Malawi, the ratio of the estimated to the
+#' true variance of single PSU areas was about 1.35 with
+#' \code{smooth_min_psu = 2} and 1.15 with the default of 20. Even the
+#' pooled value thus runs about 15 percent high for single PSU areas. The
+#' numbers of
+#' cells pooled above their group and of cells with a zero value are
+#' returned in \code{variance_info}, with a warning. The level used is
 #' returned in \code{deff}. The design effects
 #' \eqn{deff_r = \sum_d U_d / \sum_d V_{hh,d}} and
 #' \eqn{deff1_r = \sum_d U_d / \sum_d W_d} are reported for information. For
 #' the mean and rates the variances are computed analytically. For other
 #' indicators \eqn{U_d} comes from the cluster bootstrap, and \eqn{V_{hh}} and
 #' \eqn{W_d} come from household bootstraps within the domain and within the
-#' PSU.
+#' PSU. Indicators that use the cluster bootstrap still collapse the strata
+#' of a domain that has a stratum with a single PSU.
 #'
 #' The variance of a domain with two or three PSUs rests on one or two degrees
 #' of freedom. It is unbiased on average across domains but too noisy to use
@@ -273,9 +349,12 @@ direct <- function(y,
                    var_method = NULL,
                    single_psu = "smooth",
                    deff_group = NULL,
-                   lin_correction = "standard",
-                   smooth_correction = "leverage",
-                   smooth_min_psu = 20){
+                   lin_correction = "cr2",
+                   smooth_correction = "cr2",
+                   cr2_model = "equal",
+                   smooth_min_psu = 20,
+                   stratum_share = NULL,
+                   center = NULL){
 
   smp_data <- as.data.frame(smp_data)
 
@@ -295,7 +374,9 @@ direct <- function(y,
                single_psu = single_psu, deff_group = deff_group,
                lin_correction = lin_correction,
                smooth_correction = smooth_correction,
-               smooth_min_psu = smooth_min_psu)
+               cr2_model = cr2_model,
+               smooth_min_psu = smooth_min_psu,
+               stratum_share = stratum_share, center = center)
 
   var_method <- dir_resolve_var_method(var = var, var_method = var_method,
                                        HT = HT, cluster = cluster)
@@ -330,6 +411,8 @@ direct <- function(y,
 
   warnlist <- character()
   deff_info <- NULL
+  cr2_fallback <- character(0)
+  variance_info <- NULL
   if (var_method %in% c("linearized", "cluster_bootstrap")) {
     res <- direct_cluster_wrapper(framework = framework,
                                   result_point = result_point,
@@ -339,10 +422,15 @@ direct <- function(y,
                                   deff_group = deff_group,
                                   lin_correction = lin_correction,
                                   smooth_correction = smooth_correction,
+                                  cr2_model = cr2_model,
                                   smooth_min_psu = smooth_min_psu,
+                                  stratum_share = stratum_share,
+                                  center = center,
                                   boot_type = boot_type, B = B, seed = seed,
                                   X_calib = X_calib, totals = totals)
     deff_info <- res$deff
+    cr2_fallback <- res$cr2_fallback
+    variance_info <- res$info
     res <- res$res
   } else if (var == TRUE) {
     envir <- environment()
@@ -434,7 +522,9 @@ direct <- function(y,
     call = call,
     successful_bootstraps = sucInd,
     var_method = var_method,
-    deff = deff_info
+    deff = deff_info,
+    cr2_fallback = cr2_fallback,
+    variance_info = variance_info
   )
 
   class(direct_out) <- c( "direct", "povmap")
@@ -457,10 +547,12 @@ direct <- function(y,
 # applies direct_variance_cluster() to every indicator.
 direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                    var_method, single_psu, deff_group,
-                                   lin_correction = "standard",
-                                   smooth_correction = "leverage",
-                                   smooth_min_psu = 20, boot_type,
-                                   B, seed, X_calib, totals) {
+                                   lin_correction = "cr2",
+                                   smooth_correction = "cr2",
+                                   cr2_model = "equal",
+                                   smooth_min_psu = 20,
+                                   stratum_share = NULL, center = NULL,
+                                   boot_type, B, seed, X_calib, totals) {
   smp <- framework$smp_data
   domain <- framework$smp_domains_vec
   cluster_vec <- smp[[cluster]]
@@ -488,6 +580,52 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
     }), stringsAsFactors = FALSE, check.names = FALSE)
   }
 
+
+  share_vec <- NULL
+  if (!is.null(stratum_share)) {
+    share_vec <- as.numeric(smp[[stratum_share]])
+    ok <- tapply(share_vec, cells$cell_full,
+                 function(v) length(unique(v)) == 1 && !anyNA(v))
+    if (!all(ok)) {
+      stop(strwrap(prefix = " ", initial = "",
+                   "stratum_share must be constant and not missing within
+                   each stratum of each domain."))
+    }
+    tot <- tapply(share_vec[!duplicated(cells$cell_full)],
+                  as.character(domain)[!duplicated(cells$cell_full)], sum)
+    if (any(abs(tot - 1) > 1e-6)) {
+      warning(strwrap(prefix = " ", initial = "",
+                      paste0("The known stratum shares do not sum to one over
+                             the sampled strata in ", sum(abs(tot - 1) > 1e-6),
+                             " domain(s). They are used as given.")),
+              call. = FALSE)
+    }
+  }
+
+  center_list <- NULL
+  if (!is.null(center)) {
+    center <- as.data.frame(center)
+    if (!"Domain" %in% names(center)) {
+      stop("center must be a data frame with a column Domain.")
+    }
+    key_smp <- as.character(domain)
+    key_ctr <- as.character(center$Domain)
+    if (!is.null(strata) && strata %in% names(center)) {
+      key_smp <- paste(key_smp, as.character(smp[[strata]]), sep = ":_:")
+      key_ctr <- paste(key_ctr, as.character(center[[strata]]), sep = ":_:")
+    }
+    if (anyDuplicated(key_ctr)) {
+      stop(strwrap(prefix = " ", initial = "",
+                   "center must have one row per domain, or per domain and
+                   stratum when it has a column named as the strata
+                   variable."))
+    }
+    ind_cols <- intersect(names(center),
+                          c("Mean", "Head_Count", "Poverty_Gap"))
+    center_list <- lapply(stats::setNames(ind_cols, ind_cols), function(nm) {
+      as.numeric(center[[nm]])[match(key_smp, key_ctr)]
+    })
+  }
 
   n_psu <- cells$n_psu_dom[dom_levels]
   if (any(n_psu < 2)) {
@@ -552,14 +690,54 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                 B = B,
                                 lin_correction = lin_correction,
                smooth_correction = smooth_correction,
-               smooth_min_psu = smooth_min_psu),
+                                cr2_model = cr2_model,
+                                smooth_min_psu = smooth_min_psu,
+                                stratum_share = share_vec,
+                                center = center_list),
                 SIMPLIFY = FALSE)
   names(res) <- framework$indicator_names
 
-  deff <- NULL
-  if (any(n_psu < 2) && single_psu == "smooth") {
-    deff <- do.call(rbind, lapply(res, function(erg) erg$deff))
+  deff <- do.call(rbind, lapply(res, function(erg) erg$deff))
+  if (!is.null(deff)) {
     rownames(deff) <- NULL
   }
-  list(res = res, deff = deff)
+  cr2_fallback <- unique(unlist(lapply(res, function(erg) erg$cr2_fallback)))
+  if (length(cr2_fallback) > 0) {
+    warning(strwrap(prefix = " ", initial = "",
+                    paste0("The CR2 factor could not be formed in ",
+                           length(cr2_fallback), " domain(s). The standard
+                           factor m / (m - 1) was used there. The domains are
+                           listed in the element cr2_fallback of the returned
+                           object.")), call. = FALSE)
+  }
+  info <- do.call(rbind, lapply(res, function(erg) erg$counts))
+  if (!is.null(info)) {
+    rownames(info) <- NULL
+    worst <- function(col) max(info[[col]])
+    if (worst("single_cells_national_B") > 0) {
+      warning(strwrap(prefix = " ", initial = "",
+                      paste0("Up to ", worst("single_cells_national_B"),
+                             " smoothed cell(s) per indicator used a
+                             between PSU variance pooled above their
+                             deff_group. See variance_info and deff.")),
+              call. = FALSE)
+    }
+    if (worst("single_cells_zero_B") > 0) {
+      warning(strwrap(prefix = " ", initial = "",
+                      paste0("Up to ", worst("single_cells_zero_B"),
+                             " smoothed cell(s) per indicator got a pooled
+                             between PSU variance of zero. See
+                             variance_info.")), call. = FALSE)
+    }
+    not_centered <- info$one_status_cells - info$one_status_centered
+    if (max(not_centered) > 0) {
+      warning(strwrap(prefix = " ", initial = "",
+                      paste0("Up to ", max(not_centered), " cell(s) per
+                             indicator have the same value for every
+                             household and no model estimate in center. Their
+                             variance is zero. See variance_info.")),
+              call. = FALSE)
+    }
+  }
+  list(res = res, deff = deff, cr2_fallback = cr2_fallback, info = info)
 }
