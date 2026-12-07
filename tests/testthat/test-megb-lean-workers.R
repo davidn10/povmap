@@ -41,6 +41,7 @@ test_that("the lean framework is much smaller to serialise when the census has m
 })
 
 test_that("megb with cpus = 2 (full refit, benchmark and perturbation) is reproducible and shares the point estimates and perturbation draws with cpus = 1", {
+  skip_if_not_installed("fastmegb")
   # The replicate streams differ between cpus = 1 (the session RNG) and cpus > 1 (furrr L'Ecuyer streams), as in v0.6.2, so the
   # bootstrap intervals are compared across two cpus = 2 runs, not with cpus = 1.
   skip_on_cran()

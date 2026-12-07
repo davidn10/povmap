@@ -416,7 +416,6 @@ megb <- function(fixed,
                  boot_area_var = c("legacy", "centred", "centred_mm"),
                  boot_synthetic = FALSE,
                  ...) {
-  .require_fastmegb()
   # weightedBS: when TRUE and smp_weights is supplied, the bootstrap residual
   # sampling uses probabilities proportional to weights (mirroring xgb's
   # weightedBS semantics). When FALSE, residuals are sampled with equal
@@ -496,6 +495,7 @@ megb <- function(fixed,
     benchmark_weights <- smp_weights
 
   # ── 1. Framework ─────────────────────────────────────────────────────────────
+  .require_fastmegb()
   fwk <- framework_megb(
     fixed             = fixed,
     smp_data          = smp_data,

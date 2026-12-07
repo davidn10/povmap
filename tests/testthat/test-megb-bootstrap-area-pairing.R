@@ -10,6 +10,7 @@
 # Two scenarios per refit type: (a) no transformation, no benchmark; (b) arcsine transformation (per-cell back-transform, the mean_boot_orig branch) and ratio benchmarking
 # to four groups with each replicate's own truth as the target (bench_target = "truth"; the benchmark_fn branch), checking tau_b_orig and tau_b_bench. With a fixed target the benchmark factor itself moves the sampled areas by about 0.17, which would hide a pairing error.
 test_that("megb bootstrap replicate estimates are paired by area with the replicate truths", {
+  skip_if_not_installed("fastmegb")
   skip_on_cran(); skip_if_not_installed("xgboost"); skip_if_not_installed("lme4")
   skip_if(utils::packageVersion("testthat") < "3.2.0", "needs testthat >= 3.2.0 for local_mocked_bindings")
   set.seed(7)

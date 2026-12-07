@@ -10,6 +10,7 @@ test_that("the defaults are the earlier constants", {
 n_it <- function(m) m$megb_model$iterations_used
 
 test_that("em_maxit sets the number of EM iterations (point fit and with the bootstrap)", {
+  skip_if_not_installed("fastmegb")
   cfg <- megb_bench_cfgs$log_ratio
   for (k in c(2L, 4L)) {
     m <- megb_bench_run(cfg, mse = FALSE, benchmark = NULL, benchmark_level = NULL, em_maxit = k)
@@ -20,6 +21,7 @@ test_that("em_maxit sets the number of EM iterations (point fit and with the boo
 })
 
 test_that("em_tol stops the EM early when the relative log-likelihood change is below it", {
+  skip_if_not_installed("fastmegb")
   cfg <- megb_bench_cfgs$log_ratio
   m <- megb_bench_run(cfg, mse = FALSE, benchmark = NULL, benchmark_level = NULL, em_maxit = 12L, em_tol = 1e6)
   expect_lt(as.integer(n_it(m)), 12L)
