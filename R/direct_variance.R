@@ -77,60 +77,48 @@ direct_variance <- function(direct_estimator,
   # separate code for HT estimation
   if (HT == TRUE) {
 
-    domain_var <- function(df) {
-      # aply formula var = sum(w)^-2*sum(w*(w-1)*Y^2)
-      # first column of df is y, second column of df is weights 
-      tosum <- df[,2] * (df[,2]-1) * df[,1]^2
-      return(sum(df[,2])^-2 * sum(tosum))
+    # The Horvitz-Thompson variance is applied to the linearized variable of
+    # the domain ratio estimator. For means and rates this is the household
+    # variable centered on the domain mean, divided by the sum of weights in
+    # the domain. Without the centering, the formula estimates the variance of
+    # an estimated total and greatly overstates the variance of a mean.
+    if (inherits(threshold, "function")) {
+      threshold <- threshold(smp_data$y, smp_data$weight)
     }
-    approx_var_est_wrapper <- function(y,pik,method,data) {
-      var <- suppressMessages(approx_var_est(y=y,pik=pik,method=method))
-      return(var)
-    }
-    
-    
-    if (indicator_name == "Mean") {
-      smp_data$indicator <- smp_data$y
-    }
-    else if (indicator_name == "Head_Count") {
-      smp_data$indicator <- as.integer(smp_data$y < threshold)
-    }
-    else if (indicator_name == "Poverty_Gap") {
-      smp_data$indicator <- ((threshold-smp_data$y)/threshold)*(smp_data$y < threshold)
-    }
-    
-    else if (indicator_name == "Gini") {
+    x_lin <- dir_linear_variable(indicator_name, smp_data$y, threshold)
+    if (!is.null(x_lin)) {
+      dom <- as.character(smp_data$Domain)
+      xbar <- (tapply(smp_data$weight * x_lin, dom, sum) /
+                 tapply(smp_data$weight, dom, sum))[dom]
+      smp_data$indicator <- x_lin - xbar
+    } else if (indicator_name == "Gini") {
       sumweight <- sum(smp_data$weight)
       sumwy <- sum(smp_data$weight*smp_data$y)
-      smp_data$indicator <-  ((2*smp_data$y*sumweight-smp_data$y*smp_data$weight)/sumwy)-1  
-        }
-    
-    else {
+      smp_data$indicator <-  ((2*smp_data$y*sumweight-smp_data$y*smp_data$weight)/sumwy)-1
+    } else {
       smp_data$indicator <- NA
     }
 
-    if (HTmethod=="Simple" & min(is.na(smp_data$indicator)==0)) {
-    var <- as.vector(by(data = smp_data[c("indicator","weight")],
-                        INDICES = smp_data$Domain,
-                        FUN = domain_var))
+    idx_by_dom <- split(seq_len(nrow(smp_data)), smp_data$Domain)[as.character(rs)]
+    if (anyNA(smp_data$indicator)) {
+      var <- rep(NA, length(rs))
+    } else if (HTmethod == "Simple") {
+      # var = sum(w)^-2 * sum(w * (w - 1) * z^2)
+      var <- vapply(idx_by_dom, function(i) {
+        w <- smp_data$weight[i]
+        z <- smp_data$indicator[i]
+        sum(w * (w - 1) * z^2) / sum(w)^2
+      }, numeric(1))
+    } else {
+      var <- vapply(idx_by_dom, function(i) {
+        w <- smp_data$weight[i]
+        v <- suppressMessages(approx_var_est(y = smp_data$indicator[i],
+                                             pik = 1 / w,
+                                             method = HTmethod))
+        v / sum(w)^2
+      }, numeric(1))
     }
-    else if (min(is.na(smp_data$indicator)==0)) {
-
-      
-      pik <- 1/weights_vec
-      var <- as.vector(by(data = smp_data[c("indicator")],
-                          INDICES = smp_data$Domain,
-                          FUN = approx_var_est_wrapper,
-                          y=smp_data$indicator, 
-                          pik=pik,
-                          method=HTmethod
-      ))
-    sumwbydomain <- by(data=smp_data[,"weight"],INDICES=smp_data$Domain,FUN=sum)
-      var <- var/(sumwbydomain^2)
-    }
-    else {
-      var <- rep(NA,length(rs))
-    }
+    var <- unname(var)
     varByDomain <- data.frame(Domain = rs, var = var)
     indicator$varMethod <- paste0("HT_",HTmethod)
   }

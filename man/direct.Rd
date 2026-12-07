@@ -20,7 +20,12 @@ direct(
   custom_indicator = NULL,
   na.rm = FALSE,
   HT = FALSE,
-  HTmethod = "Simple"
+  HTmethod = "Simple",
+  cluster = NULL,
+  strata = NULL,
+  var_method = NULL,
+  single_psu = "smooth",
+  deff_group = NULL
 )
 }
 \arguments{
@@ -38,9 +43,8 @@ factor.}
 the sampling weights in the sample data. This argument is optional and defaults
 to \code{NULL}.}
 
-\item{design}{a character string containing the name of a variable for different
-strata for stratified sampling designs. This argument is optional and defaults
-to \code{NULL}.}
+\item{design}{an older name for \code{strata}. It is used as \code{strata}
+when \code{strata} is \code{NULL}. Defaults to \code{NULL}.}
 
 \item{threshold}{a number defining a threshold. Alternatively, a threshold may
 be defined as a \code{function} of \code{y} and \code{weights} returning a
@@ -84,32 +88,110 @@ might not be used in the additional function. Defaults to \code{NULL}.}
 \item{na.rm}{if \code{TRUE}, observations with \code{NA} values are deleted
 from the sample data. Defaults to \code{FALSE}.}
 
-\item{HT}{if TRUE use Horvitz Thompson estimator.}
+\item{HT}{if TRUE use Horvitz Thompson estimator. Setting \code{var_method}
+to \code{"HT"} has the same effect.}
 
 \item{HTmethod}{a string indicating the method to be used to estimate the variance 
 when HT=TRUE. Options are "Simple","Hajek","Deville2","Deville3","Brewer1","Rosen", 
 and "FixedPoint". Defaults to "Simple", which is taken from the R \pkg{SAE} package
 and assumes that units are sampled independently and that the population size equals the sum
 of the sampling weights. Other options are taken from the "class 2" options in the 
-\pkg{UPSvarApprox} package and documented there.}
+\pkg{UPSvarApprox} package and documented there. For the mean, the head
+count ratio and the poverty gap, the formula is applied to the household
+variable centered on the domain mean, so it estimates the variance of a
+domain mean or rate. It treats households as sampled independently and does
+not account for clustering.}
+
+\item{cluster}{a character string with the name of the variable that
+identifies the primary sampling units (PSUs) in the sample data. When it is
+supplied, the variance accounts for the clustering of households within
+PSUs. Defaults to \code{NULL}.}
+
+\item{strata}{a character string with the name of the variable that
+identifies the sampling strata. It is used only by the linearized variance
+and the cluster bootstrap. Defaults to \code{NULL}.}
+
+\item{var_method}{a character string that selects the variance estimator.
+\code{"linearized"} uses the linearized (ultimate cluster) variance for the
+mean, the head count ratio and the poverty gap, and the cluster bootstrap for
+the other indicators. \code{"cluster_bootstrap"} uses the cluster bootstrap
+for all indicators. \code{"bootstrap"} uses the household level bootstrap
+selected by \code{boot_type}, which ignores clustering. \code{"HT"} uses the
+Horvitz-Thompson approximation selected by \code{HTmethod}. Defaults to
+\code{NULL}. In this case, \code{"linearized"} is used when \code{cluster}
+is supplied. Otherwise \code{"bootstrap"} is used with a warning that
+clustering is ignored. See Details.}
+
+\item{single_psu}{a character string that sets the treatment of domains with
+a single PSU under the linearized variance and the cluster bootstrap. With
+\code{"smooth"}, the variance is the household level variance of the domain
+times a pooled design effect. With \code{"na"}, the variance is \code{NA}.
+Defaults to \code{"smooth"}.}
+
+\item{deff_group}{a character string with the name of a variable, such as
+region, within which the design effects are pooled for the smoothing of
+single PSU domains. The variable must be constant within each domain.
+Defaults to \code{NULL}. In this case, the design effects are pooled over
+all domains.}
 }
 \value{
 An object of class "direct", "emdi" that provides direct estimators
 for regional disaggregated indicators and optionally corresponding variance
 estimates. Several generic functions have methods for the
 returned object. For a full list and descriptions of the components of objects
-of class "emdi", see \code{\link{povmapObject}}.
+of class "emdi", see \code{\link{povmapObject}}. The object also holds
+\code{var_method}, the variance method that was used, and \code{deff}, a
+data frame with the pooled design effects by domain and indicator when
+single PSU domains were smoothed.
 }
 \description{
 Function \code{direct} estimates indicators only based on sample information.
-The variance is estimated via a naive or calibrated bootstrap. The estimation
-is adapted from the estimation of direct indicators in package 
-\pkg{laeken},\pkg{SAE}, and \pkg{UPSvarApprox}.
+The variance can be estimated by a linearized (ultimate cluster) estimator,
+by a cluster bootstrap, by a household level naive or calibrated bootstrap,
+or by a Horvitz-Thompson approximation. The estimation is adapted from the
+estimation of direct indicators in package \pkg{laeken},\pkg{SAE}, and
+\pkg{UPSvarApprox}.
 }
 \details{
 The set of predefined indicators includes the mean, median, four
 further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 Gini coefficient and the quintile share ratio.
+
+The linearized variance treats each domain as a separate population. The
+household variable is centered on the weighted domain mean and divided by
+the sum of weights in the domain. Its PSU totals are then compared within
+strata, and PSUs are treated as sampled with replacement. This is the
+ultimate cluster approximation, and it gives the same result as
+\code{survey::svyby} with \code{svymean} when PSUs and strata are nested
+within domains. If a stratum within a domain holds a single PSU, the strata
+of that domain are collapsed. The threshold is treated as fixed.
+
+The cluster bootstrap resamples PSUs within each domain, and within strata
+where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
+with m PSUs, m - 1 PSUs are drawn with replacement and the weights are scaled
+by m / (m - 1). This makes the bootstrap variance of a mean agree with the
+linearized variance on average. A threshold function is evaluated again in
+each replicate. When \code{boot_type = "calibrate"}, each replicate is
+calibrated to \code{totals}.
+
+A domain with a single PSU has no estimate of the between PSU variance. With
+\code{single_psu = "smooth"}, its variance is the household level variance
+times a pooled design effect. The household level variance treats households
+as independent, with deviations centered on the domain mean. For the mean and
+rates it is computed analytically. For other indicators it is a household
+bootstrap within the domain. The design effect of a domain with two or more
+PSUs is its clustered variance divided by its household level variance. The
+pooled design effect is the average of these, weighted by the number of PSUs
+minus one, within the groups of \code{deff_group}. Groups without such
+domains use the average over all domains.
+The household level variance of a single PSU domain does not include the
+variation between PSUs. For a mean with intra-cluster correlation rho, the
+smoothed variance is therefore about 1 - rho times the true variance.
+
+The household level bootstrap (\code{var_method = "bootstrap"}) resamples
+households from the whole sample and ignores both clustering and strata. With
+clustered samples it understates the variance, often by a factor close to the
+design effect.
 }
 \examples{
 \donttest{
@@ -134,9 +216,21 @@ var = TRUE, boot_type = "naive", B = 50, seed = 123, X_calib = NULL,
 totals = NULL, custom_indicator = list(my_max = function(y, weights,
 threshold){max(y)}, my_min = function(y, weights, threshold){min(y)}),
 na.rm = TRUE)
+
+# Example 4: Clustered sample with the linearized variance. The data have no
+# PSU variable, so groups of households are used as PSUs for illustration.
+eusilcA_smp$psu <- ave(seq_len(nrow(eusilcA_smp)), eusilcA_smp$district,
+FUN = function(i) ceiling(seq_along(i) / 5))
+eusilcA_smp$psu <- paste(eusilcA_smp$district, eusilcA_smp$psu)
+emdi_direct <- direct(y = "eqIncome", smp_data = eusilcA_smp,
+smp_domains = "state", weights = "weight", threshold = 11064.82,
+var = TRUE, cluster = "psu", B = 20, na.rm = TRUE)
 }
 }
 \references{
+Rao, J. N. K. and Wu, C. F. J. (1988). Resampling Inference with Complex
+Survey Data. Journal of the American Statistical Association, 83(401),
+231-241. \cr \cr
 Alfons, A. and Templ, M. (2013). Estimation of Social Exclusion Indicators
 from Complex Surveys: The \R Package \pkg{laeken}. Journal of
 Statistical Software, 54(15), 1-25.  \cr \cr

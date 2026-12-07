@@ -1,9 +1,11 @@
 #' Direct estimation of disaggregated indicators
 #'
 #' Function \code{direct} estimates indicators only based on sample information.
-#' The variance is estimated via a naive or calibrated bootstrap. The estimation
-#' is adapted from the estimation of direct indicators in package 
-#' \pkg{laeken},\pkg{SAE}, and \pkg{UPSvarApprox}.
+#' The variance can be estimated by a linearized (ultimate cluster) estimator,
+#' by a cluster bootstrap, by a household level naive or calibrated bootstrap,
+#' or by a Horvitz-Thompson approximation. The estimation is adapted from the
+#' estimation of direct indicators in package \pkg{laeken},\pkg{SAE}, and
+#' \pkg{UPSvarApprox}.
 #'
 #' @param y a character string indicating the variable that is used for
 #' estimating the indicators. The variable must be contained in the sample data.
@@ -15,9 +17,8 @@
 #' @param weights a character string containing the name of a variable for
 #' the sampling weights in the sample data. This argument is optional and defaults
 #' to \code{NULL}.
-#' @param design a character string containing the name of a variable for different
-#' strata for stratified sampling designs. This argument is optional and defaults
-#' to \code{NULL}.
+#' @param design an older name for \code{strata}. It is used as \code{strata}
+#' when \code{strata} is \code{NULL}. Defaults to \code{NULL}.
 #' @param threshold a number defining a threshold. Alternatively, a threshold may
 #' be defined as a \code{function} of \code{y} and \code{weights} returning a
 #' numeric value. Such a function will be evaluated once for the point
@@ -49,24 +50,98 @@
 #' target variable \code{y}, the \code{weights} and the
 #' \code{threshold} (numeric value) (see Example 3) even though some arguments
 #' might not be used in the additional function. Defaults to \code{NULL}.
-#' @param HT if TRUE use Horvitz Thompson estimator.
+#' @param HT if TRUE use Horvitz Thompson estimator. Setting \code{var_method}
+#' to \code{"HT"} has the same effect.
 #' @param HTmethod a string indicating the method to be used to estimate the variance 
 #' when HT=TRUE. Options are "Simple","Hajek","Deville2","Deville3","Brewer1","Rosen", 
 #' and "FixedPoint". Defaults to "Simple", which is taken from the R \pkg{SAE} package
 #' and assumes that units are sampled independently and that the population size equals the sum
 #' of the sampling weights. Other options are taken from the "class 2" options in the 
-#' \pkg{UPSvarApprox} package and documented there. 
+#' \pkg{UPSvarApprox} package and documented there. For the mean, the head
+#' count ratio and the poverty gap, the formula is applied to the household
+#' variable centered on the domain mean, so it estimates the variance of a
+#' domain mean or rate. It treats households as sampled independently and does
+#' not account for clustering.
+#' @param cluster a character string with the name of the variable that
+#' identifies the primary sampling units (PSUs) in the sample data. When it is
+#' supplied, the variance accounts for the clustering of households within
+#' PSUs. Defaults to \code{NULL}.
+#' @param strata a character string with the name of the variable that
+#' identifies the sampling strata. It is used only by the linearized variance
+#' and the cluster bootstrap. Defaults to \code{NULL}.
+#' @param var_method a character string that selects the variance estimator.
+#' \code{"linearized"} uses the linearized (ultimate cluster) variance for the
+#' mean, the head count ratio and the poverty gap, and the cluster bootstrap for
+#' the other indicators. \code{"cluster_bootstrap"} uses the cluster bootstrap
+#' for all indicators. \code{"bootstrap"} uses the household level bootstrap
+#' selected by \code{boot_type}, which ignores clustering. \code{"HT"} uses the
+#' Horvitz-Thompson approximation selected by \code{HTmethod}. Defaults to
+#' \code{NULL}. In this case, \code{"linearized"} is used when \code{cluster}
+#' is supplied. Otherwise \code{"bootstrap"} is used with a warning that
+#' clustering is ignored. See Details.
+#' @param single_psu a character string that sets the treatment of domains with
+#' a single PSU under the linearized variance and the cluster bootstrap. With
+#' \code{"smooth"}, the variance is the household level variance of the domain
+#' times a pooled design effect. With \code{"na"}, the variance is \code{NA}.
+#' Defaults to \code{"smooth"}.
+#' @param deff_group a character string with the name of a variable, such as
+#' region, within which the design effects are pooled for the smoothing of
+#' single PSU domains. The variable must be constant within each domain.
+#' Defaults to \code{NULL}. In this case, the design effects are pooled over
+#' all domains.
 #' @param na.rm if \code{TRUE}, observations with \code{NA} values are deleted
 #' from the sample data. Defaults to \code{FALSE}.
 #' @return An object of class "direct", "emdi" that provides direct estimators
 #' for regional disaggregated indicators and optionally corresponding variance
 #' estimates. Several generic functions have methods for the
 #' returned object. For a full list and descriptions of the components of objects
-#' of class "emdi", see \code{\link{povmapObject}}.
+#' of class "emdi", see \code{\link{povmapObject}}. The object also holds
+#' \code{var_method}, the variance method that was used, and \code{deff}, a
+#' data frame with the pooled design effects by domain and indicator when
+#' single PSU domains were smoothed.
 #' @details The set of predefined indicators includes the mean, median, four
 #' further quantiles (10\%, 25\%, 75\% and 90\%), head count ratio, poverty gap,
 #' Gini coefficient and the quintile share ratio.
+#'
+#' The linearized variance treats each domain as a separate population. The
+#' household variable is centered on the weighted domain mean and divided by
+#' the sum of weights in the domain. Its PSU totals are then compared within
+#' strata, and PSUs are treated as sampled with replacement. This is the
+#' ultimate cluster approximation, and it gives the same result as
+#' \code{survey::svyby} with \code{svymean} when PSUs and strata are nested
+#' within domains. If a stratum within a domain holds a single PSU, the strata
+#' of that domain are collapsed. The threshold is treated as fixed.
+#'
+#' The cluster bootstrap resamples PSUs within each domain, and within strata
+#' where given. It uses the rescaled bootstrap of Rao and Wu (1988). In a cell
+#' with m PSUs, m - 1 PSUs are drawn with replacement and the weights are scaled
+#' by m / (m - 1). This makes the bootstrap variance of a mean agree with the
+#' linearized variance on average. A threshold function is evaluated again in
+#' each replicate. When \code{boot_type = "calibrate"}, each replicate is
+#' calibrated to \code{totals}.
+#'
+#' A domain with a single PSU has no estimate of the between PSU variance. With
+#' \code{single_psu = "smooth"}, its variance is the household level variance
+#' times a pooled design effect. The household level variance treats households
+#' as independent, with deviations centered on the domain mean. For the mean and
+#' rates it is computed analytically. For other indicators it is a household
+#' bootstrap within the domain. The design effect of a domain with two or more
+#' PSUs is its clustered variance divided by its household level variance. The
+#' pooled design effect is the average of these, weighted by the number of PSUs
+#' minus one, within the groups of \code{deff_group}. Groups without such
+#' domains use the average over all domains.
+#' The household level variance of a single PSU domain does not include the
+#' variation between PSUs. For a mean with intra-cluster correlation rho, the
+#' smoothed variance is therefore about 1 - rho times the true variance.
+#'
+#' The household level bootstrap (\code{var_method = "bootstrap"}) resamples
+#' households from the whole sample and ignores both clustering and strata. With
+#' clustered samples it understates the variance, often by a factor close to the
+#' design effect.
 #' @references
+#' Rao, J. N. K. and Wu, C. F. J. (1988). Resampling Inference with Complex
+#' Survey Data. Journal of the American Statistical Association, 83(401),
+#' 231-241. \cr \cr
 #' Alfons, A. and Templ, M. (2013). Estimation of Social Exclusion Indicators
 #' from Complex Surveys: The \R Package \pkg{laeken}. Journal of
 #' Statistical Software, 54(15), 1-25.  \cr \cr
@@ -97,6 +172,15 @@
 #' totals = NULL, custom_indicator = list(my_max = function(y, weights,
 #' threshold){max(y)}, my_min = function(y, weights, threshold){min(y)}),
 #' na.rm = TRUE)
+#'
+#' # Example 4: Clustered sample with the linearized variance. The data have no
+#' # PSU variable, so groups of households are used as PSUs for illustration.
+#' eusilcA_smp$psu <- ave(seq_len(nrow(eusilcA_smp)), eusilcA_smp$district,
+#' FUN = function(i) ceiling(seq_along(i) / 5))
+#' eusilcA_smp$psu <- paste(eusilcA_smp$district, eusilcA_smp$psu)
+#' emdi_direct <- direct(y = "eqIncome", smp_data = eusilcA_smp,
+#' smp_domains = "state", weights = "weight", threshold = 11064.82,
+#' var = TRUE, cluster = "psu", B = 20, na.rm = TRUE)
 #' }
 #' @export
 #' @importFrom boot boot
@@ -120,15 +204,32 @@ direct <- function(y,
                    custom_indicator = NULL,
                    na.rm = FALSE,
                    HT = FALSE,
-                   HTmethod = "Simple"){
+                   HTmethod = "Simple",
+                   cluster = NULL,
+                   strata = NULL,
+                   var_method = NULL,
+                   single_psu = "smooth",
+                   deff_group = NULL){
 
   smp_data <- as.data.frame(smp_data)
+
+  if (is.null(strata) && !is.null(design)) {
+    strata <- design
+  }
+  if (identical(var_method, "HT")) {
+    HT <- TRUE
+  }
 
   direct_check(y = y, smp_data = smp_data, smp_domains = smp_domains,
                weights = weights, design = design, threshold = threshold,
                var = var, boot_type = boot_type,
                B = B, seed = seed, X_calib = X_calib, totals = totals,
-               na.rm = na.rm, custom_indicator = custom_indicator,HT=HT)
+               na.rm = na.rm, custom_indicator = custom_indicator,HT=HT,
+               cluster = cluster, strata = strata, var_method = var_method,
+               single_psu = single_psu, deff_group = deff_group)
+
+  var_method <- dir_resolve_var_method(var = var, var_method = var_method,
+                                       HT = HT, cluster = cluster)
 
   # Save call ------------------------------------------------------------------
   call <- match.call()
@@ -159,7 +260,19 @@ direct <- function(y,
   )
 
   warnlist <- character()
-  if (var == TRUE) {
+  deff_info <- NULL
+  if (var_method %in% c("linearized", "cluster_bootstrap")) {
+    res <- direct_cluster_wrapper(framework = framework,
+                                  result_point = result_point,
+                                  cluster = cluster, strata = strata,
+                                  var_method = var_method,
+                                  single_psu = single_psu,
+                                  deff_group = deff_group,
+                                  boot_type = boot_type, B = B, seed = seed,
+                                  X_calib = X_calib, totals = totals)
+    deff_info <- res$deff
+    res <- res$res
+  } else if (var == TRUE) {
     envir <- environment()
     res <- mapply(FUN = direct_variance,
                   direct_estimator =  framework$indicator_list,
@@ -210,7 +323,14 @@ direct <- function(y,
     colnames(MSE) <- colnames(ind) <- c("Domain", framework$indicator_names)
   }
 
-  if (length(warnlist) > 0) {
+  if (var_method %in% c("linearized", "cluster_bootstrap")) {
+    sucInd <- vapply(res, function(erg) {as.numeric(erg$n_success)},
+                     numeric(length(levels(framework$smp_domains_vec))))
+    sucInd <- matrix(sucInd,
+                     nrow = length(levels(framework$smp_domains_vec)),
+                     dimnames = list(levels(framework$smp_domains_vec),
+                                     framework$indicator_names))
+  } else if (length(warnlist) > 0) {
     failed_BS <- do.call(rbind, lapply(strsplit(warnlist, split = ":_:"), t))
     colnames(failed_BS) <- c("Domain", "Indicator")
     failed_BS <- as.data.frame(failed_BS)
@@ -240,7 +360,9 @@ direct <- function(y,
                             "smp_data",
                             "smp_domains_vec")],
     call = call,
-    successful_bootstraps = sucInd
+    successful_bootstraps = sucInd,
+    var_method = var_method,
+    deff = deff_info
   )
 
   class(direct_out) <- c( "direct", "povmap")
@@ -256,3 +378,108 @@ direct <- function(y,
 
 
 
+
+
+
+# Prepares the design information and the bootstrap multipliers once, and
+# applies direct_variance_cluster() to every indicator.
+direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
+                                   var_method, single_psu, deff_group,
+                                   boot_type, B, seed, X_calib, totals) {
+  smp <- framework$smp_data
+  domain <- framework$smp_domains_vec
+  cluster_vec <- smp[[cluster]]
+  strata_vec <- if (is.null(strata)) NULL else smp[[strata]]
+  if (anyNA(cluster_vec) || (!is.null(strata_vec) && anyNA(strata_vec))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "The cluster and strata variables must not contain missing
+                 values in the observations used for estimation."))
+  }
+  cells <- dir_design_cells(domain = domain, cluster = cluster_vec,
+                            strata = strata_vec)
+  dom_levels <- levels(domain)
+  if (is.null(deff_group)) {
+    group <- rep("all", length(dom_levels))
+  } else {
+    group_by_dom <- tapply(as.character(smp[[deff_group]]), domain,
+                           function(g) unique(g))
+    if (any(lengths(group_by_dom) != 1)) {
+      stop(strwrap(prefix = " ", initial = "",
+                   "deff_group must be constant within each domain."))
+    }
+    group <- unlist(group_by_dom[dom_levels])
+  }
+
+  n_psu <- cells$n_psu_dom[dom_levels]
+  if (any(n_psu < 2)) {
+    if (single_psu == "smooth") {
+      message(strwrap(prefix = " ", initial = "",
+                      paste0(sum(n_psu < 2), " domain(s) have a single PSU.
+                      Their variance is the household level variance times a
+                      pooled design effect.")))
+    } else {
+      message(strwrap(prefix = " ", initial = "",
+                      paste0(sum(n_psu < 2), " domain(s) have a single PSU.
+                      Their variance is set to NA.")))
+    }
+  }
+
+  calibrate <- boot_type == "calibrate" && !is.null(framework$weights)
+  if (calibrate) {
+    X_calib <- as.matrix(X_calib)
+    if (is.null(totals)) {
+      totals <- apply(X_calib, 2, function(i) sum(i * framework$weights_vec))
+    }
+  } else {
+    X_calib <- NULL
+    totals <- NULL
+  }
+
+  needs_boot <- var_method == "cluster_bootstrap" ||
+    any(vapply(framework$indicator_names, function(nm) {
+      is.null(dir_linear_variable(nm, 1, 0))
+    }, logical(1)))
+  multipliers <- list(psu = NULL, household = NULL)
+  if (needs_boot) {
+    if (!is.null(seed)) {
+      set.seed(seed)
+    }
+    psu_ids <- unique(cells$psu)
+    psu_cell <- cells$cell[match(psu_ids, cells$psu)]
+    mult_psu <- dir_rescaled_multipliers(psu_cell, B)
+    multipliers$psu <- mult_psu[match(cells$psu, psu_ids), , drop = FALSE]
+    if (any(n_psu < 2) && single_psu == "smooth") {
+      multipliers$household <- dir_rescaled_multipliers(as.character(domain),
+                                                        B)
+    }
+  }
+
+  res <- mapply(FUN = direct_variance_cluster,
+                direct_estimator = framework$indicator_list,
+                indicator_name = framework$indicator_names,
+                indicator = unname(result_point),
+                MoreArgs = list(y_vec = framework$y_vec,
+                                weights_vec = framework$weights_vec,
+                                domain = domain,
+                                design_cells = cells,
+                                var_method = var_method,
+                                single_psu = single_psu,
+                                deff_group = group,
+                                threshold = framework$threshold,
+                                multipliers = multipliers,
+                                X_calib = X_calib,
+                                totals = totals,
+                                B = B),
+                SIMPLIFY = FALSE)
+  names(res) <- framework$indicator_names
+
+  deff <- NULL
+  if (any(n_psu < 2) && single_psu == "smooth") {
+    deff <- data.frame(Domain = dom_levels, deff_group = group,
+                       n_psu = as.vector(n_psu))
+    for (nm in framework$indicator_names) {
+      deff[[nm]] <- res[[nm]]$deff$pooled_deff
+    }
+  }
+  list(res = res, deff = deff)
+}

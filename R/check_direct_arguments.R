@@ -16,7 +16,44 @@ direct_check <- function(y,
                          totals = NULL,
                          na.rm,
                          custom_indicator,
-                         HT=FALSE) {
+                         HT=FALSE,
+                         cluster = NULL,
+                         strata = NULL,
+                         var_method = NULL,
+                         single_psu = "smooth",
+                         deff_group = NULL) {
+  for (arg in c("cluster", "strata", "deff_group")) {
+    val <- get(arg)
+    if (!is.null(val) && !(is.character(val) && length(val) == 1 &&
+                           val %in% colnames(smp_data))) {
+      stop(strwrap(prefix = " ", initial = "",
+                   paste0(arg, " must be NULL or the name of a variable in
+                          smp_data. See also help(direct).")))
+    }
+  }
+  if (!is.null(var_method) &&
+      !(is.character(var_method) && length(var_method) == 1 &&
+        var_method %in% c("linearized", "cluster_bootstrap", "bootstrap",
+                          "HT"))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "var_method must be NULL or one of 'linearized',
+                 'cluster_bootstrap', 'bootstrap' or 'HT'. See also
+                 help(direct)."))
+  }
+  if (!is.null(var_method) && var_method %in% c("linearized",
+                                                "cluster_bootstrap") &&
+      is.null(cluster)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 paste0("var_method = '", var_method, "' requires the cluster
+                        argument. See also help(direct).")))
+  }
+  if (!(is.character(single_psu) && length(single_psu) == 1 &&
+        single_psu %in% c("smooth", "na"))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "single_psu must be 'smooth' or 'na'. See also
+                 help(direct)."))
+  }
+
   if (is.null(y) || !(inherits(y, "character") && length(y) == 1)) {
     stop(strwrap(prefix = " ", initial = "",
                  "y must be a vector of length 1 and of class character
