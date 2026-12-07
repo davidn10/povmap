@@ -21,6 +21,17 @@ sim_two_stage <- function(D = 20, m = 6, n = 8, rho = 0.3, n_single = 0) {
   do.call(rbind, rows)
 }
 
+# Evaluates expr in the calling frame and returns the messages of all the
+# warnings it gave.
+collect_warnings <- function(expr) {
+  w <- character(0)
+  withCallingHandlers(expr, warning = function(cnd) {
+    w <<- c(w, conditionMessage(cnd))
+    invokeRestart("muffleWarning")
+  })
+  w
+}
+
 test_that("The linearized variance equals the survey package", {
   set.seed(1)
   s <- sim_two_stage(D = 5, m = 6, n = 6)
@@ -28,12 +39,13 @@ test_that("The linearized variance equals the survey package", {
   # still matches survey::svyby.
   s$y[s$dom == "d01"] <- abs(s$y[s$dom == "d01"]) + 0.1
   s$poor <- as.numeric(s$y < 0)
-  expect_warning(
+  w <- collect_warnings(
     out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                    weights = "w", threshold = 0, var = TRUE,
                                    cluster = "psu", strata = "str", B = 5,
-                                   lin_correction = "standard")),
-    "same value for every")
+                                   lin_correction = "standard")))
+  expect_true(any(grepl("same value for every", w)))
+  expect_true(any(grepl("variance of zero and no model", w)))
   expect_equal(out$var_method, "linearized")
   des <- survey::svydesign(ids = ~psu, strata = ~interaction(dom, str),
                            weights = ~w, data = s)
@@ -104,17 +116,18 @@ test_that("The CR2 corrections always resolve and are unbiased under their
     }
   }
   # In a sample where every domain with two or more PSUs has two PSUs of
-  # unequal weight, no domain falls back to m / (m - 1).
+  # unequal weight, no domain falls back to m / (m - 1). Some domains have
+  # equal PSU head count ratios, so a zero variance warning is expected.
   set.seed(6)
   s <- sim_two_stage(D = 6, m = 2, n = 5)
-  out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+  out <- suppressWarnings(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                  weights = "w", threshold = 0, var = TRUE,
                                  cluster = "psu", B = 3,
-                                 lin_correction = "cr2"))
+                                 lin_correction = "cr2")))
   expect_length(out$cr2_fallback, 0)
-  std <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
+  std <- suppressWarnings(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                  weights = "w", threshold = 0, var = TRUE,
-                                 cluster = "psu", B = 3))
+                                 cluster = "psu", B = 3)))
   expect_true(all(out$MSE$Mean >= std$MSE$Mean))
 })
 
@@ -221,11 +234,13 @@ test_that("One status cells are centred on a supplied model estimate", {
   s$y <- s$y + 2
   # Nobody in domain d01 is poor.
   s$y[s$dom == "d01"] <- abs(s$y[s$dom == "d01"]) + 1
-  expect_warning(
+  w <- collect_warnings(
     out <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom",
                                    weights = "w", threshold = 1, var = TRUE,
-                                   cluster = "psu", B = 3)),
-    "same value for every")
+                                   cluster = "psu", B = 3)))
+  expect_true(any(grepl("same value for every", w)))
+  expect_true(any(grepl("variance of zero and no model", w) &
+                    grepl("Head_Count: [0-9]+ domain\\(s\\) \\(d01", w)))
   expect_equal(out$MSE$Head_Count[1], 0)
   ctr <- data.frame(Domain = sprintf("d%02d", 1:12), Head_Count = 0.05,
                     Poverty_Gap = 0.01)
