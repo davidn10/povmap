@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb's bootstrap (5 Oct 2026):
 #  * the interval subtracts the bootstrap error quantiles from the point estimate

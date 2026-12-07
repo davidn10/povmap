@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb's internal cross-validation settings: arguments cv_folds and early_stopping
 # of megb() (and of train_gbmodel, where they act), with the global options

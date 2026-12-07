@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb's bootstrap world under predict_sampled = "crossfit" (5 Oct 2026):
 #  * the bootstrap outcome y* is centred on the cross-fitted fit, the fold models'

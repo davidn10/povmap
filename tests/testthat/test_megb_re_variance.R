@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 sim_megb_lmm <- function(weighted) {
   set.seed(11)

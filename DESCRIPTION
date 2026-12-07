@@ -23,7 +23,6 @@ Encoding: UTF-8
 Copyright: inst/COPYRIGHTS
 RoxygenNote: 7.3.3
 Imports:
-    fastmegb (>= 0.1.0),
     nlme,
     moments,
     ggplot2,
@@ -66,6 +65,7 @@ Imports:
     foreach,
     rlang
 Suggests:
+    fastmegb (>= 0.1.0),
     testthat,
     sae,
     R.rsp,

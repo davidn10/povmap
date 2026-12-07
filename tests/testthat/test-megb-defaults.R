@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb() defaults from povmap 1.0.1: ten domain folds, cross-fitted prediction for
 # sampled domains, the fold-model average for unsampled domains, and bootstraps

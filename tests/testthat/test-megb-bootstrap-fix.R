@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb's leaves_only bootstrap (3 Oct 2026):
 #  * the leaf refresh carries the rescaled survey weights the booster was trained

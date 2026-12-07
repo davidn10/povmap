@@ -356,6 +356,7 @@
 #'
 #' @examples
 #' \donttest{
+#' if (requireNamespace("fastmegb", quietly = TRUE)) {
 #' data("eusilcA_pop")
 #' data("eusilcA_smp")
 #'
@@ -372,6 +373,7 @@
 #' )
 #'
 #' estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
+#' }
 #' }
 
 megb <- function(fixed,
@@ -493,6 +495,7 @@ megb <- function(fixed,
     benchmark_weights <- smp_weights
 
   # ── 1. Framework ─────────────────────────────────────────────────────────────
+  .require_fastmegb()
   fwk <- framework_megb(
     fixed             = fixed,
     smp_data          = smp_data,

@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # boot_synthetic and megb_level_calibration() (MEGB_BOOT_FIX_PREREG_v8_final.md, arm D, option A).
 .lc_data <- function(D = 24, n_pop = 20, n_smp = 6, seed = 9, prop = FALSE) {

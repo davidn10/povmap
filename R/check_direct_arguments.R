@@ -16,7 +16,68 @@ direct_check <- function(y,
                          totals = NULL,
                          na.rm,
                          custom_indicator,
-                         HT=FALSE) {
+                         HT=FALSE,
+                         cluster = NULL,
+                         strata = NULL,
+                         var_method = NULL,
+                         single_psu = "smooth",
+                         deff_group = NULL,
+                         lin_correction = "standard",
+                         smooth_correction = "leverage",
+                         smooth_min_psu = 20) {
+  if (!is.null(deff_group) && !(is.character(deff_group) &&
+                                all(deff_group %in% colnames(smp_data)))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "deff_group must be NULL or the names of one or more
+                 variables in smp_data. See also help(direct)."))
+  }
+  if (!(is.numeric(smooth_min_psu) &&
+        length(smooth_min_psu) == 1 && smooth_min_psu >= 2)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "smooth_min_psu must be a single number of at least 2. See
+                 also help(direct)."))
+  }
+  for (arg in c("cluster", "strata")) {
+    val <- get(arg)
+    if (!is.null(val) && !(is.character(val) && length(val) == 1 &&
+                           val %in% colnames(smp_data))) {
+      stop(strwrap(prefix = " ", initial = "",
+                   paste0(arg, " must be NULL or the name of a variable in
+                          smp_data. See also help(direct).")))
+    }
+  }
+  if (!is.null(var_method) &&
+      !(is.character(var_method) && length(var_method) == 1 &&
+        var_method %in% c("linearized", "cluster_bootstrap", "bootstrap",
+                          "HT"))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "var_method must be NULL or one of 'linearized',
+                 'cluster_bootstrap', 'bootstrap' or 'HT'. See also
+                 help(direct)."))
+  }
+  if (!is.null(var_method) && var_method %in% c("linearized",
+                                                "cluster_bootstrap") &&
+      is.null(cluster)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 paste0("var_method = '", var_method, "' requires the cluster
+                        argument. See also help(direct).")))
+  }
+  for (arg in c("lin_correction", "smooth_correction")) {
+    val <- get(arg)
+    if (!(is.character(val) && length(val) == 1 &&
+          val %in% c("leverage", "standard"))) {
+      stop(strwrap(prefix = " ", initial = "",
+                   paste0(arg, " must be 'leverage' or 'standard'. See also
+                          help(direct).")))
+    }
+  }
+  if (!(is.character(single_psu) && length(single_psu) == 1 &&
+        single_psu %in% c("smooth", "na"))) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "single_psu must be 'smooth' or 'na'. See also
+                 help(direct)."))
+  }
+
   if (is.null(y) || !(inherits(y, "character") && length(y) == 1)) {
     stop(strwrap(prefix = " ", initial = "",
                  "y must be a vector of length 1 and of class character

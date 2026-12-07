@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # boot_area_var (MEGB_BOOT_FIX_PREREG_v3.md): "legacy" is the previous behaviour bit for bit; "centred" and "centred_mm" change only the bootstrap world.
 .bav_data <- function(D = 30, n_pop = 20, n_smp = 8, seed = 7, single = TRUE) {

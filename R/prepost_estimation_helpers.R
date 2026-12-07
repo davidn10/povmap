@@ -636,6 +636,7 @@ ebp_compute_cv <- function(model,
                                    weights = model$call$weights,
                                    design = designvar, threshold = threshold,
                                    var = TRUE, boot_type = boot_type,
+                                   var_method = "bootstrap",
                                    X_calib = calibmatrix, totals = NULL,
                                    na.rm = TRUE, B = B)
 
@@ -694,7 +695,8 @@ ebp_compute_cv <- function(model,
                                  smp_data = model$framework$smp_data,
                                  smp_domains = model$framework$smp_domains,
                                  design = designvar, weights = model$call$weights,
-                                 threshold = threshold, var = TRUE, B = B)
+                                 threshold = threshold, var = TRUE, B = B,
+                                 var_method = "bootstrap")
 
   direct_naive <-
     data.frame(Domain = direct_naive$ind$Domain,

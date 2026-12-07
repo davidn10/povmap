@@ -1,5 +1,6 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
+testthat::skip_if_not_installed("fastmegb")
 
 # megb trains the full-data xgboost booster only after the EM converges
 # (options(megb.defer_full_fit), default TRUE). The estimates, the fitted model
