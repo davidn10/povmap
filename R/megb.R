@@ -154,6 +154,16 @@
 #'   form raised sampled-area coverage by 0.06 to 0.16 and cut that bias by about three quarters at no
 #'   RMSE cost. The default is unchanged for now. The result then holds \code{arcsin_backtransform =
 #'   "plain"}.
+#' @param errors one of \code{"empirical"} (default) or \code{"normal"}. How the point estimate's
+#'   back-transformation treats the unit errors, for \code{transformation = "log"}, \code{"log.shift"},
+#'   \code{"poisson"} and \code{"arcsin"}. \code{"empirical"} smears the out-of-fold residuals of the
+#'   fastmegb fit, rescaled to the fitted error variance (Duan 1983), as \code{fastmegb::megb_sae()} does
+#'   by default. The area random effect stays normal. \code{"normal"} assumes normal unit errors, as before.
+#'   \code{"empirical"} needs the xgboost engine and a fastmegb version whose fit stores the smearing
+#'   moments (\code{fit$smear}). Otherwise megb() uses \code{"normal"} with a message. The bootstrap
+#'   draws normal errors, so its replicates keep the normal back-transformation, under which the two
+#'   settings agree in expectation. The setting has no effect for \code{"no"} and \code{"logistic"}, and
+#'   \code{arcsin_backtransform = "plain"} takes precedence.
 #' @param boot_synthetic logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
 #'   \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an
 #'   unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
@@ -373,6 +383,9 @@
 #'   \code{\link{estimators}}
 #'
 #' @references
+#' Duan, N. (1983). Smearing estimate: a nonparametric retransformation method.
+#' Journal of the American Statistical Association, 78, 605-610.
+#'
 #' Merfeld, J. D., Dang, H., & Newhouse, D. (2025). Improving Estimates of
 #' Mean Welfare and Uncertainty in Developing Countries. The World Bank.
 #'
@@ -442,6 +455,7 @@ megb <- function(fixed,
                  benchmark_target_se = NULL,
                  allow_zero_benchmark_se = FALSE,
                  arcsin_backtransform = c("exact", "plain"),
+                 errors           = c("empirical", "normal"),
                  boot_area_var = c("legacy", "centred", "centred_mm"),
                  boot_synthetic = FALSE,
                  tune             = getOption("megb.tune", TRUE),
@@ -458,6 +472,7 @@ megb <- function(fixed,
   bootstrap_refit <- match.arg(bootstrap_refit)
   bench_target    <- match.arg(bench_target)
   arcsin_backtransform <- match.arg(arcsin_backtransform)
+  errors          <- match.arg(errors)
   boot_area_var   <- match.arg(boot_area_var)
   boot_synthetic  <- isTRUE(boot_synthetic)
   em_stop         <- match.arg(em_stop)
@@ -671,6 +686,12 @@ megb <- function(fixed,
   # Marks the identity back-transform, the one case in which the leaves_only
   # bootstrap may aggregate from leaf values (povmap.leaves_only.leaf_aggregate).
   attr(corrected_bt, "identity") <- identical(transformation, "no")
+  # The point estimate's back-transformation. errors = "empirical" smears the fastmegb fit's rescaled
+  # out-of-fold residuals (Duan 1983); the bootstrap keeps corrected_bt, because it draws normal errors.
+  point_bt <- .megb_point_bt(corrected_bt, errors, transformation,
+    smear = tryCatch(megb_fit$megb_model$megb_fit$smear, error = function(e) NULL),
+    ls_lambda = if (transformation == "log.shift") ls_lambda else NULL,
+    arcsin_plain = arcsin_backtransform == "plain")
 
   # ── 6. Back-transform unit predictions and aggregate to domain level ──────────
   unit_preds_pop      <- megb_fit$unit_preds_all       # columns: unit_preds, dom_name
@@ -683,7 +704,7 @@ megb <- function(fixed,
   # the random effect; added to sigma2_e in the back-transformation.
   re_cv_dom <- .megb_re_var(corrected_bt, .megb_re_src, all_levels)
   re_cv_row <- as.numeric(re_cv_dom[match(as.character(unit_preds_pop$dom_name), all_levels)])
-  unit_preds_pop$hat  <- corrected_bt(unit_preds_pop$unit_preds, re_cv_row)
+  unit_preds_pop$hat  <- point_bt(unit_preds_pop$unit_preds, re_cv_row)
 
   if (!is.null(pop_weights)) {
     pw           <- fwk$pop_weights_vec                # same row order as pop_megb
@@ -721,7 +742,7 @@ megb <- function(fixed,
   crossfit_out <- NULL
   if (.fold_pred) {
     .agg <- function(u) {
-      h <- corrected_bt(u, re_cv_row)
+      h <- point_bt(u, re_cv_row)
       m <- if (!is.null(pop_weights))
              tapply(h * fwk$pop_weights_vec, unit_preds_pop$dom_name, sum) /
              tapply(fwk$pop_weights_vec,     unit_preds_pop$dom_name, sum)
@@ -1307,6 +1328,7 @@ megb <- function(fixed,
     result$benchmark_perturbation <- bm_perturbation
   }
   if (identical(transformation, "arcsin") && arcsin_backtransform == "plain") result$arcsin_backtransform <- "plain"
+  result$errors <- attr(point_bt, "errors")
   if (!is.null(bench_star)) {
     result$bench_target <- "truth"
     result$benchmark_target_draws <- bench_star$draws   # B x G draws of the target error (N(0, SE_g^2)), by benchmark group

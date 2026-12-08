@@ -42,6 +42,7 @@ megb(
   benchmark_target_se = NULL,
   allow_zero_benchmark_se = FALSE,
   arcsin_backtransform = c("exact", "plain"),
+  errors = c("empirical", "normal"),
   boot_area_var = c("legacy", "centred", "centred_mm"),
   boot_synthetic = FALSE,
   tune = getOption("megb.tune", TRUE),
@@ -397,6 +398,17 @@ form raised sampled-area coverage by 0.06 to 0.16 and cut that bias by about thr
 RMSE cost. The default is unchanged for now. The result then holds \code{arcsin_backtransform =
 "plain"}.}
 
+\item{errors}{one of \code{"empirical"} (default) or \code{"normal"}. How the point estimate's
+back-transformation treats the unit errors, for \code{transformation = "log"}, \code{"log.shift"},
+\code{"poisson"} and \code{"arcsin"}. \code{"empirical"} smears the out-of-fold residuals of the
+fastmegb fit, rescaled to the fitted error variance (Duan 1983), as \code{fastmegb::megb_sae()} does
+by default. The area random effect stays normal. \code{"normal"} assumes normal unit errors, as before.
+\code{"empirical"} needs the xgboost engine and a fastmegb version whose fit stores the smearing
+moments (\code{fit$smear}). Otherwise megb() uses \code{"normal"} with a message. The bootstrap
+draws normal errors, so its replicates keep the normal back-transformation, under which the two
+settings agree in expectation. The setting has no effect for \code{"no"} and \code{"logistic"}, and
+\code{arcsin_backtransform = "plain"} takes precedence.}
+
 \item{benchmark}{the input depends on the type of benchmarking, as in \code{\link{xgb}}.
 Either a named vector of fixed benchmark values for \code{"Mean"} and
 \code{"Head_Count"}, a data.frame of values at \code{benchmark_level}, or a
@@ -484,6 +496,9 @@ estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)
 }
 }
 \references{
+Duan, N. (1983). Smearing estimate: a nonparametric retransformation method.
+Journal of the American Statistical Association, 78, 605-610.
+
 Merfeld, J. D., Dang, H., & Newhouse, D. (2025). Improving Estimates of
 Mean Welfare and Uncertainty in Developing Countries. The World Bank.
 
