@@ -274,6 +274,7 @@ data_info <- function(dom_name, pop, smp) {
   if (!identical(errors, "empirical") || !transformation %in% c("log", "log.shift", "poisson", "arcsin") ||
       (isTRUE(arcsin_plain) && identical(transformation, "arcsin")))
     return(normal())
+  if (is.numeric(smear)) smear <- as.list(smear)   # fastmegb stores fit$smear as a named numeric vector
   ok <- is.list(smear) && all(vapply(c("m_exp", "m_cos", "m_sin"), function(k)
           is.numeric(smear[[k]]) && length(smear[[k]]) == 1L && is.finite(smear[[k]]), logical(1)))
   if (!ok) {
