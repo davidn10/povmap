@@ -348,8 +348,9 @@ replicate of the bootstrap, then use the chosen parameters. Tuning is not
 repeated in the bootstrap, so the MSE does not include the uncertainty of the
 choice. It costs about 120 extra fits with the default grid, run in parallel on
 \code{tune_cores} cores. The xgboost engine only, and it needs a fastmegb version
-with \code{megb_tune()}. Otherwise it is skipped with a message. The choice is
-returned in \code{megb_model$tune}. When not supplied, the default is taken from
+with \code{megb_tune()}. Otherwise it is skipped with a message. If tuning fails,
+for example with too few sampled domains for the folds, \code{megb()} warns and
+keeps the reference parameters. The choice is returned in \code{megb_model$tune}. When not supplied, the default is taken from
 \code{getOption("megb.tune", TRUE)}.
 }
 
