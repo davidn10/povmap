@@ -79,12 +79,19 @@
 #'   }
 #' @param em_maxit the maximum number of EM iterations of the point fit (and of each
 #'   replicate fit of \code{bootstrap_refit = "full"}). Default 25. The EM stops earlier
-#'   when the relative log-likelihood change falls below \code{em_tol}. A resampled
+#'   when the log-likelihood change falls below \code{em_tol}. A resampled
 #'   cross-validation inside each iteration makes the log-likelihood jitter, so with
 #'   boosting the rule is often not met and the fit runs to \code{em_maxit}; check the
 #'   \eqn{\sigma_b^2} trajectory (\code{megb_model$iterations_used}) before relying on it.
-#' @param em_tol the EM stopping tolerance on the relative change of the log-likelihood.
-#'   Default \code{1e-04}.
+#' @param em_tol the EM stopping tolerance on the change of the log-likelihood.
+#'   \code{NULL} (the default) uses the default of the installed fastmegb package
+#'   (\code{fastmegb::megb_control()$em_tol}) with the xgboost engine, and
+#'   \code{1e-04} on the relative change elsewhere (the lightgbm and catboost
+#'   engines and the EM of the leaves_only bootstrap). Newer fastmegb versions
+#'   compare the change per observation, \eqn{|\ell_k - \ell_{k-1}| / n}, with a
+#'   default of \code{1e-05}. Earlier versions compare the relative change
+#'   \eqn{|(\ell_k - \ell_{k-1}) / \ell_{k-1}|}. A number is passed on as it is,
+#'   so its meaning depends on the installed fastmegb version.
 #' @param em_stop when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
 #'   default) stops once the log-likelihood has set no new maximum for 5 iterations, or
 #'   when \code{em_tol} is met. \code{"tolerance"} stops only on \code{em_tol}. The EM
@@ -201,8 +208,10 @@
 #'   \code{0.95}.
 #' @param gradient_params named list of gradient boosting hyperparameters passed
 #'   to the chosen \code{gbm_engine}. When \code{NULL}, engine defaults are
-#'   used. For XGBoost the relevant names are \code{eta}, \code{nrounds},
-#'   \code{max_depth}, \code{subsample}, etc.
+#'   used. For XGBoost these are the defaults of the installed fastmegb package,
+#'   \code{fastmegb::megb_params()}, so they follow that package. The relevant
+#'   names are \code{eta}, \code{nrounds}, \code{max_depth}, \code{subsample},
+#'   \code{nthread}, etc.
 #' @param gbm_engine gradient boosting engine: \code{"xgboost"} (default),
 #'   \code{"lightgbm"}, or \code{"catboost"}.
 #' @param na.rm if \code{TRUE}, rows with \code{NA} values are removed from
@@ -406,7 +415,7 @@ megb <- function(fixed,
                  predict_unsampled = NULL,
                  cv_nfold         = getOption("megb.cv_nfold", 10L),
                  em_maxit         = 25L,
-                 em_tol           = 1e-04,
+                 em_tol           = NULL,
                  em_stop          = c("plateau", "tolerance"),
                  em_combine       = c("average", "last", "best"),
                  perturb_benchmark = FALSE,
@@ -440,7 +449,7 @@ megb <- function(fixed,
   if (!is.numeric(em_maxit) || length(em_maxit) != 1L || is.na(em_maxit) || em_maxit < 1 || em_maxit != round(em_maxit))
     stop("em_maxit must be a whole number of at least 1.")
   em_maxit <- as.integer(em_maxit)
-  if (!is.numeric(em_tol) || length(em_tol) != 1L || is.na(em_tol) || em_tol <= 0)
+  if (!is.null(em_tol) && (!is.numeric(em_tol) || length(em_tol) != 1L || is.na(em_tol) || em_tol <= 0))
     stop("em_tol must be a positive number.")
   if (!is.logical(perturb_benchmark) || length(perturb_benchmark) != 1L || is.na(perturb_benchmark))
     stop("perturb_benchmark must be TRUE or FALSE.")

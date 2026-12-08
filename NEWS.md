@@ -1,3 +1,8 @@
+# povmap (development): megb defaults follow fastmegb
+
+* **Default change.** With the xgboost engine, `megb()` now uses the defaults of the installed fastmegb package. When `gradient_params` is `NULL`, it takes `fastmegb::megb_params()` instead of its own list (eta 0.1, 100 rounds). The new default `em_tol = NULL` leaves fastmegb's own tolerance in place instead of passing 1e-04. Newer fastmegb versions compare the change in log-likelihood per observation with a default of 1e-05, and 1e-04 on that scale stopped some log-income fits after 5 or 6 iterations. With newer fastmegb versions the defaults are eta 0.3, up to 1000 rounds with early stopping, and fitting on one thread. Estimates therefore change by about as much as with a new seed, so results from the two settings should not be mixed. To keep the earlier settings, pass `gradient_params = list(eta = 0.1, max_depth = 3, nrounds = 100, subsample = 1)` and set `em_tol` for the installed fastmegb version.
+* povmap's own EM loops, for the lightgbm and catboost engines and the EM of the leaves_only bootstrap, still compare the relative change of the log-likelihood. With `em_tol = NULL` they use 1e-04 as before.
+
 # povmap (development): direct estimates from clustered surveys
 
 * `direct()` now warns when a domain has a variance of zero for an indicator and no model estimate for it was supplied in `center`. This happens, for example, when nobody in a domain is poor. The warning names up to five such domains per indicator.

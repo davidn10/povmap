@@ -77,11 +77,14 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
     stop("options(povmap.megb.cv_group_map) is not supported: megb fits now use the fastmegb package.")
   if (isTRUE(getOption("povmap.boot_ea.consist", FALSE)))
     stop("options(povmap.boot_ea.consist = TRUE) is not supported: megb fits now use the fastmegb package.")
-  fastmegb::megb_control(em_maxit = em_maxit, em_tol = em_tol, cv_nfold = cv_nfold,
-                     cv_folds = match.arg(cv_folds, c("domain", "rows")),
-                     early_stopping = !isFALSE(early_stopping),
-                     keep_fold_models = isTRUE(keep_fold_models),
-                     em_stop = em_stop, combine = em_combine)
+  # em_tol = NULL leaves fastmegb's own default in place.
+  args <- list(em_maxit = em_maxit, cv_nfold = cv_nfold,
+               cv_folds = match.arg(cv_folds, c("domain", "rows")),
+               early_stopping = !isFALSE(early_stopping),
+               keep_fold_models = isTRUE(keep_fold_models),
+               em_stop = em_stop, combine = em_combine)
+  if (!is.null(em_tol)) args$em_tol <- em_tol
+  do.call(fastmegb::megb_control, args)
 }
 
 # The MEGB model fit, in the layout em_gb_lmm returns. With the xgboost engine
