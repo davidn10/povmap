@@ -112,8 +112,9 @@
 #'   repeated in the bootstrap, so the MSE does not include the uncertainty of the
 #'   choice. It costs about 120 extra fits with the default grid, run in parallel on
 #'   \code{tune_cores} cores. The xgboost engine only, and it needs a fastmegb version
-#'   with \code{megb_tune()}. Otherwise it is skipped with a message. The choice is
-#'   returned in \code{megb_model$tune}. When not supplied, the default is taken from
+#'   with \code{megb_tune()}. Otherwise it is skipped with a message. If tuning fails,
+#'   for example with too few sampled domains for the folds, \code{megb()} warns and
+#'   keeps the reference parameters. The choice is returned in \code{megb_model$tune}. When not supplied, the default is taken from
 #'   \code{getOption("megb.tune", TRUE)}.
 #' @param tune_grid the grid for \code{fastmegb::megb_tune()}. \code{NULL} (default)
 #'   uses \code{fastmegb::megb_tune_grid()}.
@@ -1222,6 +1223,11 @@ megb <- function(fixed,
     names(ci_bench_renamed)[names(ci_bench_renamed) == "Upper"] <- "Upper_bench"
     ci_df <- merge(ci_df, ci_bench_renamed, by = "Domain", all.x = TRUE)
   }
+
+  # ── 9b'. Out-of-range warning ─────────────────────────────────────────────────
+  # Under transformation "no", an outcome that lies in [0, 1] is treated as a proportion. Estimates outside [0, 1]
+  # are reported in a warning and left unchanged.
+  if (transformation == "no") .megb_warn_out_of_range(ind, fwk$Y_smp)
 
   # ── 9c. Bootstrap diagnostics ────────────────────────────────────────────────
   # Surface boot_ran_eff_sd / boot_error_sd alongside their non-bootstrap

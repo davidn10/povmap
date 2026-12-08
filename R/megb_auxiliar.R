@@ -241,3 +241,24 @@ data_info <- function(dom_name, pop, smp) {
   sc <- sqrt(t_i * nb$n_eff) / pool_sd
   sc[as.integer(nb$f)]
 }
+
+# Internal: under transformation "no", warn when an outcome in [0, 1] (a proportion) gives domain estimates outside
+# [0, 1]. Counts the Mean column and, when present, Mean_bench. The estimates are not changed.
+.megb_warn_out_of_range <- function(ind, y) {
+  y <- y[is.finite(y)]
+  if (!length(y) || min(y) < 0 || max(y) > 1) return(invisible(NULL))
+  cols <- intersect(c("Mean", "Mean_bench"), names(ind))
+  msgs <- character(0)
+  for (cl in cols) {
+    v <- ind[[cl]]
+    lo <- sum(v < 0, na.rm = TRUE); hi <- sum(v > 1, na.rm = TRUE)
+    if (lo + hi > 0)
+      msgs <- c(msgs, sprintf("%s: %d of %d domains outside [0, 1] (%d below 0, %d above 1)",
+                              cl, lo + hi, sum(!is.na(v)), lo, hi))
+  }
+  if (length(msgs))
+    warning("The outcome lies in [0, 1], but some estimates do not. ", paste(msgs, collapse = "; "),
+            ". The estimates are left unchanged. Cap them if needed, or use transformation = \"arcsin\" or \"logistic\".",
+            call. = FALSE)
+  invisible(NULL)
+}

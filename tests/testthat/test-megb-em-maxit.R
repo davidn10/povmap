@@ -87,3 +87,17 @@ test_that("tune and tune_cores are validated", {
   expect_error(megb_bench_run(cfg, tune = NA), "tune must be TRUE or FALSE")
   expect_error(megb_bench_run(cfg, tune_cores = 0), "tune_cores must be a whole number")
 })
+
+test_that("a failed tuning run warns and keeps the reference parameters", {
+  skip_if_not_installed("fastmegb")
+  skip_if_not(exists("megb_tune", envir = asNamespace("fastmegb"), inherits = FALSE))
+  local_mocked_bindings(megb_tune = function(...) stop("too few domains"), .package = "fastmegb")
+  set.seed(1)
+  X <- data.frame(x = rnorm(20))
+  expect_warning(
+    r <- povmap:::.megb_tune_params(rnorm(20), X, rep(letters[1:4], 5), NULL, list(eta = 0.3),
+                                    "domain", TRUE, 2L, 2L, NULL, "plateau", "average",
+                                    NULL, 1L, 1L),
+    "Tuning failed \\(too few domains\\)")
+  expect_null(r)
+})
