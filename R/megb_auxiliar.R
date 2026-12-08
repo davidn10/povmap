@@ -262,3 +262,38 @@ data_info <- function(dom_name, pop, smp) {
             call. = FALSE)
   invisible(NULL)
 }
+
+# Internal: the back-transformation of megb()'s point estimate. errors = "empirical" smears the rescaled
+# out-of-fold residuals of the fastmegb fit (smear = fit$smear: m_exp = mean exp(e), m_cos = mean cos(2e),
+# m_sin = mean sin(2e)), with the area effect still normal with variance re_var. The formulas are those of
+# fastmegb's back transformation. Falls back to corrected_bt (normal errors) where smearing does not apply
+# or the moments are missing, with a message in the latter case. attr "errors" records what was used.
+.megb_point_bt <- function(corrected_bt, errors, transformation, smear = NULL, ls_lambda = NULL,
+                           arcsin_plain = FALSE) {
+  normal <- function() { attr(corrected_bt, "errors") <- "normal"; corrected_bt }
+  if (!identical(errors, "empirical") || !transformation %in% c("log", "log.shift", "poisson", "arcsin") ||
+      (isTRUE(arcsin_plain) && identical(transformation, "arcsin")))
+    return(normal())
+  ok <- is.list(smear) && all(vapply(c("m_exp", "m_cos", "m_sin"), function(k)
+          is.numeric(smear[[k]]) && length(smear[[k]]) == 1L && is.finite(smear[[k]]), logical(1)))
+  if (!ok) {
+    message("megb(): errors = \"empirical\" needs the smearing moments of a fastmegb fit (xgboost engine and a ",
+            "fastmegb version with megb_control(errors)). The point estimate uses normal errors instead.")
+    return(normal())
+  }
+  m_exp <- smear$m_exp; m_cos <- smear$m_cos; m_sin <- smear$m_sin
+  lam <- if (identical(transformation, "log.shift")) ls_lambda else 0
+  f <- switch(transformation,
+    "log"       = function(hat_t, re_var = 0) exp(hat_t + 0.5 * re_var) * m_exp,
+    "log.shift" = function(hat_t, re_var = 0) exp(hat_t + 0.5 * re_var) * m_exp - lam,
+    "poisson"   = function(hat_t, re_var = 0) pmax(0, exp(hat_t + 0.5 * re_var) * m_exp - 1),
+    "arcsin"    = function(hat_t, re_var = 0) {
+      mu <- pmax(0, pmin(hat_t, pi / 2))
+      0.5 - 0.5 * exp(-2 * re_var) * (cos(2 * mu) * m_cos - sin(2 * mu) * m_sin)
+    })
+  environment(f) <- list2env(list(m_exp = m_exp, m_cos = m_cos, m_sin = m_sin, lam = lam),
+                             parent = getNamespace("povmap"))
+  attr(f, "uses_re_var") <- TRUE
+  attr(f, "errors") <- "empirical"
+  f
+}
