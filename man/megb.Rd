@@ -35,7 +35,7 @@ megb(
   predict_unsampled = NULL,
   cv_nfold = getOption("megb.cv_nfold", 10L),
   em_maxit = 25L,
-  em_tol = 1e-04,
+  em_tol = NULL,
   em_stop = c("plateau", "tolerance"),
   em_combine = c("average", "last", "best"),
   perturb_benchmark = FALSE,
@@ -44,6 +44,9 @@ megb(
   arcsin_backtransform = c("exact", "plain"),
   boot_area_var = c("legacy", "centred", "centred_mm"),
   boot_synthetic = FALSE,
+  tune = getOption("megb.tune", TRUE),
+  tune_grid = NULL,
+  tune_cores = NULL,
   ...
 )
 }
@@ -81,8 +84,8 @@ population predictions are back-transformed before domain aggregation.}
 \item{mse}{logical. If \code{TRUE} (default), runs the parametric bootstrap
 to quantify uncertainty. The form of the resulting summary is controlled
 by \code{mse_type}.
-The EM loop runs to convergence (relative log-likelihood change <
-1e-04) or for at most 25 iterations, whichever comes first. If
+The EM loop runs until the stopping rule set by \code{em_stop} and
+\code{em_tol} is met, or for at most \code{em_maxit} iterations. If
 \eqn{\sigma_u} collapses toward zero, that typically reflects
 identifiability between area-level covariates (which are constant
 within an area, and so collinear with the area indicator) and the
@@ -200,8 +203,10 @@ Defaults to \code{100}.}
 
 \item{gradient_params}{named list of gradient boosting hyperparameters passed
 to the chosen \code{gbm_engine}. When \code{NULL}, engine defaults are
-used. For XGBoost the relevant names are \code{eta}, \code{nrounds},
-\code{max_depth}, \code{subsample}, etc.}
+used. For XGBoost these are the defaults of the installed fastmegb package,
+\code{fastmegb::megb_params()}, so they follow that package. The relevant
+names are \code{eta}, \code{nrounds}, \code{max_depth}, \code{subsample},
+\code{nthread}, etc.}
 
 \item{gbm_engine}{gradient boosting engine: \code{"xgboost"} (default),
 \code{"lightgbm"}, or \code{"catboost"}.}
@@ -306,13 +311,20 @@ predict_unsampled = "full"}.}
 
 \item{em_maxit}{the maximum number of EM iterations of the point fit (and of each
 replicate fit of \code{bootstrap_refit = "full"}). Default 25. The EM stops earlier
-when the relative log-likelihood change falls below \code{em_tol}. A resampled
+when the log-likelihood change falls below \code{em_tol}. A resampled
 cross-validation inside each iteration makes the log-likelihood jitter, so with
 boosting the rule is often not met and the fit runs to \code{em_maxit}; check the
 \eqn{\sigma_b^2} trajectory (\code{megb_model$iterations_used}) before relying on it.}
 
-\item{em_tol}{the EM stopping tolerance on the relative change of the log-likelihood.
-Default \code{1e-04}.}
+\item{em_tol}{the EM stopping tolerance on the change of the log-likelihood.
+\code{NULL} (the default) uses the default of the installed fastmegb package
+(\code{fastmegb::megb_control()$em_tol}) with the xgboost engine, and
+\code{1e-04} on the relative change elsewhere (the lightgbm and catboost
+engines and the EM of the leaves_only bootstrap). Newer fastmegb versions
+compare the change per observation, \eqn{|\ell_k - \ell_{k-1}| / n}, with a
+default of \code{1e-05}. Earlier versions compare the relative change
+\eqn{|(\ell_k - \ell_{k-1}) / \ell_{k-1}|}. A number is passed on as it is,
+so its meaning depends on the installed fastmegb version.}
 
 \item{em_stop}{when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
 default) stops once the log-likelihood has set no new maximum for 5 iterations, or
@@ -324,6 +336,30 @@ The model is fitted by the fastmegb package (see \code{fastmegb::megb_control}).
 default) averages the last 5 iterates, \code{"last"} uses the final iterate and
 \code{"best"} the iterate with the highest log-likelihood. The leaves_only
 bootstrap builds on the fold models of the last iterate kept.}
+
+\item{tune}{logical. If \code{TRUE}, the xgboost parameters are first chosen
+by \code{fastmegb::megb_tune()}. It holds out folds of whole domains, refits the
+whole model without them, predicts them as unsampled domains and scores the
+predicted domain means against their direct means, over a grid of tree depth and
+\code{min_child_weight}. The parameters in \code{gradient_params} (or fastmegb's
+defaults) are the reference, and the default rule keeps them unless another
+setting is better by more than one standard error. The point fit, and every
+replicate of the bootstrap, then use the chosen parameters. Tuning is not
+repeated in the bootstrap, so the MSE does not include the uncertainty of the
+choice. It costs about 120 extra fits with the default grid, run in parallel on
+\code{tune_cores} cores. The xgboost engine only, and it needs a fastmegb version
+with \code{megb_tune()}. Otherwise it is skipped with a message. The choice is
+returned in \code{megb_model$tune}. When not supplied, the default is taken from
+\code{getOption("megb.tune", TRUE)}.
+}
+
+\item{tune_grid}{the grid for \code{fastmegb::megb_tune()}. \code{NULL} (default)
+uses \code{fastmegb::megb_tune_grid()}.
+}
+
+\item{tune_cores}{number of cores for tuning. \code{NULL} (default) uses
+\code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
+than the machine has. The result does not depend on it.}
 
 \item{perturb_benchmark}{logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 bootstrap replicates are perturbed by the sampling error of the benchmark target,
@@ -438,8 +474,8 @@ megb_model <- megb(
   pop_data = eusilcA_pop,
   domains  = "district",
   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3, nthread = 1),
-  # few bootstrap replicates on one core keep the example fast
-  B = 5, bootstrap_cores = 1
+  # few bootstrap replicates on one core and no tuning keep the example fast
+  B = 5, bootstrap_cores = 1, tune = FALSE
 )
 
 estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)

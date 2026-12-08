@@ -500,6 +500,7 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
 .megb_leaf_em <- function(CFB, X_smp, X_pop, y, w_ref, fit_data, lmm_formula, w_lmm,
                           use_leaf, predict, predict_unsampled, max_iterations, error_tolerance,
                           start_re = NULL) {
+  if (is.null(error_tolerance)) error_tolerance <- .megb_em_error_tolerance
   # start_re (opt-in, options(povmap.leaves_only.em_start = "point"), EM only): start the EM from
   # the point fit's random effect per sample row instead of a random-effect-only fit on y*.
   step <- function(target) .megb_fold_boot_step(CFB, X_smp, X_pop, target, w_ref, refresh = TRUE,

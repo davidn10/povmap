@@ -54,7 +54,7 @@ input_checks_megb <- function(Y, X, dom_name, smp_data, pop_data,
   if (is.null(gradient_params)) {
     message("gradient_params is NULL - default parameters used for ", gbm_engine, ".")
     gradient_params <- switch(gbm_engine,
-      "xgboost"  = list(eta = 0.1, max_depth = 3, nrounds = 100, subsample = 1),
+      "xgboost"  = { .require_fastmegb(); fastmegb::megb_params() },
       "lightgbm" = list(objective = "regression", metric = "rmse",
                         learning_rate = 0.1, num_leaves = 63,
                         n_estimators = 100, bagging_fraction = 1, nrounds = 100),
@@ -93,6 +93,9 @@ input_checks_megb <- function(Y, X, dom_name, smp_data, pop_data,
 # point estimate does. Until 5 Oct 2026 the replicates were capped at 10 iterations
 # against the point fit's 25.
 .megb_em_max_iterations  <- 25L
+# The tolerance of povmap's own EM loops, which compare the relative change of the
+# log-likelihood: em_gb_lmm (lightgbm, catboost) and the leaves_only bootstrap EM.
+# With em_tol = NULL the xgboost engine uses fastmegb's own default instead.
 .megb_em_error_tolerance <- 1e-04
 
 # Internal core MEGB fitter (renamed from MEGB::megb to avoid namespace collision)
@@ -115,9 +118,12 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
                     cv_nfold         = getOption("megb.cv_nfold", 10L),
                     keep_fold_models = FALSE,
                     em_maxit         = .megb_em_max_iterations,
-                    em_tol           = .megb_em_error_tolerance,
+                    em_tol           = NULL,
                     em_stop          = "plateau",
                     em_combine       = "average",
+                    tune             = FALSE,
+                    tune_grid        = NULL,
+                    tune_cores       = NULL,
                     ...) {
   # smp_weights_vec: numeric vector of observation weights for smp_data rows,
   # aligned to the same indexing as Y / X / smp_data. Forwarded to em_gb_lmm
@@ -182,6 +188,16 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     smp_data    <- cbind(smp_data[dom_name], as.data.frame(X_smp_mm))
     pop_data    <- cbind(pop_data[dom_name], as.data.frame(X_pop_mm))
     cov_names   <- colnames(X_smp_mm)
+  }
+
+  # Optional choice of the xgboost parameters by fastmegb::megb_tune(), on the same
+  # outcome, design matrix, domains, weights and EM settings as the point fit.
+  tune_result <- NULL
+  if (isTRUE(tune) && gbm_engine == "xgboost") {
+    tune_result <- .megb_tune_params(Y, X, smp_data[[dom_name]], smp_weights_vec, gradient_params,
+                                     cv_folds, early_stopping, cv_nfold, em_maxit, em_tol,
+                                     em_stop, em_combine, tune_grid, tune_cores, seed)
+    if (!is.null(tune_result)) gradient_params <- tune_result$params
   }
 
   model <- .megb_point_fit(
@@ -285,6 +301,7 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     mse_estimated <- NULL
   }
 
+  model$tune <- tune_result
   res <- list(
     call          = call,
     Indicators    = mean_preds,

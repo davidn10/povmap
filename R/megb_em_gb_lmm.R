@@ -20,6 +20,7 @@ em_gb_lmm <- function(Y,
                       keep_fold_models = FALSE,
                       cv_nfold       = getOption("megb.cv_nfold", 10L),
                       ...) {
+  if (is.null(error_tolerance)) error_tolerance <- .megb_em_error_tolerance
   # weights: numeric vector of observation weights aligned to rows of X / data.
   # Forwarded to train_gbmodel (xgb.DMatrix weight) AND to the random-intercept fit (weights).
   # When NULL, behaviour is unchanged.
