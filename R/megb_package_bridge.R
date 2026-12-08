@@ -87,6 +87,40 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
   do.call(fastmegb::megb_control, args)
 }
 
+# Choice of the xgboost parameters by fastmegb::megb_tune(), with the EM settings of
+# the point fit. Returns the megb_tune object, or NULL (with a message) when the
+# installed fastmegb has no megb_tune(). The random number stream is saved and
+# restored, so the point fit that follows draws the same numbers as without tuning.
+.megb_tune_params <- function(Y, X, dom, weights, gradient_params, cv_folds, early_stopping,
+                              cv_nfold, em_maxit, em_tol, em_stop, em_combine,
+                              tune_grid, tune_cores, seed) {
+  .require_fastmegb()
+  ns <- asNamespace("fastmegb")
+  if (!exists("megb_tune", envir = ns, inherits = FALSE)) {
+    message("tune = TRUE needs a fastmegb version with megb_tune(); the installed version has none, so the parameters are not tuned.")
+    return(NULL)
+  }
+  if (is.null(tune_cores)) {
+    tune_cores <- getOption("fastmegb.tune_cores")
+    if (is.null(tune_cores)) {
+      nc <- tryCatch(parallel::detectCores(), error = function(e) NA_integer_)
+      tune_cores <- if (is.na(nc)) 1L else as.integer(min(8L, max(1L, nc - 1L)))
+    }
+  }
+  grid <- if (is.null(tune_grid)) fastmegb::megb_tune_grid() else tune_grid
+  ctl <- .megb_control(cv_folds, early_stopping, cv_nfold, FALSE, em_maxit, em_tol, em_stop, em_combine)
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit({
+    if (had_seed) assign(".Random.seed", old_seed, envir = globalenv())
+    else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+      rm(".Random.seed", envir = globalenv())
+  }, add = TRUE)
+  fastmegb::megb_tune(Y, data.matrix(X), dom, weights = weights, grid = grid,
+                      params = gradient_params, control = ctl, seed = seed,
+                      cores = tune_cores)
+}
+
 # The MEGB model fit, in the layout em_gb_lmm returns. With the xgboost engine
 # the EM is fastmegb::megb_fit(), which uses R's random number stream as em_gb_lmm
 # did (the caller sets the seed). The single-iterate fields (boosting,

@@ -50,3 +50,40 @@ test_that("em_maxit and em_tol are validated", {
   for (bad in list(0, -1, 2.5, NA, "a", c(5, 6))) expect_error(megb_bench_run(cfg, em_maxit = bad), "em_maxit must be a whole number")
   for (bad in list(0, -1, NA, "a", c(1e-4, 1e-3))) expect_error(megb_bench_run(cfg, em_tol = bad), "em_tol must be a positive number")
 })
+
+test_that("megb() tunes by default, and the option turns it off", {
+  expect_identical(formals(megb)$tune, quote(getOption("megb.tune", TRUE)))
+  expect_false(getOption("megb.tune", TRUE))   # set off for the tests in setup-megb-tune.R
+})
+
+test_that("tune = TRUE fits with the parameters megb_tune() chose and returns the choice", {
+  skip_if_not_installed("fastmegb")
+  skip_if_not(exists("megb_tune", envir = asNamespace("fastmegb"), inherits = FALSE))
+  cfg <- megb_bench_cfgs$log_ratio
+  grid <- data.frame(max_depth = c(2, 3), min_child_weight = c(10, 1))
+  m <- megb_bench_run(cfg, mse = FALSE, benchmark = NULL, benchmark_level = NULL, em_maxit = 3L,
+                      tune = TRUE, tune_grid = grid, tune_cores = 1L)
+  tu <- m$megb_model$tune
+  expect_s3_class(tu, "megb_tune")
+  expect_identical(m$megb_model$gradient_params, tu$params)
+})
+
+test_that("tuning leaves the point fit unchanged when it keeps the reference", {
+  skip_if_not_installed("fastmegb")
+  skip_if_not(exists("megb_tune", envir = asNamespace("fastmegb"), inherits = FALSE))
+  cfg <- megb_bench_cfgs$log_ratio
+  gp <- list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 30, min_child_weight = 10)
+  grid <- data.frame(max_depth = 2, min_child_weight = 10)   # only the reference: it is kept
+  a <- megb_bench_run(cfg, mse = FALSE, benchmark = NULL, benchmark_level = NULL, em_maxit = 3L,
+                      gradient_params = gp, tune = FALSE)
+  b <- megb_bench_run(cfg, mse = FALSE, benchmark = NULL, benchmark_level = NULL, em_maxit = 3L,
+                      gradient_params = gp, tune = TRUE, tune_grid = grid, tune_cores = 1L)
+  expect_identical(b$megb_model$tune$chosen, 1L)
+  expect_identical(a$ind, b$ind)
+})
+
+test_that("tune and tune_cores are validated", {
+  cfg <- megb_bench_cfgs$log_ratio
+  expect_error(megb_bench_run(cfg, tune = NA), "tune must be TRUE or FALSE")
+  expect_error(megb_bench_run(cfg, tune_cores = 0), "tune_cores must be a whole number")
+})

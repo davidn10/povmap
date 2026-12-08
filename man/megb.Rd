@@ -44,6 +44,9 @@ megb(
   arcsin_backtransform = c("exact", "plain"),
   boot_area_var = c("legacy", "centred", "centred_mm"),
   boot_synthetic = FALSE,
+  tune = getOption("megb.tune", TRUE),
+  tune_grid = NULL,
+  tune_cores = NULL,
   ...
 )
 }
@@ -334,6 +337,30 @@ default) averages the last 5 iterates, \code{"last"} uses the final iterate and
 \code{"best"} the iterate with the highest log-likelihood. The leaves_only
 bootstrap builds on the fold models of the last iterate kept.}
 
+\item{tune}{logical. If \code{TRUE}, the xgboost parameters are first chosen
+by \code{fastmegb::megb_tune()}. It holds out folds of whole domains, refits the
+whole model without them, predicts them as unsampled domains and scores the
+predicted domain means against their direct means, over a grid of tree depth and
+\code{min_child_weight}. The parameters in \code{gradient_params} (or fastmegb's
+defaults) are the reference, and the default rule keeps them unless another
+setting is better by more than one standard error. The point fit, and every
+replicate of the bootstrap, then use the chosen parameters. Tuning is not
+repeated in the bootstrap, so the MSE does not include the uncertainty of the
+choice. It costs about 120 extra fits with the default grid, run in parallel on
+\code{tune_cores} cores. The xgboost engine only, and it needs a fastmegb version
+with \code{megb_tune()}. Otherwise it is skipped with a message. The choice is
+returned in \code{megb_model$tune}. When not supplied, the default is taken from
+\code{getOption("megb.tune", TRUE)}.
+}
+
+\item{tune_grid}{the grid for \code{fastmegb::megb_tune()}. \code{NULL} (default)
+uses \code{fastmegb::megb_tune_grid()}.
+}
+
+\item{tune_cores}{number of cores for tuning. \code{NULL} (default) uses
+\code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
+than the machine has. The result does not depend on it.}
+
 \item{perturb_benchmark}{logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 bootstrap replicates are perturbed by the sampling error of the benchmark target,
 exactly as in \code{\link{xgb}}: after the bootstrap, a draw from
@@ -447,8 +474,8 @@ megb_model <- megb(
   pop_data = eusilcA_pop,
   domains  = "district",
   gradient_params = list(eta = 0.1, nrounds = 100, max_depth = 3, nthread = 1),
-  # few bootstrap replicates on one core keep the example fast
-  B = 5, bootstrap_cores = 1
+  # few bootstrap replicates on one core and no tuning keep the example fast
+  B = 5, bootstrap_cores = 1, tune = FALSE
 )
 
 estimators(megb_model, indicator = "Mean", MSE = TRUE, CV = TRUE)

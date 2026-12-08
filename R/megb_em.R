@@ -121,6 +121,9 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
                     em_tol           = NULL,
                     em_stop          = "plateau",
                     em_combine       = "average",
+                    tune             = FALSE,
+                    tune_grid        = NULL,
+                    tune_cores       = NULL,
                     ...) {
   # smp_weights_vec: numeric vector of observation weights for smp_data rows,
   # aligned to the same indexing as Y / X / smp_data. Forwarded to em_gb_lmm
@@ -185,6 +188,16 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     smp_data    <- cbind(smp_data[dom_name], as.data.frame(X_smp_mm))
     pop_data    <- cbind(pop_data[dom_name], as.data.frame(X_pop_mm))
     cov_names   <- colnames(X_smp_mm)
+  }
+
+  # Optional choice of the xgboost parameters by fastmegb::megb_tune(), on the same
+  # outcome, design matrix, domains, weights and EM settings as the point fit.
+  tune_result <- NULL
+  if (isTRUE(tune) && gbm_engine == "xgboost") {
+    tune_result <- .megb_tune_params(Y, X, smp_data[[dom_name]], smp_weights_vec, gradient_params,
+                                     cv_folds, early_stopping, cv_nfold, em_maxit, em_tol,
+                                     em_stop, em_combine, tune_grid, tune_cores, seed)
+    if (!is.null(tune_result)) gradient_params <- tune_result$params
   }
 
   model <- .megb_point_fit(
@@ -288,6 +301,7 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
     mse_estimated <- NULL
   }
 
+  model$tune <- tune_result
   res <- list(
     call          = call,
     Indicators    = mean_preds,
