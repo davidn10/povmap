@@ -1224,6 +1224,11 @@ megb <- function(fixed,
     ci_df <- merge(ci_df, ci_bench_renamed, by = "Domain", all.x = TRUE)
   }
 
+  # ── 9b'. Out-of-range warning ─────────────────────────────────────────────────
+  # Under transformation "no", an outcome that lies in [0, 1] is treated as a proportion. Estimates outside [0, 1]
+  # are reported in a warning and left unchanged.
+  if (transformation == "no") .megb_warn_out_of_range(ind, fwk$Y_smp)
+
   # ── 9c. Bootstrap diagnostics ────────────────────────────────────────────────
   # Surface boot_ran_eff_sd / boot_error_sd alongside their non-bootstrap
   # counterparts so the caller can diagnose pathologies like "the EM in each
