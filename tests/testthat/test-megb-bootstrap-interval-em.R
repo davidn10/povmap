@@ -90,7 +90,7 @@ test_that("options(povmap.leaves_only.em = TRUE): replicates run the point fit's
   expect_equal(it, vapply(rec$em, `[[`, 0L, "it"))
   expect_true(all(it >= 1L & it <= 25L))
   for (e in rec$em) {
-    expect_equal(e$max_it, povmap:::.megb_em_max_iterations); expect_equal(e$tol, povmap:::.megb_em_error_tolerance)
+    expect_equal(e$max_it, povmap:::.megb_em_max_iterations); expect_null(e$tol)   # em_tol = NULL: .megb_leaf_em uses .megb_em_error_tolerance
     expect_length(e$targets, e$it)                                 # one fold refresh per iteration
     for (t in e$targets) {
       d <- e$y - t                                                 # y* minus the target: the random effect,

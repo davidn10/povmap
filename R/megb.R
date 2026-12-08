@@ -37,8 +37,8 @@
 #' @param mse logical. If \code{TRUE} (default), runs the parametric bootstrap
 #'   to quantify uncertainty. The form of the resulting summary is controlled
 #'   by \code{mse_type}.
-#'   The EM loop runs to convergence (relative log-likelihood change <
-#'   1e-04) or for at most 25 iterations, whichever comes first. If
+#'   The EM loop runs until the stopping rule set by \code{em_stop} and
+#'   \code{em_tol} is met, or for at most \code{em_maxit} iterations. If
 #'   \eqn{\sigma_u} collapses toward zero, that typically reflects
 #'   identifiability between area-level covariates (which are constant
 #'   within an area, and so collinear with the area indicator) and the
