@@ -22,5 +22,6 @@ utils::globalVariables(c(
   ".max_iterations", ".error_tolerance", ".gbm_engine", ".smp_weights_vec",
   ".cv_folds", ".early_stopping", ".cv_nfold", ".fold_pred", ".smp_data", ".Y",
   ".predict_sampled", ".predict_unsampled", ".corrected_bt", ".pw_pop",
-  ".cell_orig", ".pw", ".benchmark_fn"
+  ".cell_orig", ".pw", ".benchmark_fn", ".em_stop", ".em_combine",
+  ".rep_seeds", ".estim_f", ".boots_sample"
 ))
