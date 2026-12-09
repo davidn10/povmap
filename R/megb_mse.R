@@ -24,7 +24,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      predict_sampled = "full",
                      predict_unsampled = "full",
                      bench_star = NULL,
-                     boot_area_var = "legacy",
+                     boot_area_var = "centred",
                      boot_synthetic = FALSE,
                      em_stop = "plateau",
                      em_combine = "average",
@@ -209,8 +209,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   if (!is.null(.de <- getOption("povmap.boot_area_var.diag_env")) && is.environment(.de)) {   # test hook, no effect when unset
     .de$gb_cf <- gb_cf; .de$gb_smp <- gb_smp; .de$Y <- Y; .de$dom <- as.character(smp_data[[dom_name]])
   }
-  .bam <- if (identical(boot_area_var, "legacy")) NULL else
-    c(list(mode = boot_area_var, n_pool = length(ran_obj$pool_res)), ran_obj$area_mm)
+  .bam <- c(list(mode = boot_area_var, n_pool = length(ran_obj$pool_res)), ran_obj$area_mm)
   ran_effs <- ran_obj$ran_effs
   gb_res   <- ran_obj$gb_res
   smp_data <- ran_obj$smp_data

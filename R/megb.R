@@ -11,20 +11,13 @@
 #' No sub-domain identifier is required: the EM algorithm handles the
 #' sample-to-population matching internally.
 #'
-#' Settings of the country work. The defaults of \code{boot_area_var} (\code{"legacy"})
-#' and \code{bench_target} (\code{"fixed"}) are kept so that earlier results can be
-#' reproduced. The country work sets both explicitly. The Ethiopia and Malawi scripts use
+#' Settings of the country work. The Ethiopia, Malawi, Nigeria and DRC runs use
 #' \code{boot_area_var = "centred"} and \code{bench_target = "truth"} with
-#' \code{benchmark_target_se}, as does the Nigeria and DRC configuration tested in
-#' test-megb-parallel-bootstrap.R. With
-#' \code{"legacy"}, each sampled area draws from its own residuals without centring
-#' them, so the area's mean residual enters every replicate as a fixed shift on top of
-#' the drawn area effect. \code{"centred"} removes that shift. With
-#' \code{"fixed"}, each replicate is raked to the observed target, so its benchmark
-#' group error is the observed target minus the simulated group truth. Its spread is
-#' that of the simulated truth, not the sampling error of the target. \code{"truth"}
+#' \code{benchmark_target_se}, the defaults since 9 Dec 2026. \code{"truth"}
 #' counts the sampling error of the target once, through \code{benchmark_target_se}, and
-#' gives no group error when the target is known exactly (a standard error of zero).
+#' gives no group error when the target is known exactly (a standard error of zero, with
+#' \code{allow_zero_benchmark_se = TRUE}). A benchmarked call with \code{mse = TRUE} must
+#' therefore supply \code{benchmark_target_se}, or set \code{bench_target = "fixed"}.
 #'
 #' @param fixed a two-sided linear formula describing the model. The dependent
 #'   variable is on the left of \code{~} and the predictors on the right,
@@ -61,19 +54,18 @@
 #'   comparing specifications with and without the area-level covariates
 #'   and by leave-areas-out cross-validation, rather than by truncating
 #'   the EM loop.
-#' @param bench_target one of \code{"fixed"} (default), \code{"random"} or \code{"truth"}.
-#'   Controls how the benchmark target is treated *inside the bootstrap*.
+#' @param bench_target one of \code{"truth"} (default) or \code{"fixed"}.
+#'   Controls how the benchmark target is treated *inside the bootstrap*. It matters only with a
+#'   \code{benchmark} and \code{mse = TRUE}. Until 9 Dec 2026 the default was \code{"fixed"}, and a third
+#'   option, \code{"random"}, recomputed the target from each replicate's resampled survey, which made the
+#'   benchmarked intervals too narrow. It was removed.
 #'   \describe{
 #'     \item{\code{"fixed"}}{rakes every replicate to the observed (province/level)
 #'       target, so the benchmarked MSE/CI is the spread of the estimate around the
-#'       realised truth at the observed target. This is the default and the choice
-#'       for benchmarking to an observed survey target.}
-#'     \item{\code{"random"}}{recomputes the target from each replicate's own resampled
-#'       survey, weighted by \code{benchmark_weights}. The benchmarked estimate then
-#'       tracks its own bootstrap mean and the level variance collapses, giving
-#'       too-narrow intervals. Only matters when \code{benchmark} is character
-#'       (internal, survey-derived benchmarking); for numeric or data.frame
-#'       benchmarks the target is a constant by construction.}
+#'       realised truth at the observed target. The benchmark group error of a replicate is the
+#'       observed target minus the simulated group truth, whose spread is that of the simulated truth,
+#'       not the sampling error of the target. \code{perturb_benchmark = TRUE} uses this setting
+#'       when \code{bench_target} is not given.}
 #'     \item{\code{"truth"}}{rakes replicate b to \eqn{T^*_{g,b} = \tau_{g,b} + \epsilon_{g,b}},
 #'       where \eqn{\tau_{g,b}} is the simulated truth of benchmark group g in that
 #'       replicate, aggregated from the domain truths with the population totals the
@@ -199,11 +191,12 @@
 #'   unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
 #'   bootstrap MSE of the synthetic prediction per area. Estimates, MSE and intervals are unchanged (bit for bit). Input of \code{megb_level_calibration()}.
 #' @param boot_area_var how the bootstrap world's area-level variance is built; one of
-#'   \code{"legacy"} (default), \code{"centred"} or \code{"centred_mm"}. Point estimates are the
+#'   \code{"centred"} (default) or \code{"centred_mm"}. Point estimates are the
 #'   same under every option; only the bootstrap (hence the MSE and the intervals) changes.
-#'   \code{"legacy"} reproduces the previous behaviour bit for bit: each sampled area redraws its own
-#'   residuals (rescaled globally to the fit's error SD), and the bootstrap area effects are drawn from
-#'   the rescaled EBLUPs. \code{"centred"}: the residual pool of each area is centred within the area
+#'   Until 9 Dec 2026 the default was \code{"legacy"}, in which each sampled area redrew its own
+#'   uncentred residuals, so the area's mean residual entered every replicate on top of the drawn
+#'   area effect. It was removed. The bootstrap area effects are drawn from the rescaled EBLUPs.
+#'   \code{"centred"}: the residual pool of each area is centred within the area
 #'   (mean over the area's sampled units, the weighted mean when \code{weightedBS = TRUE}) and scaled by
 #'   \eqn{\sqrt{n_i / (n_i - 1)}}; an area with a single sampled unit, and the unsampled areas, draw
 #'   from the pooled centred, scaled residuals of the areas with at least two units (single-unit areas
@@ -470,7 +463,7 @@ megb <- function(fixed,
                  mse              = TRUE,
                  mse_type         = c("var", "mse"),
                  bootstrap_refit  = c("leaves_only", "full", "lmm_only"),
-                 bench_target     = c("fixed", "random", "truth"),
+                 bench_target     = c("truth", "fixed"),
                  B                = 100,
                  bootstrap_cores  = 0,
                  conf_level       = 0.95,
@@ -498,7 +491,7 @@ megb <- function(fixed,
                  allow_zero_benchmark_se = FALSE,
                  arcsin_backtransform = c("exact", "plain"),
                  errors           = c("empirical", "normal"),
-                 boot_area_var = c("legacy", "centred", "centred_mm"),
+                 boot_area_var = c("centred", "centred_mm"),
                  boot_synthetic = FALSE,
                  ci_scale = c("original", "truncated", "logit"),
                  tune             = getOption("megb.tune", TRUE),
@@ -513,7 +506,16 @@ megb <- function(fixed,
   out_call        <- match.call()
   mse_type        <- match.arg(mse_type)
   bootstrap_refit <- match.arg(bootstrap_refit)
+  # perturb_benchmark draws the target error itself, so without an explicit bench_target it goes with "fixed".
+  bt_missing <- missing(bench_target)
+  if (bt_missing && isTRUE(perturb_benchmark)) bench_target <- "fixed"
   bench_target    <- match.arg(bench_target)
+  # The target matters only for a benchmarked bootstrap.
+  if (is.null(benchmark) || !isTRUE(mse)) {
+    if (!bt_missing && identical(bench_target, "truth"))
+      stop("bench_target = \"truth\" needs a benchmark, a benchmark_level and mse = TRUE.")
+    bench_target <- "fixed"
+  }
   arcsin_backtransform <- match.arg(arcsin_backtransform)
   errors          <- match.arg(errors)
   boot_area_var   <- match.arg(boot_area_var)
@@ -551,12 +553,12 @@ megb <- function(fixed,
   if (bench_target == "truth") {
     if (perturb_benchmark)
       stop("bench_target = \"truth\" already draws the target error (it replaces perturb_benchmark); set perturb_benchmark = FALSE.")
-    if (is.null(benchmark) || is.null(benchmark_level) || !mse)
-      stop("bench_target = \"truth\" needs a benchmark, a benchmark_level and mse = TRUE.")
+    if (is.null(benchmark_level))
+      stop("bench_target = \"truth\" (the default) needs a benchmark_level. Set bench_target = \"fixed\" to treat the target as known.")
     if (is.null(benchmark_target_se))
-      stop("bench_target = \"truth\" needs benchmark_target_se, a named vector of the standard errors of the benchmark targets, keyed by benchmark_level group.")
+      stop("bench_target = \"truth\" (the default) needs benchmark_target_se, a named vector of the standard errors of the benchmark targets, keyed by benchmark_level group. Use 0 for a target known exactly, with allow_zero_benchmark_se = TRUE.")
     if (is.null(pop_weights))
-      stop("bench_target = \"truth\" needs pop_weights: the simulated truth of a benchmark group is aggregated with the weights the benchmark uses.")
+      stop("bench_target = \"truth\" (the default) needs pop_weights: the simulated truth of a benchmark group is aggregated with the weights the benchmark uses.")
   }
   # Fold-model prediction (predict_sampled = "crossfit", predict_unsampled =
   # "foldmean"; the defaults from povmap 1.0.1) needs the xgboost engine, folds of
@@ -886,37 +888,16 @@ megb <- function(fixed,
     benchmark_fn <- function(est_orig, boot_smp_data, domain_labels) {
       if (missing(domain_labels) || is.null(domain_labels) || length(domain_labels) != length(est_orig))
         stop("benchmark_fn: domain_labels (one per element of est_orig) are required.")
-      # Branch order: explicit user-supplied target → precomputed fixed target
-      # (internal + bench_target="fixed") → recompute from bootstrap survey
-      # (random target).
-      # Random recompute MUST use the same survey-weighted mean as the point
-      # benchmark (benchmark_xgb_level uses w = framework$smp_weights). An
-      # unweighted mean would produce a different statistic and jitter far
-      # more than the weighted target under skewed survey weights, widening
-      # bench CIs spuriously.
+      # Branch order: the replicate's own target (bench_target = "truth") → explicit
+      # user-supplied target → precomputed fixed target (internal + bench_target = "fixed").
       bm_val <- if (!is.null(attr(boot_smp_data, "bm_target"))) {
         attr(boot_smp_data, "bm_target")   # bench_target = "truth": this replicate's own target
       } else if (is.numeric(.bm) || is.data.frame(.bm)) {
         .bm
       } else if (!is.null(.fixed_bm)) {
         .fixed_bm
-      } else if (is.null(.bm_level)) {
-        w_obs <- if (!is.null(.bm_w_var)) boot_smp_data[[.bm_w_var]]
-                 else rep(1, nrow(boot_smp_data))
-        y_bt  <- .corr_bt(boot_smp_data$y_star)
-        c(Mean = sum(y_bt * w_obs) / sum(w_obs))
       } else {
-        y_bt  <- .corr_bt(boot_smp_data$y_star)
-        grp   <- boot_smp_data[[.bm_level]]
-        w_obs <- if (!is.null(.bm_w_var)) boot_smp_data[[.bm_w_var]]
-                 else rep(1, length(y_bt))
-        lev_means <- tapply(seq_along(y_bt), grp, function(idx)
-          sum(y_bt[idx] * w_obs[idx]) / sum(w_obs[idx]))
-        df <- data.frame(as.character(names(lev_means)),
-                         as.numeric(lev_means),
-                         stringsAsFactors = FALSE)
-        names(df) <- c(.bm_level, "Mean")
-        df
+        stop("benchmark_fn: no benchmark target for the replicate.")
       }
       # benchmark_xgb_level discards non-numeric benchmark inputs and instead
       # recomputes from framework$smp_data (because of an `if (!is.numeric)`
@@ -1378,8 +1359,8 @@ megb <- function(fixed,
       boot_ran_eff_sd_q  = qsum(mse_estimated$boot_ran_eff_sd_boot),
       boot_error_sd_q    = qsum(mse_estimated$boot_error_sd)
     )
-    # boot_area_var != "legacy": mode, the moment estimator sigma_b2(MM) and the pool sizes (absent for "legacy")
-    if (!identical(boot_area_var, "legacy")) boot_diag$boot_area_var <- mse_estimated$boot_area_mm
+    # boot_area_var: mode, the moment estimator sigma_b2(MM) and the pool sizes
+    boot_diag$boot_area_var <- mse_estimated$boot_area_mm
     # boot_synthetic = TRUE: the point fit's synthetic area prediction, the replicates' (reporting scale, unbenchmarked), their truth and the MSE of the
     # synthetic prediction per area; the input of megb_level_calibration() (MEGB_BOOT_FIX_PREREG_v8_final.md, option A)
     if (boot_synthetic && !is.null(mse_estimated$synth_boot_orig)) {

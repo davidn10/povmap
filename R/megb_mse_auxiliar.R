@@ -106,7 +106,7 @@ sample_select <- function(pop, smp, dom_name) {
 #
 ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
                      cov_names = cov_names, model, weights = NULL,
-                     boot_area_var = "legacy", gb_smp = NULL, weightedBS = FALSE) {
+                     boot_area_var = "centred", gb_smp = NULL, weightedBS = FALSE) {
   # weights: numeric vector aligned to rows of smp_data. When supplied,
   # gb_res rescaling uses weighted SD and weighted-mean centering so the
   # residual pool is properly normalised under the survey design.
@@ -163,13 +163,15 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
     as.numeric(tapply(weights, smp_data[[dom_name]], sum)[as.character(unique(smp_data[[dom_name]]))])
     else NULL
 
-  # ── boot_area_var != "legacy" (MEGB_BOOT_FIX_PREREG_v4.md) ───────────────────
+  # ── boot_area_var (MEGB_BOOT_FIX_PREREG_v4.md) ───────────────────────────────
   # `residuals_gb` (above) = Y - unit_pred_smp, on the transformed scale of the fit. With
   # predict_sampled = "crossfit" (mse_megb) unit_pred_smp = cross-fitted booster prediction (the fold
   # model that held the area out) + the area BLUP; otherwise the in-sample booster fit + BLUP.
-  # The legacy block above is computed first and is not touched, so "legacy" is the
-  # previous behaviour bit for bit. No random numbers are drawn here.
-  if (!identical(boot_area_var, "legacy")) {
+  # The block above gives the rescaled area effects that "centred" starts from. Until 9 Dec 2026 its
+  # uncentred residual pool was the default bootstrap world ("legacy"). No random numbers are drawn here.
+  if (!(boot_area_var %in% c("centred", "centred_mm")))
+    stop("boot_area_var must be \"centred\" or \"centred_mm\".")
+  {
     out <- .megb_boot_area_var(boot_area_var, residuals_gb, Y, gb_smp, smp_data, dom_name,
                                error_sd, weights, weightedBS, ran_effs, ran_eff_sd = model$ran_eff_sd)
     gb_res   <- out$gb_res
@@ -179,10 +181,6 @@ ran_comp <- function(unit_pred_smp, smp_data, Y, dom_name, error_sd,
                 area_w = area_w_out, pool_res = out$pool_res, pool_w = out$pool_w,
                 area_mm = out$area_mm))
   }
-
-  smp_data_tmp$gb_res <- gb_res
-  list(gb_res = gb_res, ran_effs = ran_effs, smp_data = smp_data_tmp,
-       area_w = area_w_out)
 }
 
 # Split of the moment total sb2 into the district (state) part and the independent area part (see the comment at its call). cap = options(povmap.boot_area_var.district_cap), the

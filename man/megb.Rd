@@ -15,7 +15,7 @@ megb(
   mse = TRUE,
   mse_type = c("var", "mse"),
   bootstrap_refit = c("leaves_only", "full", "lmm_only"),
-  bench_target = c("fixed", "random", "truth"),
+  bench_target = c("truth", "fixed"),
   B = 100,
   bootstrap_cores = 0,
   conf_level = 0.95,
@@ -43,7 +43,7 @@ megb(
   allow_zero_benchmark_se = FALSE,
   arcsin_backtransform = c("exact", "plain"),
   errors = c("empirical", "normal"),
-  boot_area_var = c("legacy", "centred", "centred_mm"),
+  boot_area_var = c("centred", "centred_mm"),
   boot_synthetic = FALSE,
   ci_scale = c("original", "truncated", "logit"),
   tune = getOption("megb.tune", TRUE),
@@ -129,9 +129,11 @@ unsampled area, unbenchmarked, on the reporting scale), the same prediction of e
 bootstrap MSE of the synthetic prediction per area. Estimates, MSE and intervals are unchanged (bit for bit). Input of \code{megb_level_calibration()}.}
 
 \item{boot_area_var}{how the bootstrap world's area-level variance is built; one of
-\code{"legacy"} (default), \code{"centred"} or \code{"centred_mm"}. Point estimates are the same under
-every option; only the bootstrap (hence the MSE and the intervals) changes. \code{"legacy"}
-reproduces the previous behaviour. \code{"centred"}: the residual pool of each area is centred within
+\code{"centred"} (default) or \code{"centred_mm"}. Point estimates are the same under
+every option; only the bootstrap (hence the MSE and the intervals) changes. Until 9 Dec 2026 the
+default was \code{"legacy"}, in which each sampled area redrew its own uncentred residuals, so the
+area's mean residual entered every replicate on top of the drawn area effect. It was removed. The
+bootstrap area effects are drawn from the rescaled EBLUPs. \code{"centred"}: the residual pool of each area is centred within
 the area (weighted mean when \code{weightedBS = TRUE}) and scaled by \eqn{\sqrt{n_i/(n_i-1)}}; areas
 with a single sampled unit and unsampled areas draw from the pooled residuals of the areas with at
 least two units. \code{"centred_mm"}: \code{"centred"} plus bootstrap area effects drawn, with
@@ -176,19 +178,18 @@ holds for low-dimensional linear FE models but \emph{not} for boosted
 trees, where it typically understates SE by an order of magnitude. Use
 only if you explicitly want the classical-EBLUP variance decomposition.}
 
-\item{bench_target}{one of \code{"fixed"} (default), \code{"random"} or \code{"truth"}.
-Controls how the benchmark target is treated *inside the bootstrap*.
+\item{bench_target}{one of \code{"truth"} (default) or \code{"fixed"}.
+Controls how the benchmark target is treated *inside the bootstrap*. It matters only with a
+\code{benchmark} and \code{mse = TRUE}. Until 9 Dec 2026 the default was \code{"fixed"}, and a third
+option, \code{"random"}, recomputed the target from each replicate's resampled survey, which made the
+benchmarked intervals too narrow. It was removed.
 \describe{
   \item{\code{"fixed"}}{rakes every replicate to the observed (province/level)
     target, so the benchmarked MSE/CI is the spread of the estimate around the
-    realised truth at the observed target. This is the default and the choice
-    for benchmarking to an observed survey target.}
-  \item{\code{"random"}}{recomputes the target from each replicate's own resampled
-    survey, weighted by \code{benchmark_weights}. The benchmarked estimate then
-    tracks its own bootstrap mean and the level variance collapses, giving
-    too-narrow intervals. Only matters when \code{benchmark} is character
-    (internal, survey-derived benchmarking); for numeric or data.frame
-    benchmarks the target is a constant by construction.}
+    realised truth at the observed target. The benchmark group error of a replicate is the
+    observed target minus the simulated group truth, whose spread is that of the simulated truth,
+    not the sampling error of the target. \code{perturb_benchmark = TRUE} uses this setting
+    when \code{bench_target} is not given.}
   \item{\code{"truth"}}{rakes replicate b to \eqn{T^*_{g,b} = \tau_{g,b} + \epsilon_{g,b}},
     where \eqn{\tau_{g,b}} is the simulated truth of benchmark group g in that
     replicate, aggregated from the domain truths with the population totals the
@@ -502,20 +503,13 @@ models area-level random effects explicitly through a linear mixed model.
 No sub-domain identifier is required: the EM algorithm handles the
 sample-to-population matching internally.
 
-Settings of the country work. The defaults of \code{boot_area_var} (\code{"legacy"})
-and \code{bench_target} (\code{"fixed"}) are kept so that earlier results can be
-reproduced. The country work sets both explicitly. The Ethiopia and Malawi scripts use
+Settings of the country work. The Ethiopia, Malawi, Nigeria and DRC runs use
 \code{boot_area_var = "centred"} and \code{bench_target = "truth"} with
-\code{benchmark_target_se}, as does the Nigeria and DRC configuration tested in
-test-megb-parallel-bootstrap.R. With
-\code{"legacy"}, each sampled area draws from its own residuals without centring
-them, so the area's mean residual enters every replicate as a fixed shift on top of
-the drawn area effect. \code{"centred"} removes that shift. With
-\code{"fixed"}, each replicate is raked to the observed target, so its benchmark
-group error is the observed target minus the simulated group truth. Its spread is
-that of the simulated truth, not the sampling error of the target. \code{"truth"}
+\code{benchmark_target_se}, the defaults since 9 Dec 2026. \code{"truth"}
 counts the sampling error of the target once, through \code{benchmark_target_se}, and
-gives no group error when the target is known exactly (a standard error of zero).
+gives no group error when the target is known exactly (a standard error of zero, with
+\code{allow_zero_benchmark_se = TRUE}). A benchmarked call with \code{mse = TRUE} must
+therefore supply \code{benchmark_target_se}, or set \code{bench_target = "fixed"}.
 }
 \examples{
 \donttest{
