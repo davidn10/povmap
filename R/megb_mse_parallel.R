@@ -123,7 +123,7 @@
          "
 Set R_LIBS / R_PROFILE_USER so that the workers see the same library first.", call. = FALSE)
   }
-  assign("S", S, envir = .megb_par_env)
+  assign("S", if (is.raw(S)) unserialize(S) else S, envir = .megb_par_env)
   invisible(NULL)
 }
 .megb_par_run  <- function(i) .megb_leaf_rep(i, get("S", envir = .megb_par_env))
@@ -151,7 +151,9 @@ Set R_LIBS / R_PROFILE_USER so that the workers see the same library first.", ca
     message("leaves_only bootstrap, MB sent to each worker: ", paste(names(S), round(vapply(S, function(x) length(serialize(x, NULL)), 0) / 1e6, 1), collapse = ", "))
   cl <- .megb_make_cluster(cores)
   on.exit(parallel::stopCluster(cl), add = TRUE)
-  parallel::clusterCall(cl, .megb_par_init, S, .megb_pkg_id())
+  # S goes as one raw vector, serialised once here. Sending the list itself made R serialise it again for every worker
+  # straight into the socket, which crashed (segfault in serialize()) in a cloud build with xgboost 3.1.2.
+  parallel::clusterCall(cl, .megb_par_init, serialize(S, NULL), .megb_pkg_id())
   # An error that the replicate does not catch stops the whole call here, as it stops the sequential loop; the error text comes from the worker.
   res <- parallel::parLapplyLB(cl, seq_len(B), .megb_par_run, chunk.size = 2L)
   failed <- vapply(res, function(r) is.null(r$Mean_boot), NA)
