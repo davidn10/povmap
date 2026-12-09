@@ -197,7 +197,10 @@ Controls how the benchmark target is treated *inside the bootstrap*.
 Defaults to \code{100}.}
 
 \item{bootstrap_cores}{number of cores for parallel bootstrap. \code{0} or
-\code{1} runs sequentially. Defaults to \code{0}.}
+\code{1} runs sequentially. Defaults to \code{0}. For the same \code{seed}, the
+results do not depend on it, with every \code{bootstrap_refit}. Nor do they depend
+on the number of xgboost threads (\code{gradient_params$nthread}) in the tests of
+fastmegb.}
 
 \item{conf_level}{confidence level for the confidence interval. Defaults to
 \code{0.95}.}

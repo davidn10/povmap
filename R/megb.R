@@ -233,7 +233,10 @@
 #' @param B number of parametric bootstrap iterations for MSE estimation.
 #'   Defaults to \code{100}.
 #' @param bootstrap_cores number of cores for parallel bootstrap. \code{0} or
-#'   \code{1} runs sequentially. Defaults to \code{0}.
+#'   \code{1} runs sequentially. Defaults to \code{0}. For the same \code{seed}, the
+#'   results do not depend on it, with every \code{bootstrap_refit}. Nor do they depend
+#'   on the number of xgboost threads (\code{gradient_params$nthread}) in the tests of
+#'   fastmegb.
 #' @param conf_level confidence level for the confidence interval. Defaults to
 #'   \code{0.95}.
 #' @param gradient_params named list of gradient boosting hyperparameters passed
