@@ -341,7 +341,9 @@ boosting the rule is often not met and the fit runs to \code{em_maxit}; check th
 \code{1e-04} on the relative change elsewhere (the lightgbm and catboost
 engines and the EM of the leaves_only bootstrap). Newer fastmegb versions
 compare the change per observation, \eqn{|\ell_k - \ell_{k-1}| / n}, with a
-default of \code{1e-05}. Earlier versions compare the relative change
+default of \code{1e-05}. From fastmegb's 9 Dec 2026 version, the change compares the
+mean log-likelihood of two windows of \code{patience} (5) iterations, because the
+log-likelihood moves around a level rather than settling. Earlier versions compare the relative change
 \eqn{|(\ell_k - \ell_{k-1}) / \ell_{k-1}|}. A number is passed on as it is,
 so its meaning depends on the installed fastmegb version.}
 
