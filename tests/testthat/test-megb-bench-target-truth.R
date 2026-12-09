@@ -179,7 +179,11 @@ test_that("arcsin_backtransform = 'exact' is the default; 'plain' equals REStat'
     f0 <- orig(sigma2_e, transformation, ls_lambda); if (!identical(transformation, "arcsin")) return(f0)
     g <- function(hat_t, re_var = 0) arcsin_transform_back(hat_t); attr(g, "uses_re_var") <- FALSE
     environment(g) <- list2env(list(), parent = asNamespace("povmap")); g }
-  r <- testthat::with_mocked_bindings(megb_bench_run(cfg), .megb_make_corrected_bt = restat, .package = "povmap")
+  # REStat's build had no smearing. Under errors = "empirical" (the default since Dec 8) the point estimate does not go through the factory,
+  # so the override is reproduced under errors = "normal"; "plain" takes precedence over errors, so p needs no such argument.
+  r <- testthat::with_mocked_bindings(megb_bench_run(cfg, errors = "normal"), .megb_make_corrected_bt = restat, .package = "povmap")
+  pn <- megb_bench_run(cfg, arcsin_backtransform = "plain", errors = "normal")
+  expect_identical(p$ind, pn$ind); expect_identical(p$CI, pn$CI)
   expect_identical(p$ind, r$ind); expect_identical(p$CI, r$CI); expect_identical(p$var, r$var)
   expect_identical(p$ind_bench, r$ind_bench); expect_identical(p$CI_bench, r$CI_bench)
 })
