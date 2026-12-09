@@ -133,11 +133,21 @@ test_that("truth target: full refit with cpus = 2 has the same draws and points 
   expect_identical(a$benchmark_target_draws, b$benchmark_target_draws); expect_identical(a$ind$Mean_bench, b$ind$Mean_bench)
 })
 
-test_that("the default (no bench_target) is bench_target = \"fixed\", and the result then has no truth-target elements", {
+test_that("the default is bench_target = \"truth\"; \"fixed\" has no truth-target elements; perturb_benchmark uses \"fixed\"", {
   cfg <- megb_bench_cfgs$log_ratio
-  a <- megb_bench_run(cfg); b <- megb_bench_run(cfg, bench_target = "fixed")
-  expect_identical(a$ind, b$ind); expect_identical(a$CI, b$CI); expect_identical(a$var, b$var)
-  expect_null(a$benchmark_target_draws); expect_null(a$bench_target)
+  se <- c(A = 0.02, B = 0.03, C = 0.04)
+  d <- megb_bench_run(cfg, bench_target = NULL, benchmark_target_se = se)     # NULL drops the helper's "fixed": megb()'s default
+  t <- megb_bench_run(cfg, bench_target = "truth", benchmark_target_se = se)
+  expect_identical(d$ind, t$ind); expect_identical(d$CI, t$CI); expect_identical(d$var, t$var); expect_identical(d$bench_target, "truth")
+  expect_error(megb_bench_run(cfg, bench_target = NULL), "the default\\) needs benchmark_target_se")
+  f <- megb_bench_run(cfg)
+  expect_null(f$benchmark_target_draws); expect_null(f$bench_target)
+  p <- megb_bench_run(cfg, bench_target = NULL, perturb_benchmark = TRUE, benchmark_target_se = se)
+  expect_null(p$bench_target); expect_false(is.null(p$benchmark_perturbation))
+  # without a benchmark, or without mse, the target plays no part and nothing is required
+  n <- megb_bench_run(cfg, bench_target = NULL, benchmark = NULL, benchmark_level = NULL)
+  expect_null(n$bench_target)
+  expect_error(megb_bench_run(cfg, bench_target = "random"), "should be one of")
 })
 
 # ---- arcsin_backtransform ----------------------------------------------------------------------------------------

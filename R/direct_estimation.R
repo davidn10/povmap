@@ -124,6 +124,14 @@
 #' \code{Mean}, \code{Head_Count} and \code{Poverty_Gap}. Defaults to
 #' \code{NULL}. In this case, such cells get a variance of zero with a
 #' warning.
+#' @param fpc a character string with the name of a numeric variable in
+#' \code{smp_data} for the finite population correction of the linearized
+#' variance. It holds, for each household, either the number of PSUs in the
+#' population of its domain by stratum cell, or the share of those PSUs that
+#' were sampled. Values above one are read as numbers of PSUs, and values of at
+#' most one as shares. It must be constant within each cell and requires
+#' \code{cluster}. Defaults to \code{NULL}, in which case PSUs are treated as
+#' drawn with replacement. See Details.
 #' @param na.rm if \code{TRUE}, observations with \code{NA} values are deleted
 #' from the sample data. Defaults to \code{FALSE}.
 #' @return An object of class "direct", "emdi" that provides direct estimators
@@ -154,8 +162,9 @@
 #' The linearized variance treats each domain as a separate population. The
 #' threshold is treated as fixed. PSUs are treated as sampled with
 #' replacement within strata. This is the ultimate cluster approximation. No
-#' finite population correction is applied. Where a large share of the PSUs
-#' of an area is sampled, the variance is therefore overstated. In a
+#' finite population correction is applied unless \code{fpc} is given. Where
+#' a large share of the PSUs of an area is sampled, the variance is then
+#' overstated. In a
 #' simulation for Malawi, the overstatement was about 10 to 30 percent for
 #' areas with many PSUs.
 #'
@@ -274,7 +283,24 @@
 #' matches \code{survey::svyby} only when no model estimate is supplied. All
 #' linearized variances treat PSUs as drawn with replacement, so they
 #' overstate the variance where a large share of the PSUs of a domain is
-#' sampled.
+#' sampled, unless \code{fpc} is given.
+#'
+#' With \code{fpc}, the linearized variance of the mean, the head count ratio and
+#' the poverty gap uses the two stage estimator. Let f be the share of the PSUs
+#' of a cell that were sampled. A cell with two or more PSUs gets
+#' \eqn{(1 - f) V + f W}, where V is its variance with PSUs drawn with
+#' replacement and W its within PSU variance described above (Cochran, 1977,
+#' section 11.8). A single PSU cell, or a centered cell, gets
+#' \eqn{V_{hh} + (1 - f) B \sum_c a_c^2}. With f = 1, every PSU of the cell
+#' was sampled, and only the variance from sampling households within PSUs
+#' remains. If a cell has one household per PSU, W cannot be estimated and is
+#' set to zero. The pooled between PSU variance B is formed from the variances
+#' without the correction. With \code{lin_correction = "standard"} and
+#' \code{fpc}, every domain uses the cell level variance. Other indicators ignore
+#' \code{fpc}, with a message, and \code{var_method = "cluster_bootstrap"} ignores it
+#' with a warning. In a simulation with equal sized PSUs and 12 sampled households per
+#' PSU, the variance without the correction was 1.06 to 2.8 times the true
+#' variance as f rose from 0.1 to 1, and with it 0.98 to 1.13 times.
 #'
 #' The variance of a domain with two or three PSUs rests on one or two degrees
 #' of freedom. It is unbiased on average across domains but too noisy to use
@@ -289,6 +315,8 @@
 #' clustered samples it understates the variance, often by a factor close to the
 #' design effect.
 #' @references
+#' Cochran, W. G. (1977). Sampling Techniques, 3rd edition. Wiley,
+#' New York. \cr \cr
 #' Bell, R. M. and McCaffrey, D. F. (2002). Bias Reduction in Standard Errors
 #' for Linear Regression with Multi-Stage Samples. Survey Methodology, 28(2),
 #' 169-181. \cr \cr
@@ -368,7 +396,8 @@ direct <- function(y,
                    cr2_model = "equal",
                    smooth_min_psu = 20,
                    stratum_share = NULL,
-                   center = NULL){
+                   center = NULL,
+                   fpc = NULL){
 
   smp_data <- as.data.frame(smp_data)
 
@@ -390,7 +419,7 @@ direct <- function(y,
                smooth_correction = smooth_correction,
                cr2_model = cr2_model,
                smooth_min_psu = smooth_min_psu,
-               stratum_share = stratum_share, center = center)
+               stratum_share = stratum_share, center = center, fpc = fpc)
 
   var_method <- dir_resolve_var_method(var = var, var_method = var_method,
                                        HT = HT, cluster = cluster)
@@ -439,7 +468,7 @@ direct <- function(y,
                                   cr2_model = cr2_model,
                                   smooth_min_psu = smooth_min_psu,
                                   stratum_share = stratum_share,
-                                  center = center,
+                                  center = center, fpc = fpc,
                                   boot_type = boot_type, B = B, seed = seed,
                                   X_calib = X_calib, totals = totals)
     deff_info <- res$deff
@@ -569,6 +598,7 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                    cr2_model = "equal",
                                    smooth_min_psu = 20,
                                    stratum_share = NULL, center = NULL,
+                                   fpc = NULL,
                                    boot_type, B, seed, X_calib, totals) {
   smp <- framework$smp_data
   domain <- framework$smp_domains_vec
@@ -616,6 +646,26 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                              the sampled strata in ", sum(abs(tot - 1) > 1e-6),
                              " domain(s). They are used as given.")),
               call. = FALSE)
+    }
+  }
+
+  fpc_vec <- NULL
+  if (!is.null(fpc)) {
+    fpc_vec <- dir_fpc_fraction(smp[[fpc]], cells)
+    lin_ind <- vapply(framework$indicator_names, function(nm) {
+      !is.null(dir_linear_variable(nm, 1, 0))
+    }, logical(1))
+    if (var_method != "linearized") {
+      warning(strwrap(prefix = " ", initial = "",
+                      "The finite population correction (fpc) is applied only
+                      to the linearized variance. It is ignored with
+                      var_method = 'cluster_bootstrap'."), call. = FALSE)
+    } else if (!all(lin_ind)) {
+      message(strwrap(prefix = " ", initial = "",
+                      "The finite population correction (fpc) is applied to the
+                      variances of the mean, the head count ratio and the
+                      poverty gap. The variances of the other indicators do
+                      not use it."))
     }
   }
 
@@ -710,7 +760,8 @@ direct_cluster_wrapper <- function(framework, result_point, cluster, strata,
                                 cr2_model = cr2_model,
                                 smooth_min_psu = smooth_min_psu,
                                 stratum_share = share_vec,
-                                center = center_list),
+                                center = center_list,
+                                fpc = fpc_vec),
                 SIMPLIFY = FALSE)
   names(res) <- framework$indicator_names
 

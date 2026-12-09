@@ -27,7 +27,22 @@ direct_check <- function(y,
                          cr2_model = "equal",
                          smooth_min_psu = 20,
                          stratum_share = NULL,
-                         center = NULL) {
+                         center = NULL,
+                         fpc = NULL) {
+  if (!is.null(fpc)) {
+    if (!(is.character(fpc) && length(fpc) == 1 &&
+          fpc %in% colnames(smp_data))) {
+      stop(strwrap(prefix = " ", initial = "",
+                   "fpc must be NULL or the name of a variable in smp_data.
+                   See also help(direct)."))
+    }
+    if (is.null(cluster)) {
+      stop("fpc needs cluster. See also help(direct).")
+    }
+    if (!is.numeric(smp_data[[fpc]])) {
+      stop("fpc must name a numeric variable. See also help(direct).")
+    }
+  }
   if (!is.null(stratum_share) && !(is.character(stratum_share) &&
                                    length(stratum_share) == 1 &&
                                    stratum_share %in% colnames(smp_data))) {

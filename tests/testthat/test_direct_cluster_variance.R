@@ -486,3 +486,68 @@ test_that("The Horvitz-Thompson variance matches the Monte Carlo variance
   expect_gt(ratio, 0.85)
   expect_lt(ratio, 1.15)
 })
+
+test_that("The finite population correction gives the two stage variance", {
+  set.seed(11)
+  s <- sim_two_stage(D = 6, m = 5, n = 6)
+  base <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                                  cluster = "psu", threshold = 0))
+  # Domain d of sim_two_stage has 5 sampled PSUs. Population counts of 5 to 30 PSUs give f from 1 to 1/6.
+  M <- c(5, 8, 10, 15, 20, 30)
+  s$M <- M[as.integer(factor(s$dom))]
+  s$f <- 5 / s$M
+  a <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                               cluster = "psu", threshold = 0, fpc = "M"))
+  b <- suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                               cluster = "psu", threshold = 0, fpc = "f"))
+  expect_equal(a$MSE, b$MSE)                                     # counts and shares agree
+  f <- 5 / M
+  dom <- factor(s$dom)
+  for (ind in c("Mean", "Head_Count")) {
+    x <- if (ind == "Mean") s$y else as.numeric(s$y < 0)
+    W <- povmap:::dir_within_psu_var(x, s$w, dom, paste(s$dom, s$psu))[levels(dom)]
+    expect_equal(a$MSE[[ind]], (1 - f) * base$MSE[[ind]] + f * as.vector(W), info = ind)
+  }
+  # with every PSU sampled (f = 1), only the within PSU variance remains
+  expect_equal(a$MSE$Mean[1], as.vector(povmap:::dir_within_psu_var(s$y, s$w, dom, paste(s$dom, s$psu))[1]))
+  # other indicators ignore fpc, with a message
+  expect_message(suppressWarnings(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                                         cluster = "psu", threshold = 0, fpc = "M", B = 3,
+                                         custom_indicator = list(my_max = function(y, weights, threshold) max(y)))),
+                 "other indicators do")
+  # checks
+  s$bad <- s$M; s$bad[1] <- 99
+  expect_error(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                                       cluster = "psu", threshold = 0, fpc = "bad")), "constant")
+  s$few <- 3
+  expect_error(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                                       cluster = "psu", threshold = 0, fpc = "few")), "fewer population PSUs")
+  s$mix <- ifelse(s$dom == "d01", 0.5, 20)
+  expect_error(suppressMessages(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE,
+                                       cluster = "psu", threshold = 0, fpc = "mix")), "either")
+  expect_error(direct(y = "y", smp_data = s, smp_domains = "dom", weights = "w", var = TRUE, threshold = 0,
+                      fpc = "M"), "needs cluster")
+})
+
+test_that("The finite population correction is close to unbiased when most PSUs are sampled", {
+  set.seed(12)
+  M <- 8; m <- 6; Ni <- 60; nh <- 10
+  pop <- lapply(seq_len(M), function(c) rnorm(1, 0, 0.6) + rnorm(Ni))
+  R <- 400
+  est <- v0 <- v1 <- numeric(R)
+  dom <- factor(rep("A", m * nh))
+  cells <- NULL
+  for (r in seq_len(R)) {
+    cs <- sample.int(M, m)
+    y <- unlist(lapply(cs, function(c) pop[[c]][sample.int(Ni, nh)]))
+    psu <- rep(cs, each = nh)
+    w <- rep(M / m * Ni / nh, m * nh)
+    cells <- povmap:::dir_design_cells(dom, psu, NULL)
+    g <- data.frame(group = "all")
+    est[r] <- mean(y)
+    v0[r] <- povmap:::dir_cell_variance(y, w, dom, cells, g)$v
+    v1[r] <- povmap:::dir_cell_variance(y, w, dom, cells, g, fpc = rep(m / M, length(y)))$v
+  }
+  expect_gt(mean(v0) / var(est), 1.6)                  # without the correction, far too large
+  expect_lt(abs(mean(v1) / var(est) - 1), 0.15)        # with it, close to the true variance
+})

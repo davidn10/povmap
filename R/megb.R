@@ -11,6 +11,14 @@
 #' No sub-domain identifier is required: the EM algorithm handles the
 #' sample-to-population matching internally.
 #'
+#' Settings of the country work. The Ethiopia, Malawi, Nigeria and DRC runs use
+#' \code{boot_area_var = "centred"} and \code{bench_target = "truth"} with
+#' \code{benchmark_target_se}, the defaults since 9 Dec 2026. \code{"truth"}
+#' counts the sampling error of the target once, through \code{benchmark_target_se}, and
+#' gives no group error when the target is known exactly (a standard error of zero, with
+#' \code{allow_zero_benchmark_se = TRUE}). A benchmarked call with \code{mse = TRUE} must
+#' therefore supply \code{benchmark_target_se}, or set \code{bench_target = "fixed"}.
+#'
 #' @param fixed a two-sided linear formula describing the model. The dependent
 #'   variable is on the left of \code{~} and the predictors on the right,
 #'   separated by \code{+}. The domain identifier named in \code{domains} may
@@ -46,19 +54,18 @@
 #'   comparing specifications with and without the area-level covariates
 #'   and by leave-areas-out cross-validation, rather than by truncating
 #'   the EM loop.
-#' @param bench_target one of \code{"fixed"} (default), \code{"random"} or \code{"truth"}.
-#'   Controls how the benchmark target is treated *inside the bootstrap*.
+#' @param bench_target one of \code{"truth"} (default) or \code{"fixed"}.
+#'   Controls how the benchmark target is treated *inside the bootstrap*. It matters only with a
+#'   \code{benchmark} and \code{mse = TRUE}. Until 9 Dec 2026 the default was \code{"fixed"}, and a third
+#'   option, \code{"random"}, recomputed the target from each replicate's resampled survey, which made the
+#'   benchmarked intervals too narrow. It was removed.
 #'   \describe{
 #'     \item{\code{"fixed"}}{rakes every replicate to the observed (province/level)
 #'       target, so the benchmarked MSE/CI is the spread of the estimate around the
-#'       realised truth at the observed target. This is the default and the choice
-#'       for benchmarking to an observed survey target.}
-#'     \item{\code{"random"}}{recomputes the target from each replicate's own resampled
-#'       survey, weighted by \code{benchmark_weights}. The benchmarked estimate then
-#'       tracks its own bootstrap mean and the level variance collapses, giving
-#'       too-narrow intervals. Only matters when \code{benchmark} is character
-#'       (internal, survey-derived benchmarking); for numeric or data.frame
-#'       benchmarks the target is a constant by construction.}
+#'       realised truth at the observed target. The benchmark group error of a replicate is the
+#'       observed target minus the simulated group truth, whose spread is that of the simulated truth,
+#'       not the sampling error of the target. \code{perturb_benchmark = TRUE} uses this setting
+#'       when \code{bench_target} is not given.}
 #'     \item{\code{"truth"}}{rakes replicate b to \eqn{T^*_{g,b} = \tau_{g,b} + \epsilon_{g,b}},
 #'       where \eqn{\tau_{g,b}} is the simulated truth of benchmark group g in that
 #'       replicate, aggregated from the domain truths with the population totals the
@@ -89,7 +96,9 @@
 #'   \code{1e-04} on the relative change elsewhere (the lightgbm and catboost
 #'   engines and the EM of the leaves_only bootstrap). Newer fastmegb versions
 #'   compare the change per observation, \eqn{|\ell_k - \ell_{k-1}| / n}, with a
-#'   default of \code{1e-05}. Earlier versions compare the relative change
+#'   default of \code{1e-05}. From fastmegb's 9 Dec 2026 version, the change compares the
+#'   mean log-likelihood of two windows of \code{patience} (5) iterations, because the
+#'   log-likelihood moves around a level rather than settling. Earlier versions compare the relative change
 #'   \eqn{|(\ell_k - \ell_{k-1}) / \ell_{k-1}|}. A number is passed on as it is,
 #'   so its meaning depends on the installed fastmegb version.
 #' @param em_stop when the EM stops, besides \code{em_maxit}. \code{"plateau"} (the
@@ -164,16 +173,30 @@
 #'   draws normal errors, so its replicates keep the normal back-transformation, under which the two
 #'   settings agree in expectation. The setting has no effect for \code{"no"} and \code{"logistic"}, and
 #'   \code{arcsin_backtransform = "plain"} takes precedence.
+#' @param ci_scale how the interval is formed with \code{transformation = "no"}, one of
+#'   \code{"original"} (default), \code{"truncated"} or \code{"logit"}. With
+#'   \code{"no"} the interval is not bounded, and lower bounds of rates near zero can fall
+#'   below zero. \code{"truncated"} cuts the interval at 0 for a non-negative outcome and
+#'   at 1 for an outcome in [0, 1]. A truth cannot lie beyond those bounds, so coverage is
+#'   unchanged and only the reported interval is shorter. \code{"logit"} (outcome in
+#'   [0, 1], \code{mse_type = "var"}) forms the basic bootstrap interval from the
+#'   errors on the logit scale, \eqn{logit(\hat\theta^*) - logit(\theta^*)}, with
+#'   values clamped to [1e-4, 1 - 1e-4], and maps it back. It stays inside (0, 1) and is
+#'   asymmetric near the bounds. Its coverage can differ from the original interval and
+#'   has not yet been checked against a known truth. The estimates and \code{var} do not
+#'   change. The bounded transformations already clamp their intervals, and the option
+#'   has no effect for them.
 #' @param boot_synthetic logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
 #'   \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an
 #'   unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
 #'   bootstrap MSE of the synthetic prediction per area. Estimates, MSE and intervals are unchanged (bit for bit). Input of \code{megb_level_calibration()}.
 #' @param boot_area_var how the bootstrap world's area-level variance is built; one of
-#'   \code{"legacy"} (default), \code{"centred"} or \code{"centred_mm"}. Point estimates are the
+#'   \code{"centred"} (default) or \code{"centred_mm"}. Point estimates are the
 #'   same under every option; only the bootstrap (hence the MSE and the intervals) changes.
-#'   \code{"legacy"} reproduces the previous behaviour bit for bit: each sampled area redraws its own
-#'   residuals (rescaled globally to the fit's error SD), and the bootstrap area effects are drawn from
-#'   the rescaled EBLUPs. \code{"centred"}: the residual pool of each area is centred within the area
+#'   Until 9 Dec 2026 the default was \code{"legacy"}, in which each sampled area redrew its own
+#'   uncentred residuals, so the area's mean residual entered every replicate on top of the drawn
+#'   area effect. It was removed. The bootstrap area effects are drawn from the rescaled EBLUPs.
+#'   \code{"centred"}: the residual pool of each area is centred within the area
 #'   (mean over the area's sampled units, the weighted mean when \code{weightedBS = TRUE}) and scaled by
 #'   \eqn{\sqrt{n_i / (n_i - 1)}}; an area with a single sampled unit, and the unsampled areas, draw
 #'   from the pooled centred, scaled residuals of the areas with at least two units (single-unit areas
@@ -233,7 +256,10 @@
 #' @param B number of parametric bootstrap iterations for MSE estimation.
 #'   Defaults to \code{100}.
 #' @param bootstrap_cores number of cores for parallel bootstrap. \code{0} or
-#'   \code{1} runs sequentially. Defaults to \code{0}.
+#'   \code{1} runs sequentially. Defaults to \code{0}. For the same \code{seed}, the
+#'   results do not depend on it, with every \code{bootstrap_refit}. Nor do they depend
+#'   on the number of xgboost threads (\code{gradient_params$nthread}) in the tests of
+#'   fastmegb.
 #' @param conf_level confidence level for the confidence interval. Defaults to
 #'   \code{0.95}.
 #' @param gradient_params named list of gradient boosting hyperparameters passed
@@ -377,6 +403,15 @@
 #'     \item{\code{out_call}}{the matched call.}
 #'     \item{\code{transformation}}{the transformation string.}
 #'     \item{\code{framework}}{internal framework list with domain metadata.}
+#'     \item{\code{boot_bias}}{data frame of the bootstrap bias of each area
+#'       (\code{Domain}, \code{Bias}, \code{Bias_se}, and \code{Bias_bench},
+#'       \code{Bias_bench_se} with a benchmark): the mean over the replicates of
+#'       the estimate minus its bootstrap truth, on the reporting scale, with its
+#'       Monte Carlo standard error. \code{mse_type = "var"} leaves the bias out
+#'       of \code{var} and \code{CI}, and \code{megb()} gives a message when
+#'       the squared bias exceeds a quarter of the variance in some areas.
+#'       \code{mse_type = "mse"} includes the squared bias. \code{NULL} if
+#'       \code{mse = FALSE}.}
 #'   }
 #'
 #' @seealso \code{\link{xgb}}, \code{\link{write.excel}},
@@ -428,7 +463,7 @@ megb <- function(fixed,
                  mse              = TRUE,
                  mse_type         = c("var", "mse"),
                  bootstrap_refit  = c("leaves_only", "full", "lmm_only"),
-                 bench_target     = c("fixed", "random", "truth"),
+                 bench_target     = c("truth", "fixed"),
                  B                = 100,
                  bootstrap_cores  = 0,
                  conf_level       = 0.95,
@@ -456,8 +491,9 @@ megb <- function(fixed,
                  allow_zero_benchmark_se = FALSE,
                  arcsin_backtransform = c("exact", "plain"),
                  errors           = c("empirical", "normal"),
-                 boot_area_var = c("legacy", "centred", "centred_mm"),
+                 boot_area_var = c("centred", "centred_mm"),
                  boot_synthetic = FALSE,
+                 ci_scale = c("original", "truncated", "logit"),
                  tune             = getOption("megb.tune", TRUE),
                  tune_grid        = NULL,
                  tune_cores       = NULL,
@@ -470,10 +506,22 @@ megb <- function(fixed,
   out_call        <- match.call()
   mse_type        <- match.arg(mse_type)
   bootstrap_refit <- match.arg(bootstrap_refit)
+  # perturb_benchmark draws the target error itself, so without an explicit bench_target it goes with "fixed".
+  bt_missing <- missing(bench_target)
+  if (bt_missing && isTRUE(perturb_benchmark)) bench_target <- "fixed"
   bench_target    <- match.arg(bench_target)
+  # The target matters only for a benchmarked bootstrap.
+  if (is.null(benchmark) || !isTRUE(mse)) {
+    if (!bt_missing && identical(bench_target, "truth"))
+      stop("bench_target = \"truth\" needs a benchmark, a benchmark_level and mse = TRUE.")
+    bench_target <- "fixed"
+  }
   arcsin_backtransform <- match.arg(arcsin_backtransform)
   errors          <- match.arg(errors)
   boot_area_var   <- match.arg(boot_area_var)
+  ci_scale        <- match.arg(ci_scale)
+  if (ci_scale == "logit" && match.arg(mse_type) != "var")
+    stop("ci_scale = \"logit\" needs mse_type = \"var\".")
   boot_synthetic  <- isTRUE(boot_synthetic)
   em_stop         <- match.arg(em_stop)
   em_combine      <- match.arg(em_combine)
@@ -505,12 +553,12 @@ megb <- function(fixed,
   if (bench_target == "truth") {
     if (perturb_benchmark)
       stop("bench_target = \"truth\" already draws the target error (it replaces perturb_benchmark); set perturb_benchmark = FALSE.")
-    if (is.null(benchmark) || is.null(benchmark_level) || !mse)
-      stop("bench_target = \"truth\" needs a benchmark, a benchmark_level and mse = TRUE.")
+    if (is.null(benchmark_level))
+      stop("bench_target = \"truth\" (the default) needs a benchmark_level. Set bench_target = \"fixed\" to treat the target as known.")
     if (is.null(benchmark_target_se))
-      stop("bench_target = \"truth\" needs benchmark_target_se, a named vector of the standard errors of the benchmark targets, keyed by benchmark_level group.")
+      stop("bench_target = \"truth\" (the default) needs benchmark_target_se, a named vector of the standard errors of the benchmark targets, keyed by benchmark_level group. Use 0 for a target known exactly, with allow_zero_benchmark_se = TRUE.")
     if (is.null(pop_weights))
-      stop("bench_target = \"truth\" needs pop_weights: the simulated truth of a benchmark group is aggregated with the weights the benchmark uses.")
+      stop("bench_target = \"truth\" (the default) needs pop_weights: the simulated truth of a benchmark group is aggregated with the weights the benchmark uses.")
   }
   # Fold-model prediction (predict_sampled = "crossfit", predict_unsampled =
   # "foldmean"; the defaults from povmap 1.0.1) needs the xgboost engine, folds of
@@ -840,37 +888,16 @@ megb <- function(fixed,
     benchmark_fn <- function(est_orig, boot_smp_data, domain_labels) {
       if (missing(domain_labels) || is.null(domain_labels) || length(domain_labels) != length(est_orig))
         stop("benchmark_fn: domain_labels (one per element of est_orig) are required.")
-      # Branch order: explicit user-supplied target → precomputed fixed target
-      # (internal + bench_target="fixed") → recompute from bootstrap survey
-      # (random target).
-      # Random recompute MUST use the same survey-weighted mean as the point
-      # benchmark (benchmark_xgb_level uses w = framework$smp_weights). An
-      # unweighted mean would produce a different statistic and jitter far
-      # more than the weighted target under skewed survey weights, widening
-      # bench CIs spuriously.
+      # Branch order: the replicate's own target (bench_target = "truth") → explicit
+      # user-supplied target → precomputed fixed target (internal + bench_target = "fixed").
       bm_val <- if (!is.null(attr(boot_smp_data, "bm_target"))) {
         attr(boot_smp_data, "bm_target")   # bench_target = "truth": this replicate's own target
       } else if (is.numeric(.bm) || is.data.frame(.bm)) {
         .bm
       } else if (!is.null(.fixed_bm)) {
         .fixed_bm
-      } else if (is.null(.bm_level)) {
-        w_obs <- if (!is.null(.bm_w_var)) boot_smp_data[[.bm_w_var]]
-                 else rep(1, nrow(boot_smp_data))
-        y_bt  <- .corr_bt(boot_smp_data$y_star)
-        c(Mean = sum(y_bt * w_obs) / sum(w_obs))
       } else {
-        y_bt  <- .corr_bt(boot_smp_data$y_star)
-        grp   <- boot_smp_data[[.bm_level]]
-        w_obs <- if (!is.null(.bm_w_var)) boot_smp_data[[.bm_w_var]]
-                 else rep(1, length(y_bt))
-        lev_means <- tapply(seq_along(y_bt), grp, function(idx)
-          sum(y_bt[idx] * w_obs[idx]) / sum(w_obs[idx]))
-        df <- data.frame(as.character(names(lev_means)),
-                         as.numeric(lev_means),
-                         stringsAsFactors = FALSE)
-        names(df) <- c(.bm_level, "Mean")
-        df
+        stop("benchmark_fn: no benchmark target for the replicate.")
       }
       # benchmark_xgb_level discards non-numeric benchmark inputs and instead
       # recomputes from framework$smp_data (because of an `if (!is.numeric)`
@@ -1074,6 +1101,31 @@ megb <- function(fixed,
 
     boot_domains <- as.character(mse_estimated$domains)
 
+    # ci_scale (transformation "no" only; the bounded transformations clamp as above). "truncated" cuts the
+    # interval at the bounds of the outcome: 0 and 1 for an outcome in [0, 1], 0 for a non-negative outcome.
+    # Truncation never moves a bound past a possible truth, so coverage is unchanged. "logit" forms the basic
+    # bootstrap interval from the errors on the logit scale, logit(estimate) - logit(truth), and maps it back.
+    y_obs <- fwk$Y_smp[is.finite(fwk$Y_smp)]
+    y_unit <- length(y_obs) > 0 && min(y_obs) >= 0 && max(y_obs) <= 1
+    if (ci_scale == "logit" && transformation == "no" && !y_unit)
+      stop("ci_scale = \"logit\" needs an outcome in [0, 1].")
+    if (ci_scale == "truncated" && transformation == "no") {
+      clamp_ci0 <- clamp_ci
+      clamp_ci <- function(df) {
+        df <- clamp_ci0(df)
+        if (length(y_obs) && min(y_obs) >= 0) df$Lower <- pmax(df$Lower, 0)
+        if (y_unit) df$Upper <- pmin(df$Upper, 1)
+        df
+      }
+    }
+    use_logit <- ci_scale == "logit" && transformation == "no"
+    logit_ci <- function(est, boot, truth, idx) {
+      eps <- 1e-4
+      lg <- function(p) stats::qlogis(pmin(pmax(p, eps), 1 - eps))
+      EL <- .megb_error_interval(lg(boot) - lg(truth), alpha)
+      list(Lower = stats::plogis(lg(est) - EL$q_hi[idx]), Upper = stats::plogis(lg(est) - EL$q_lo[idx]))
+    }
+
     if (mse_type == "var") {
 
       # ── 7a-var. Unbenchmarked: centred residuals of (boot - boot_truth) ──
@@ -1100,6 +1152,10 @@ megb <- function(fixed,
         Upper  = ind$Mean - EB$q_lo[idx],
         stringsAsFactors = FALSE
       )
+      if (use_logit) {
+        LC <- logit_ci(ind$Mean, tau_b_orig, truth_u, idx)
+        ci_df$Lower <- LC$Lower; ci_df$Upper <- LC$Upper
+      }
       ci_df <- clamp_ci(ci_df)
 
       # ── 7b-var. Benchmarked: var/quantiles of (boot_bench - boot_truth) ──
@@ -1125,6 +1181,10 @@ megb <- function(fixed,
             Upper  = ind_bench$Mean - EBb$q_lo[idx_b],
             stringsAsFactors = FALSE
           )
+          if (use_logit) {
+            LC <- logit_ci(ind_bench$Mean, tau_b_bench, truth_bench, idx_b)
+            ci_bench_df$Lower <- LC$Lower; ci_bench_df$Upper <- LC$Upper
+          }
           ci_bench_df <- clamp_ci(ci_bench_df)
         }
       }
@@ -1190,6 +1250,34 @@ megb <- function(fixed,
         ind_bench   <- data.frame(Domain = merged_b$Domain, Mean = merged_b$Mean,
                                   stringsAsFactors = FALSE)
       }
+    }
+  }
+
+  # Bootstrap bias of each area, the mean over the replicates of the estimate minus its bootstrap truth, on the
+  # reporting scale, with its Monte Carlo standard error. mse_type = "var" leaves it out of the variance and the
+  # interval (the errors are centred), mse_type = "mse" includes its square. Returned in either case.
+  boot_bias <- NULL
+  if (mse && !is.null(mse_estimated) && !is.null(mse_estimated$tau_b_orig) &&
+      !is.null(mse_estimated$tau_star_orig_unb)) {
+    bias_tab <- function(err) {
+      nb <- rowSums(is.finite(err))
+      data.frame(bias = rowMeans(err, na.rm = TRUE),
+                 se = apply(err, 1, stats::sd, na.rm = TRUE) / sqrt(pmax(nb, 1)))
+    }
+    bt <- bias_tab(mse_estimated$tau_b_orig - mse_estimated$tau_star_orig_unb)
+    boot_bias <- data.frame(Domain = as.character(mse_estimated$domains), Bias = bt$bias, Bias_se = bt$se,
+                            stringsAsFactors = FALSE)
+    if (!is.null(mse_estimated$tau_b_bench) && !is.null(mse_estimated$tau_star_orig_bench) &&
+        ncol(mse_estimated$tau_b_bench) > 0L) {
+      bb <- bias_tab(mse_estimated$tau_b_bench - mse_estimated$tau_star_orig_bench)
+      boot_bias$Bias_bench <- bb$bias; boot_bias$Bias_bench_se <- bb$se
+    }
+    if (!is.null(var_df)) {
+      v <- var_df$Mean[match(boot_bias$Domain, var_df$Domain)]
+      big <- is.finite(v) & v > 0 & boot_bias$Bias^2 > 0.25 * v
+      if (mse_type == "var" && any(big))
+        message(sprintf(paste0("Bootstrap bias: in %d of %d areas the squared bootstrap bias exceeds a quarter of the ",
+                               "reported variance, which leaves it out. See boot_bias."), sum(big), sum(is.finite(v))))
     }
   }
 
@@ -1271,8 +1359,8 @@ megb <- function(fixed,
       boot_ran_eff_sd_q  = qsum(mse_estimated$boot_ran_eff_sd_boot),
       boot_error_sd_q    = qsum(mse_estimated$boot_error_sd)
     )
-    # boot_area_var != "legacy": mode, the moment estimator sigma_b2(MM) and the pool sizes (absent for "legacy")
-    if (!identical(boot_area_var, "legacy")) boot_diag$boot_area_var <- mse_estimated$boot_area_mm
+    # boot_area_var: mode, the moment estimator sigma_b2(MM) and the pool sizes
+    boot_diag$boot_area_var <- mse_estimated$boot_area_mm
     # boot_synthetic = TRUE: the point fit's synthetic area prediction, the replicates' (reporting scale, unbenchmarked), their truth and the MSE of the
     # synthetic prediction per area; the input of megb_level_calibration() (MEGB_BOOT_FIX_PREREG_v8_final.md, option A)
     if (boot_synthetic && !is.null(mse_estimated$synth_boot_orig)) {
@@ -1320,7 +1408,8 @@ megb <- function(fixed,
     predict_sampled = predict_sampled,
     predict_unsampled = predict_unsampled,
     cv_nfold       = cv_nfold,
-    crossfit       = crossfit_out
+    crossfit       = crossfit_out,
+    boot_bias      = boot_bias
   )
 
   if (perturb_benchmark) {

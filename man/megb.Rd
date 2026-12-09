@@ -15,7 +15,7 @@ megb(
   mse = TRUE,
   mse_type = c("var", "mse"),
   bootstrap_refit = c("leaves_only", "full", "lmm_only"),
-  bench_target = c("fixed", "random", "truth"),
+  bench_target = c("truth", "fixed"),
   B = 100,
   bootstrap_cores = 0,
   conf_level = 0.95,
@@ -43,8 +43,9 @@ megb(
   allow_zero_benchmark_se = FALSE,
   arcsin_backtransform = c("exact", "plain"),
   errors = c("empirical", "normal"),
-  boot_area_var = c("legacy", "centred", "centred_mm"),
+  boot_area_var = c("centred", "centred_mm"),
   boot_synthetic = FALSE,
+  ci_scale = c("original", "truncated", "logit"),
   tune = getOption("megb.tune", TRUE),
   tune_grid = NULL,
   tune_cores = NULL,
@@ -108,15 +109,31 @@ benchmarked estimator — and uses a normal-approximation CI. \code{"mse"}
 is generally wider than \code{"var"} because it includes the irreducible
 variability of the random effect.}
 
+\item{ci_scale}{how the interval is formed with \code{transformation = "no"}, one of
+\code{"original"} (default), \code{"truncated"} or \code{"logit"}. With
+\code{"no"} the interval is not bounded, and lower bounds of rates near zero can fall
+below zero. \code{"truncated"} cuts the interval at 0 for a non-negative outcome and
+at 1 for an outcome in [0, 1]. A truth cannot lie beyond those bounds, so coverage is
+unchanged and only the reported interval is shorter. \code{"logit"} (outcome in
+[0, 1], \code{mse_type = "var"}) forms the basic bootstrap interval from the
+errors on the logit scale, \eqn{logit(\hat\theta^*) - logit(\theta^*)}, with
+values clamped to [1e-4, 1 - 1e-4], and maps it back. It stays inside (0, 1) and is
+asymmetric near the bounds. Its coverage can differ from the original interval and
+has not yet been checked against a known truth. The estimates and \code{var} do not
+change. The bounded transformations already clamp their intervals, and the option
+has no effect for them.}
+
 \item{boot_synthetic}{logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
 \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an
 unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
 bootstrap MSE of the synthetic prediction per area. Estimates, MSE and intervals are unchanged (bit for bit). Input of \code{megb_level_calibration()}.}
 
 \item{boot_area_var}{how the bootstrap world's area-level variance is built; one of
-\code{"legacy"} (default), \code{"centred"} or \code{"centred_mm"}. Point estimates are the same under
-every option; only the bootstrap (hence the MSE and the intervals) changes. \code{"legacy"}
-reproduces the previous behaviour. \code{"centred"}: the residual pool of each area is centred within
+\code{"centred"} (default) or \code{"centred_mm"}. Point estimates are the same under
+every option; only the bootstrap (hence the MSE and the intervals) changes. Until 9 Dec 2026 the
+default was \code{"legacy"}, in which each sampled area redrew its own uncentred residuals, so the
+area's mean residual entered every replicate on top of the drawn area effect. It was removed. The
+bootstrap area effects are drawn from the rescaled EBLUPs. \code{"centred"}: the residual pool of each area is centred within
 the area (weighted mean when \code{weightedBS = TRUE}) and scaled by \eqn{\sqrt{n_i/(n_i-1)}}; areas
 with a single sampled unit and unsampled areas draw from the pooled residuals of the areas with at
 least two units. \code{"centred_mm"}: \code{"centred"} plus bootstrap area effects drawn, with
@@ -161,19 +178,18 @@ holds for low-dimensional linear FE models but \emph{not} for boosted
 trees, where it typically understates SE by an order of magnitude. Use
 only if you explicitly want the classical-EBLUP variance decomposition.}
 
-\item{bench_target}{one of \code{"fixed"} (default), \code{"random"} or \code{"truth"}.
-Controls how the benchmark target is treated *inside the bootstrap*.
+\item{bench_target}{one of \code{"truth"} (default) or \code{"fixed"}.
+Controls how the benchmark target is treated *inside the bootstrap*. It matters only with a
+\code{benchmark} and \code{mse = TRUE}. Until 9 Dec 2026 the default was \code{"fixed"}, and a third
+option, \code{"random"}, recomputed the target from each replicate's resampled survey, which made the
+benchmarked intervals too narrow. It was removed.
 \describe{
   \item{\code{"fixed"}}{rakes every replicate to the observed (province/level)
     target, so the benchmarked MSE/CI is the spread of the estimate around the
-    realised truth at the observed target. This is the default and the choice
-    for benchmarking to an observed survey target.}
-  \item{\code{"random"}}{recomputes the target from each replicate's own resampled
-    survey, weighted by \code{benchmark_weights}. The benchmarked estimate then
-    tracks its own bootstrap mean and the level variance collapses, giving
-    too-narrow intervals. Only matters when \code{benchmark} is character
-    (internal, survey-derived benchmarking); for numeric or data.frame
-    benchmarks the target is a constant by construction.}
+    realised truth at the observed target. The benchmark group error of a replicate is the
+    observed target minus the simulated group truth, whose spread is that of the simulated truth,
+    not the sampling error of the target. \code{perturb_benchmark = TRUE} uses this setting
+    when \code{bench_target} is not given.}
   \item{\code{"truth"}}{rakes replicate b to \eqn{T^*_{g,b} = \tau_{g,b} + \epsilon_{g,b}},
     where \eqn{\tau_{g,b}} is the simulated truth of benchmark group g in that
     replicate, aggregated from the domain truths with the population totals the
@@ -197,7 +213,10 @@ Controls how the benchmark target is treated *inside the bootstrap*.
 Defaults to \code{100}.}
 
 \item{bootstrap_cores}{number of cores for parallel bootstrap. \code{0} or
-\code{1} runs sequentially. Defaults to \code{0}.}
+\code{1} runs sequentially. Defaults to \code{0}. For the same \code{seed}, the
+results do not depend on it, with every \code{bootstrap_refit}. Nor do they depend
+on the number of xgboost threads (\code{gradient_params$nthread}) in the tests of
+fastmegb.}
 
 \item{conf_level}{confidence level for the confidence interval. Defaults to
 \code{0.95}.}
@@ -323,7 +342,9 @@ boosting the rule is often not met and the fit runs to \code{em_maxit}; check th
 \code{1e-04} on the relative change elsewhere (the lightgbm and catboost
 engines and the EM of the leaves_only bootstrap). Newer fastmegb versions
 compare the change per observation, \eqn{|\ell_k - \ell_{k-1}| / n}, with a
-default of \code{1e-05}. Earlier versions compare the relative change
+default of \code{1e-05}. From fastmegb's 9 Dec 2026 version, the change compares the
+mean log-likelihood of two windows of \code{patience} (5) iterations, because the
+log-likelihood moves around a level rather than settling. Earlier versions compare the relative change
 \eqn{|(\ell_k - \ell_{k-1}) / \ell_{k-1}|}. A number is passed on as it is,
 so its meaning depends on the installed fastmegb version.}
 
@@ -458,6 +479,15 @@ An object of class \code{c("megb", "xgb", "povmap")} with elements:
     \item{\code{out_call}}{the matched call.}
     \item{\code{transformation}}{the transformation string.}
     \item{\code{framework}}{internal framework list with domain metadata.}
+    \item{\code{boot_bias}}{data frame of the bootstrap bias of each area
+      (\code{Domain}, \code{Bias}, \code{Bias_se}, and \code{Bias_bench},
+      \code{Bias_bench_se} with a benchmark): the mean over the replicates of
+      the estimate minus its bootstrap truth, on the reporting scale, with its
+      Monte Carlo standard error. \code{mse_type = "var"} leaves the bias out
+      of \code{var} and \code{CI}, and \code{megb()} gives a message when
+      the squared bias exceeds a quarter of the variance in some areas.
+      \code{mse_type = "mse"} includes the squared bias. \code{NULL} if
+      \code{mse = FALSE}.}
   }
 }
 \description{
@@ -472,6 +502,14 @@ Unlike \code{\link{xgb}}, MEGB operates directly at the unit level and
 models area-level random effects explicitly through a linear mixed model.
 No sub-domain identifier is required: the EM algorithm handles the
 sample-to-population matching internally.
+
+Settings of the country work. The Ethiopia, Malawi, Nigeria and DRC runs use
+\code{boot_area_var = "centred"} and \code{bench_target = "truth"} with
+\code{benchmark_target_se}, the defaults since 9 Dec 2026. \code{"truth"}
+counts the sampling error of the target once, through \code{benchmark_target_se}, and
+gives no group error when the target is known exactly (a standard error of zero, with
+\code{allow_zero_benchmark_se = TRUE}). A benchmarked call with \code{mse = TRUE} must
+therefore supply \code{benchmark_target_se}, or set \code{bench_target = "fixed"}.
 }
 \examples{
 \donttest{

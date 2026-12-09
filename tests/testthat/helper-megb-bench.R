@@ -12,7 +12,8 @@ megb_bench_data <- function() {
   list(smp = smp, pop = pop[, c("dom", "x1", "x2", "w", "reg")])
 }
 
-# cfg: list(f = formula, tr = transformation, bt = benchmark_type); `...` goes to megb() and overrides the defaults.
+# cfg: list(f = formula, tr = transformation, bt = benchmark_type); `...` goes to megb() and overrides the defaults. The
+# helper uses bench_target = "fixed", the target these tests were written for (megb()'s default is "truth" since 9 Dec 2026).
 megb_bench_run <- function(cfg, ...) {
   d <- megb_bench_data()
   y <- all.vars(cfg$f)[1]
@@ -22,9 +23,10 @@ megb_bench_run <- function(cfg, ...) {
   args <- list(fixed = cfg$f, smp_data = d$smp, pop_data = d$pop, pop_weights = "w", domains = "dom",
                transformation = cfg$tr, mse = TRUE, B = 6, bootstrap_refit = "lmm_only", na.rm = FALSE, seed = 5,
                gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 30),
-               benchmark = tgt, benchmark_type = cfg$bt, benchmark_level = "reg")
+               benchmark = tgt, benchmark_type = cfg$bt, benchmark_level = "reg", bench_target = "fixed")
   extra <- list(...)
   args[names(extra)] <- extra
+  args <- args[!vapply(args, is.null, NA)]     # an argument passed as NULL falls back to megb()'s default
   suppressMessages(suppressWarnings(do.call(megb, args)))
 }
 

@@ -24,7 +24,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      predict_sampled = "full",
                      predict_unsampled = "full",
                      bench_star = NULL,
-                     boot_area_var = "legacy",
+                     boot_area_var = "centred",
                      boot_synthetic = FALSE,
                      em_stop = "plateau",
                      em_combine = "average",
@@ -209,8 +209,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   if (!is.null(.de <- getOption("povmap.boot_area_var.diag_env")) && is.environment(.de)) {   # test hook, no effect when unset
     .de$gb_cf <- gb_cf; .de$gb_smp <- gb_smp; .de$Y <- Y; .de$dom <- as.character(smp_data[[dom_name]])
   }
-  .bam <- if (identical(boot_area_var, "legacy")) NULL else
-    c(list(mode = boot_area_var, n_pool = length(ran_obj$pool_res)), ran_obj$area_mm)
+  .bam <- c(list(mode = boot_area_var, n_pool = length(ran_obj$pool_res)), ran_obj$area_mm)
   ran_effs <- ran_obj$ran_effs
   gb_res   <- ran_obj$gb_res
   smp_data <- ran_obj$smp_data
@@ -848,11 +847,23 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     parent = getNamespace("povmap")
   )
 
+  # Each replicate refit gets its own seed, drawn once from `seed`, and runs
+  # under the Mersenne-Twister generator. The fits then draw the same random
+  # numbers (the cross-validation folds and any xgboost subsampling) in the
+  # sequential loop and on any number of workers, so the result does not
+  # depend on bootstrap_cores. Before 9 Dec 2026 the sequential loop used one
+  # continuing stream and the parallel path furrr's streams, so the two
+  # differed.
+  rep_seeds <- .megb_replicate_seeds(seed, B)
+  my_rep_f <- function(i) .megb_with_seed(.rep_seeds[i], .estim_f(.boots_sample[[i]]))
+  environment(my_rep_f) <- list2env(list(.rep_seeds = rep_seeds, .estim_f = my_estim_f,
+                                         .boots_sample = boots_sample),
+                                    parent = getNamespace("povmap"))
   if (is.null(bootstrap_cores) || bootstrap_cores <= 1) {
     boots_models <- vector("list", B)
     for (i in seq_len(B)) {
       message("Bootstrap iteration ", i, " of ", B)
-      boots_models[[i]] <- my_estim_f(boots_sample[[i]])
+      boots_models[[i]] <- my_rep_f(i)
     }
   } else {
     os_type <- Sys.info()[["sysname"]]
@@ -865,8 +876,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     options(future.globals.maxSize = 4 * 1024^3)  # 4 GiB: pop_data can be large
     tryCatch(
       boots_models <- furrr::future_map(
-        boots_sample, my_estim_f,
-        .options  = furrr::furrr_options(seed = seed),
+        seq_len(B), my_rep_f,
+        .options  = furrr::furrr_options(seed = TRUE),
         .progress = TRUE
       ),
       finally = {
@@ -986,4 +997,30 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     res$synth_boot_orig <- synth
   }
   res
+}
+
+
+# One seed per bootstrap replicate, drawn from `seed` on a stream of its own.
+# The caller's random number state is left unchanged. With seed = NULL the
+# seeds are drawn from the current state.
+.megb_replicate_seeds <- function(seed, B) {
+  if (is.null(seed)) return(sample.int(.Machine$integer.max, B))
+  .megb_with_seed(as.integer(seed) + 7919L, sample.int(.Machine$integer.max, B))
+}
+
+# Evaluates expr after set.seed(s) under R's default generators, and restores
+# the caller's generator kind and state afterwards. The default kinds are set
+# explicitly because a parallel worker may run under L'Ecuyer-CMRG.
+.megb_with_seed <- function(s, expr) {
+  kind <- RNGkind()
+  had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had) old <- get(".Random.seed", envir = globalenv())
+  on.exit({
+    RNGkind(kind[1], kind[2], kind[3])
+    if (had) assign(".Random.seed", old, envir = globalenv())
+    else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+      rm(".Random.seed", envir = globalenv())
+  }, add = TRUE)
+  set.seed(s, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+  expr
 }

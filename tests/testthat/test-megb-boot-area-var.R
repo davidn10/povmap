@@ -2,7 +2,7 @@
 testthat::skip_on_cran()
 testthat::skip_if_not_installed("fastmegb")
 
-# boot_area_var (MEGB_BOOT_FIX_PREREG_v3.md): "legacy" is the previous behaviour bit for bit; "centred" and "centred_mm" change only the bootstrap world.
+# boot_area_var (MEGB_BOOT_FIX_PREREG_v3.md): "centred" (the default since 9 Dec 2026) and "centred_mm" change only the bootstrap world. "legacy" was removed.
 .bav_data <- function(D = 30, n_pop = 20, n_smp = 8, seed = 7, single = TRUE) {
   set.seed(seed)
   pop <- data.frame(dom = factor(rep(sprintf("d%02d", 1:D), each = n_pop)),
@@ -79,17 +79,18 @@ test_that("block_sample: single-unit and unsampled areas draw from the pool; leg
 })
 
 ## ---- integration -----------------------------------------------------------------------------
-test_that("the three options give the same point estimates and legacy is the default", {
+test_that("the two options give the same point estimates and centred is the default", {
   skip_if_not_installed("xgboost"); M <- .bav_data()
-  f0 <- .bav_fit(M, "legacy"); f1 <- .bav_fit(M, "centred"); f2 <- .bav_fit(M, "centred_mm")
+  f1 <- .bav_fit(M, "centred"); f2 <- .bav_fit(M, "centred_mm")
   fd <- suppressMessages(suppressWarnings(povmap::megb(fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = "wt", pop_data = M$pop[, c("dom", "x1", "x2", "xm", "w")], pop_weights = "w",
     domains = "dom", transformation = "no", mse = TRUE, B = 4, na.rm = FALSE, seed = 5, cv_nfold = 5, weightedBS = FALSE, gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 60),
     predict_sampled = "crossfit", predict_unsampled = "foldmean")))
-  expect_identical(f1$ind$Mean, f0$ind$Mean); expect_identical(f2$ind$Mean, f0$ind$Mean)
-  expect_identical(fd$ind, f0$ind); expect_identical(fd$var, f0$var); expect_identical(fd$CI, f0$CI)       # default = legacy, bit for bit
-  expect_false(isTRUE(all.equal(f1$var$Mean, f0$var$Mean))); expect_false(isTRUE(all.equal(f2$var$Mean, f1$var$Mean)))   # the bootstrap does change
-  expect_null(f0$boot_diag$boot_area_var); expect_equal(f2$boot_diag$boot_area_var$mode, "centred_mm"); expect_true(is.finite(f2$boot_diag$boot_area_var$sigma_b2_mm))
-  expect_equal(f1$boot_diag$boot_area_var$n_pool, sum(table(M$smp$dom) >= 2) * 0 + sum(as.numeric(table(M$smp$dom))[as.numeric(table(M$smp$dom)) >= 2]))
+  expect_identical(f2$ind$Mean, f1$ind$Mean)
+  expect_identical(fd$ind, f1$ind); expect_identical(fd$var, f1$var); expect_identical(fd$CI, f1$CI)       # default = centred, bit for bit
+  expect_false(isTRUE(all.equal(f2$var$Mean, f1$var$Mean)))   # the bootstrap does change
+  expect_equal(f1$boot_diag$boot_area_var$mode, "centred"); expect_equal(f2$boot_diag$boot_area_var$mode, "centred_mm"); expect_true(is.finite(f2$boot_diag$boot_area_var$sigma_b2_mm))
+  expect_equal(f1$boot_diag$boot_area_var$n_pool, sum(as.numeric(table(M$smp$dom))[as.numeric(table(M$smp$dom)) >= 2]))
+  expect_error(.bav_fit(M, "legacy"), "should be one of")
 })
 
 test_that("the options also run with weightedBS and the full / lmm_only refits", {
@@ -102,21 +103,6 @@ test_that("the options also run with weightedBS and the full / lmm_only refits",
     }
     f <- .bav_fit(M, m, weightedBS = TRUE, bootstrap_refit = r, B = 2, ps = if (lm) "full" else "crossfit", pu = if (lm) "full" else "foldmean"); expect_true(all(is.finite(f$var$Mean[!is.na(f$var$Mean)])))
   }
-})
-
-# Since the fastmegb package does the fit, 1.0.7's EM is em_stop = "tolerance" with em_combine = "last". Its
-# random-effect step solves the same likelihood as lme4 to about 1e-10, so the match is to 1e-5, not bit for bit.
-test_that("legacy matches povmap 1.0.7 (tag xgb-convention-v0.6.5)", {
-  skip_if_not_installed("xgboost"); lib <- Sys.getenv("POVMAP_LIB_107", "D:/David/R/lib-povmap-9888899"); skip_if_not(dir.exists(file.path(lib, "povmap")), "povmap 1.0.7 library not available")
-  M <- .bav_data(); here <- .bav_fit(M, "legacy", B = 3, em_stop = "tolerance", em_combine = "last")
-  tf <- tempfile(fileext = ".rds"); sf <- tempfile(fileext = ".R"); saveRDS(M, tf)
-  writeLines(c(sprintf(".libPaths(c('%s', .libPaths()))", lib), "library(povmap); M <- readRDS(commandArgs(TRUE)[1])",
-    "f <- suppressMessages(suppressWarnings(megb(fixed = y ~ x1 + x2 + xm, smp_data = M$smp, smp_weights = 'wt', pop_data = M$pop[, c('dom','x1','x2','xm','w')], pop_weights = 'w', domains = 'dom', transformation = 'no', mse = TRUE, B = 3, na.rm = FALSE, seed = 5, cv_nfold = 5, gradient_params = list(eta = 0.3, max_depth = 3, subsample = 1, nrounds = 60), predict_sampled = 'crossfit', predict_unsampled = 'foldmean', bootstrap_refit = 'leaves_only', weightedBS = FALSE)))",
-    "saveRDS(list(ind = f$ind, var = f$var, CI = f$CI, bd = f$boot_diag, v = as.character(packageVersion('povmap'))), commandArgs(TRUE)[2])"), sf)
-  of <- tempfile(fileext = ".rds"); rs <- file.path(R.home("bin"), "Rscript"); system2(rs, c(sf, tf, of), stdout = FALSE, stderr = FALSE)
-  skip_if_not(file.exists(of), "could not run the 1.0.7 reference"); old <- readRDS(of); expect_equal(old$v, "1.0.7")
-  expect_equal(here$ind, old$ind, tolerance = 1e-5); expect_equal(here$var, old$var, tolerance = 1e-5); expect_equal(here$CI, old$CI, tolerance = 1e-5)
-  expect_equal(here$boot_diag$boot_ran_eff_sd, old$bd$boot_ran_eff_sd, tolerance = 1e-5); expect_equal(here$boot_diag$boot_error_sd, old$bd$boot_error_sd, tolerance = 1e-5)
 })
 
 ## ---- v4 changes (MEGB_BOOT_FIX_PREREG_v4.md): Kish noise term, drawn-u* sd, diagnostics ------------------------
@@ -139,7 +125,7 @@ test_that("centred_mm: with unit weights the noise term uses the Kish size (sum 
 
 .bav_data2 <- function() { M <- .bav_data(D = 40, n_smp = 10, seed = 11, single = FALSE); set.seed(3); a <- rnorm(40, 0, 0.7); M$pop$y <- M$pop$y + a[as.integer(M$pop$dom)]
   M$smp <- do.call(rbind, lapply(split(M$pop, M$pop$dom)[1:30], function(d) d[sample(nrow(d), 10), ])); M$smp$wt <- runif(nrow(M$smp), 0.3, 3); M }
-test_that("the empirical sd of the drawn u* equals sqrt(sigma_b2(MM)) under centred_mm and ran_eff_sd under legacy", {
+test_that("the empirical sd of the drawn u* equals sqrt(sigma_b2(MM)) under centred_mm", {
   skip_if_not_installed("xgboost"); M <- .bav_data2()
   draw_sd <- function(mode, wbs) { env <- new.env(); op <- options(povmap.boot_area_var.diag_env = env); on.exit(options(op))
     f <- .bav_fit(M, mode, weightedBS = wbs, B = 400); u <- env$u_d_star; list(f = f, sd = sd(as.vector(u)), m = mean(as.vector(u)), ncol = ncol(u)) }
@@ -147,7 +133,6 @@ test_that("the empirical sd of the drawn u* equals sqrt(sigma_b2(MM)) under cent
     g <- draw_sd("centred_mm", wbs); s2 <- g$f$boot_diag$boot_area_var$sigma_b2_mm; expect_true(s2 > 0); expect_equal(g$ncol, 400)
     expect_equal(g$sd, sqrt(s2), tolerance = 0.05)                                    # Monte Carlo tolerance: 400 x 40 draws
   }
-  l <- draw_sd("legacy", TRUE); expect_equal(l$sd, l$f$megb_model$ran_eff_sd, tolerance = 0.06)       # legacy: weighted rescale to ran_eff_sd, draws with the same probabilities
 })
 
 test_that("the diagnostics carry the pool sd, the error sd and the Kish-adjusted mean noise", {

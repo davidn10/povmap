@@ -36,6 +36,7 @@ run_megb_order <- function(cfg, pop, arm = "fixed", refit = "lmm_only", B = 6) {
                gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 30),
                benchmark = tgt, benchmark_type = cfg$bt, benchmark_level = "reg")
   se <- stats::setNames(rep(c(0.03, 0.05, 0.04), length.out = length(tgt)) * mean(tgt), names(tgt))
+  if (arm == "fixed") args$bench_target <- "fixed"
   if (arm == "F") { args$perturb_benchmark <- TRUE; args$benchmark_target_se <- se }
   if (arm == "T") { args$bench_target <- "truth"; args$benchmark_target_se <- se }
   suppressMessages(suppressWarnings(do.call(megb, args)))

@@ -70,3 +70,29 @@ test_that("the parallel bootstrap reports failed replicates and refuses a worker
   expect_length(res, 3L)
   expect_true(all(vapply(res, function(r) is.null(r$Mean_boot) && is.null(r$fail), NA)))   # the failure text is not left in the replicate lists
 })
+
+# bootstrap_refit = "full" refits every replicate, and the refit draws random numbers (the cross-validation folds). Each replicate has its own seed,
+# drawn from `seed`, so the sequential loop and any number of workers give identical results.
+test_that("the full-refit bootstrap does not depend on bootstrap_cores", {
+  skip_on_cran(); skip_if_not_installed("xgboost"); skip_if_not_installed("furrr")
+  skip_if_not("povmap" %in% rownames(utils::installed.packages()))
+  set.seed(44)
+  D <- 24; n_pop <- 25; n_smp <- 6
+  pop <- data.frame(dom = factor(rep(sprintf("d%02d", 1:D), each = n_pop)), x1 = rnorm(D * n_pop), x2 = runif(D * n_pop))
+  pop$y <- 1 + 0.8 * pop$x1 - 0.5 * pop$x2^2 + rnorm(D, 0, 0.3)[as.integer(pop$dom)] + rnorm(nrow(pop), 0, 0.5)
+  smp <- do.call(rbind, lapply(split(pop, pop$dom)[1:20], function(d) d[sample(nrow(d), n_smp), ]))
+  gp <- list(eta = 0.3, max_depth = 2, subsample = 0.8, nrounds = 20, nthread = 1)
+  old <- Sys.getenv("OMP_NUM_THREADS"); Sys.setenv(OMP_NUM_THREADS = "1"); on.exit(Sys.setenv(OMP_NUM_THREADS = old), add = TRUE)
+  fit <- function(cores) suppressMessages(suppressWarnings(povmap::megb(
+    fixed = y ~ x1 + x2, smp_data = smp, pop_data = pop[, c("dom", "x1", "x2")], domains = "dom", mse = TRUE, B = 3,
+    bootstrap_refit = "full", bootstrap_cores = cores, seed = 5, gradient_params = gp, tune = FALSE, em_maxit = 3, cv_nfold = 4)))
+  a <- fit(0); b <- fit(2); c3 <- fit(3)
+  for (nm in c("ind", "var", "CI")) {
+    expect_identical(a[[nm]], b[[nm]], info = nm)
+    expect_identical(b[[nm]], c3[[nm]], info = nm)
+  }
+  # the replicate seeds are fixed by seed, and the helper leaves the caller's random number state as it was
+  s <- povmap:::.megb_replicate_seeds(5, 3)
+  expect_identical(s, povmap:::.megb_replicate_seeds(5, 3))
+  set.seed(2); st <- .Random.seed; invisible(povmap:::.megb_with_seed(9, runif(2))); expect_identical(.Random.seed, st)
+})
