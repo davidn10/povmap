@@ -45,6 +45,7 @@ megb(
   errors = c("empirical", "normal"),
   boot_area_var = c("legacy", "centred", "centred_mm"),
   boot_synthetic = FALSE,
+  ci_scale = c("original", "truncated", "logit"),
   tune = getOption("megb.tune", TRUE),
   tune_grid = NULL,
   tune_cores = NULL,
@@ -107,6 +108,20 @@ unbenchmarked estimator, and directly in original space for the
 benchmarked estimator — and uses a normal-approximation CI. \code{"mse"}
 is generally wider than \code{"var"} because it includes the irreducible
 variability of the random effect.}
+
+\item{ci_scale}{how the interval is formed with \code{transformation = "no"}, one of
+\code{"original"} (default), \code{"truncated"} or \code{"logit"}. With
+\code{"no"} the interval is not bounded, and lower bounds of rates near zero can fall
+below zero. \code{"truncated"} cuts the interval at 0 for a non-negative outcome and
+at 1 for an outcome in [0, 1]. A truth cannot lie beyond those bounds, so coverage is
+unchanged and only the reported interval is shorter. \code{"logit"} (outcome in
+[0, 1], \code{mse_type = "var"}) forms the basic bootstrap interval from the
+errors on the logit scale, \eqn{logit(\hat\theta^*) - logit(\theta^*)}, with
+values clamped to [1e-4, 1 - 1e-4], and maps it back. It stays inside (0, 1) and is
+asymmetric near the bounds. Its coverage can differ from the original interval and
+has not yet been checked against a known truth. The estimates and \code{var} do not
+change. The bounded transformations already clamp their intervals, and the option
+has no effect for them.}
 
 \item{boot_synthetic}{logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
 \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an

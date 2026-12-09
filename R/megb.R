@@ -179,6 +179,19 @@
 #'   draws normal errors, so its replicates keep the normal back-transformation, under which the two
 #'   settings agree in expectation. The setting has no effect for \code{"no"} and \code{"logistic"}, and
 #'   \code{arcsin_backtransform = "plain"} takes precedence.
+#' @param ci_scale how the interval is formed with \code{transformation = "no"}, one of
+#'   \code{"original"} (default), \code{"truncated"} or \code{"logit"}. With
+#'   \code{"no"} the interval is not bounded, and lower bounds of rates near zero can fall
+#'   below zero. \code{"truncated"} cuts the interval at 0 for a non-negative outcome and
+#'   at 1 for an outcome in [0, 1]. A truth cannot lie beyond those bounds, so coverage is
+#'   unchanged and only the reported interval is shorter. \code{"logit"} (outcome in
+#'   [0, 1], \code{mse_type = "var"}) forms the basic bootstrap interval from the
+#'   errors on the logit scale, \eqn{logit(\hat\theta^*) - logit(\theta^*)}, with
+#'   values clamped to [1e-4, 1 - 1e-4], and maps it back. It stays inside (0, 1) and is
+#'   asymmetric near the bounds. Its coverage can differ from the original interval and
+#'   has not yet been checked against a known truth. The estimates and \code{var} do not
+#'   change. The bounded transformations already clamp their intervals, and the option
+#'   has no effect for them.
 #' @param boot_synthetic logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
 #'   \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an
 #'   unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
@@ -485,6 +498,7 @@ megb <- function(fixed,
                  errors           = c("empirical", "normal"),
                  boot_area_var = c("legacy", "centred", "centred_mm"),
                  boot_synthetic = FALSE,
+                 ci_scale = c("original", "truncated", "logit"),
                  tune             = getOption("megb.tune", TRUE),
                  tune_grid        = NULL,
                  tune_cores       = NULL,
@@ -501,6 +515,9 @@ megb <- function(fixed,
   arcsin_backtransform <- match.arg(arcsin_backtransform)
   errors          <- match.arg(errors)
   boot_area_var   <- match.arg(boot_area_var)
+  ci_scale        <- match.arg(ci_scale)
+  if (ci_scale == "logit" && match.arg(mse_type) != "var")
+    stop("ci_scale = \"logit\" needs mse_type = \"var\".")
   boot_synthetic  <- isTRUE(boot_synthetic)
   em_stop         <- match.arg(em_stop)
   em_combine      <- match.arg(em_combine)
@@ -1101,6 +1118,31 @@ megb <- function(fixed,
 
     boot_domains <- as.character(mse_estimated$domains)
 
+    # ci_scale (transformation "no" only; the bounded transformations clamp as above). "truncated" cuts the
+    # interval at the bounds of the outcome: 0 and 1 for an outcome in [0, 1], 0 for a non-negative outcome.
+    # Truncation never moves a bound past a possible truth, so coverage is unchanged. "logit" forms the basic
+    # bootstrap interval from the errors on the logit scale, logit(estimate) - logit(truth), and maps it back.
+    y_obs <- fwk$Y_smp[is.finite(fwk$Y_smp)]
+    y_unit <- length(y_obs) > 0 && min(y_obs) >= 0 && max(y_obs) <= 1
+    if (ci_scale == "logit" && transformation == "no" && !y_unit)
+      stop("ci_scale = \"logit\" needs an outcome in [0, 1].")
+    if (ci_scale == "truncated" && transformation == "no") {
+      clamp_ci0 <- clamp_ci
+      clamp_ci <- function(df) {
+        df <- clamp_ci0(df)
+        if (length(y_obs) && min(y_obs) >= 0) df$Lower <- pmax(df$Lower, 0)
+        if (y_unit) df$Upper <- pmin(df$Upper, 1)
+        df
+      }
+    }
+    use_logit <- ci_scale == "logit" && transformation == "no"
+    logit_ci <- function(est, boot, truth, idx) {
+      eps <- 1e-4
+      lg <- function(p) stats::qlogis(pmin(pmax(p, eps), 1 - eps))
+      EL <- .megb_error_interval(lg(boot) - lg(truth), alpha)
+      list(Lower = stats::plogis(lg(est) - EL$q_hi[idx]), Upper = stats::plogis(lg(est) - EL$q_lo[idx]))
+    }
+
     if (mse_type == "var") {
 
       # ── 7a-var. Unbenchmarked: centred residuals of (boot - boot_truth) ──
@@ -1127,6 +1169,10 @@ megb <- function(fixed,
         Upper  = ind$Mean - EB$q_lo[idx],
         stringsAsFactors = FALSE
       )
+      if (use_logit) {
+        LC <- logit_ci(ind$Mean, tau_b_orig, truth_u, idx)
+        ci_df$Lower <- LC$Lower; ci_df$Upper <- LC$Upper
+      }
       ci_df <- clamp_ci(ci_df)
 
       # ── 7b-var. Benchmarked: var/quantiles of (boot_bench - boot_truth) ──
@@ -1152,6 +1198,10 @@ megb <- function(fixed,
             Upper  = ind_bench$Mean - EBb$q_lo[idx_b],
             stringsAsFactors = FALSE
           )
+          if (use_logit) {
+            LC <- logit_ci(ind_bench$Mean, tau_b_bench, truth_bench, idx_b)
+            ci_bench_df$Lower <- LC$Lower; ci_bench_df$Upper <- LC$Upper
+          }
           ci_bench_df <- clamp_ci(ci_bench_df)
         }
       }
