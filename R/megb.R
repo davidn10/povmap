@@ -377,6 +377,15 @@
 #'     \item{\code{out_call}}{the matched call.}
 #'     \item{\code{transformation}}{the transformation string.}
 #'     \item{\code{framework}}{internal framework list with domain metadata.}
+#'     \item{\code{boot_bias}}{data frame of the bootstrap bias of each area
+#'       (\code{Domain}, \code{Bias}, \code{Bias_se}, and \code{Bias_bench},
+#'       \code{Bias_bench_se} with a benchmark): the mean over the replicates of
+#'       the estimate minus its bootstrap truth, on the reporting scale, with its
+#'       Monte Carlo standard error. \code{mse_type = "var"} leaves the bias out
+#'       of \code{var} and \code{CI}, and \code{megb()} gives a message when
+#'       the squared bias exceeds a quarter of the variance in some areas.
+#'       \code{mse_type = "mse"} includes the squared bias. \code{NULL} if
+#'       \code{mse = FALSE}.}
 #'   }
 #'
 #' @seealso \code{\link{xgb}}, \code{\link{write.excel}},
@@ -1193,6 +1202,34 @@ megb <- function(fixed,
     }
   }
 
+  # Bootstrap bias of each area, the mean over the replicates of the estimate minus its bootstrap truth, on the
+  # reporting scale, with its Monte Carlo standard error. mse_type = "var" leaves it out of the variance and the
+  # interval (the errors are centred), mse_type = "mse" includes its square. Returned in either case.
+  boot_bias <- NULL
+  if (mse && !is.null(mse_estimated) && !is.null(mse_estimated$tau_b_orig) &&
+      !is.null(mse_estimated$tau_star_orig_unb)) {
+    bias_tab <- function(err) {
+      nb <- rowSums(is.finite(err))
+      data.frame(bias = rowMeans(err, na.rm = TRUE),
+                 se = apply(err, 1, stats::sd, na.rm = TRUE) / sqrt(pmax(nb, 1)))
+    }
+    bt <- bias_tab(mse_estimated$tau_b_orig - mse_estimated$tau_star_orig_unb)
+    boot_bias <- data.frame(Domain = as.character(mse_estimated$domains), Bias = bt$bias, Bias_se = bt$se,
+                            stringsAsFactors = FALSE)
+    if (!is.null(mse_estimated$tau_b_bench) && !is.null(mse_estimated$tau_star_orig_bench) &&
+        ncol(mse_estimated$tau_b_bench) > 0L) {
+      bb <- bias_tab(mse_estimated$tau_b_bench - mse_estimated$tau_star_orig_bench)
+      boot_bias$Bias_bench <- bb$bias; boot_bias$Bias_bench_se <- bb$se
+    }
+    if (!is.null(var_df)) {
+      v <- var_df$Mean[match(boot_bias$Domain, var_df$Domain)]
+      big <- is.finite(v) & v > 0 & boot_bias$Bias^2 > 0.25 * v
+      if (mse_type == "var" && any(big))
+        message(sprintf(paste0("Bootstrap bias: in %d of %d areas the squared bootstrap bias exceeds a quarter of the ",
+                               "reported variance, which leaves it out. See boot_bias."), sum(big), sum(is.finite(v))))
+    }
+  }
+
   # Unperturbed benchmarked variance (var) or MSE (mse), kept next to the perturbed one as in xgb.
   var_bench_unpert_df <- NULL
   if (!is.null(mse_estimated$tau_b_bench_unperturbed)) {
@@ -1320,7 +1357,8 @@ megb <- function(fixed,
     predict_sampled = predict_sampled,
     predict_unsampled = predict_unsampled,
     cv_nfold       = cv_nfold,
-    crossfit       = crossfit_out
+    crossfit       = crossfit_out,
+    boot_bias      = boot_bias
   )
 
   if (perturb_benchmark) {

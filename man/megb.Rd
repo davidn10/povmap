@@ -458,6 +458,15 @@ An object of class \code{c("megb", "xgb", "povmap")} with elements:
     \item{\code{out_call}}{the matched call.}
     \item{\code{transformation}}{the transformation string.}
     \item{\code{framework}}{internal framework list with domain metadata.}
+    \item{\code{boot_bias}}{data frame of the bootstrap bias of each area
+      (\code{Domain}, \code{Bias}, \code{Bias_se}, and \code{Bias_bench},
+      \code{Bias_bench_se} with a benchmark): the mean over the replicates of
+      the estimate minus its bootstrap truth, on the reporting scale, with its
+      Monte Carlo standard error. \code{mse_type = "var"} leaves the bias out
+      of \code{var} and \code{CI}, and \code{megb()} gives a message when
+      the squared bias exceeds a quarter of the variance in some areas.
+      \code{mse_type = "mse"} includes the squared bias. \code{NULL} if
+      \code{mse = FALSE}.}
   }
 }
 \description{
