@@ -397,7 +397,8 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
                               smooth_correction = "cr2",
                               cr2_model = "equal", min_psu = 20,
                               single_psu = "smooth", stratum_share = NULL,
-                              center = NULL, indicator_name = "") {
+                              center = NULL, fpc = NULL,
+                              indicator_name = "") {
   dom_levels <- levels(domain)
   cell <- cells$cell_full
   psu <- cells$psu_full
@@ -499,12 +500,31 @@ dir_cell_variance <- function(x, w, domain, cells, deff_group,
   v_cell[centered] <- (v_hh + between$pooled * share_sq)[centered]
   uses_b <- (single & single_psu == "smooth") | centered
 
+  # Finite population correction. f is the share of the cell's PSUs that
+  # were sampled. The two stage estimator keeps the between PSU part with the
+  # factor 1 - f and the within PSU (second stage) part in full,
+  # V = (1 - f) U + f W, where U is the with replacement variance of the cell
+  # and W its within PSU variance (Cochran, 1977, 11.24). A single PSU cell, or
+  # a centered cell, has V_hh + (1 - f) B sum(a^2). Without a within PSU
+  # variance (one household per PSU), W is taken as zero.
+  if (!is.null(fpc)) {
+    f_c <- fpc[first]
+    w_c <- ifelse(is.finite(v_within), v_within, 0)
+    multi <- !single & !centered
+    v_cell[multi] <- ((1 - f_c) * v_cell + f_c * w_c)[multi]
+    v_cell[centered] <- (v_hh + (1 - f_c) * between$pooled * share_sq)[centered]
+    if (single_psu == "smooth") {
+      v_single <- v_hh + (1 - f_c) * between$pooled
+    }
+  }
+
   # Combine. With lin_correction = "standard", domains without single PSU
-  # cells keep the domain level variance.
+  # cells keep the domain level variance. With fpc, every domain uses the
+  # cell level variance.
   part <- ifelse(single, S^2 * v_single, S^2 * v_cell)
   v <- as.vector(tapply(part, factor(cell_dom, levels = dom_levels), sum))
   fallback <- character(0)
-  if (lin_correction == "standard") {
+  if (lin_correction == "standard" && is.null(fpc)) {
     lv <- dir_linearized_var(x, w, domain, cell, psu,
                              correction = "standard")
     # Domains with a single PSU cell or a centered cell keep the cell level
@@ -571,7 +591,8 @@ direct_variance_cluster <- function(direct_estimator,
                                     cr2_model = "equal",
                                     smooth_min_psu = 20,
                                     stratum_share = NULL,
-                                    center = NULL) {
+                                    center = NULL,
+                                    fpc = NULL) {
   if (!is.data.frame(deff_group)) {
     deff_group <- data.frame(group = as.character(unname(deff_group)))
   }
@@ -613,6 +634,7 @@ direct_variance_cluster <- function(direct_estimator,
                             single_psu = single_psu,
                             stratum_share = stratum_share,
                             center = center[[indicator_name]],
+                            fpc = fpc,
                             indicator_name = indicator_name)
     v_clust <- sm$v
     cr2_fallback <- union(cr2_fallback, sm$fallback)
@@ -687,4 +709,41 @@ direct_variance_cluster <- function(direct_estimator,
   indicator$counts <- counts
   indicator$deff <- deff_table
   indicator
+}
+
+
+# Sampling fraction of PSUs in each domain by stratum cell, from the fpc
+# variable of direct(). Values above one are population numbers of PSUs in
+# the cell. Values in (0, 1] are sampling fractions. The two kinds cannot be
+# mixed. The value must be constant within each cell. Returns the fraction
+# for each household.
+dir_fpc_fraction <- function(v, cells) {
+  v <- as.numeric(v)
+  cell <- cells$cell_full
+  ok <- tapply(v, cell, function(x) !anyNA(x) && length(unique(x)) == 1)
+  if (!all(ok)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "fpc must be constant and not missing within each stratum of
+                 each domain."), call. = FALSE)
+  }
+  if (any(v <= 0)) {
+    stop("fpc must be positive.", call. = FALSE)
+  }
+  m <- tapply(cells$psu_full, cell, function(p) length(unique(p)))[cell]
+  if (all(v <= 1)) {
+    f <- v
+  } else if (all(v >= 1)) {
+    if (any(v < m)) {
+      stop(strwrap(prefix = " ", initial = "",
+                   "fpc gives fewer population PSUs than were sampled in some
+                   stratum of a domain."), call. = FALSE)
+    }
+    f <- as.vector(m / v)
+  } else {
+    stop(strwrap(prefix = " ", initial = "",
+                 "fpc must hold either population numbers of PSUs (all at
+                 least one) or sampling fractions (all at most one)."),
+         call. = FALSE)
+  }
+  as.vector(f)
 }

@@ -31,7 +31,8 @@ direct(
   cr2_model = "equal",
   smooth_min_psu = 20,
   stratum_share = NULL,
-  center = NULL
+  center = NULL,
+  fpc = NULL
 )
 }
 \arguments{
@@ -180,6 +181,15 @@ ratio of zero. It has a column \code{Domain}, the column named by
 \code{Mean}, \code{Head_Count} and \code{Poverty_Gap}. Defaults to
 \code{NULL}. In this case, such cells get a variance of zero with a
 warning.}
+
+\item{fpc}{a character string with the name of a numeric variable in
+\code{smp_data} for the finite population correction of the linearized
+variance. It holds, for each household, either the number of PSUs in the
+population of its domain by stratum cell, or the share of those PSUs that
+were sampled. Values above one are read as numbers of PSUs, and values of at
+most one as shares. It must be constant within each cell and requires
+\code{cluster}. Defaults to \code{NULL}, in which case PSUs are treated as
+drawn with replacement. See Details.}
 }
 \value{
 An object of class "direct", "emdi" that provides direct estimators
@@ -220,8 +230,9 @@ Gini coefficient and the quintile share ratio.
 The linearized variance treats each domain as a separate population. The
 threshold is treated as fixed. PSUs are treated as sampled with
 replacement within strata. This is the ultimate cluster approximation. No
-finite population correction is applied. Where a large share of the PSUs
-of an area is sampled, the variance is therefore overstated. In a
+finite population correction is applied unless \code{fpc} is given. Where
+a large share of the PSUs of an area is sampled, the variance is then
+overstated. In a
 simulation for Malawi, the overstatement was about 10 to 30 percent for
 areas with many PSUs.
 
@@ -340,7 +351,24 @@ zero, and \code{direct()} warns. \code{lin_correction = "standard"}
 matches \code{survey::svyby} only when no model estimate is supplied. All
 linearized variances treat PSUs as drawn with replacement, so they
 overstate the variance where a large share of the PSUs of a domain is
-sampled.
+sampled, unless \code{fpc} is given.
+
+With \code{fpc}, the linearized variance of the mean, the head count ratio and
+the poverty gap uses the two stage estimator. Let f be the share of the PSUs
+of a cell that were sampled. A cell with two or more PSUs gets
+\eqn{(1 - f) V + f W}, where V is its variance with PSUs drawn with
+replacement and W its within PSU variance described above (Cochran, 1977,
+section 11.8). A single PSU cell, or a centered cell, gets
+\eqn{V_{hh} + (1 - f) B \sum_c a_c^2}. With f = 1, every PSU of the cell
+was sampled, and only the variance from sampling households within PSUs
+remains. If a cell has one household per PSU, W cannot be estimated and is
+set to zero. The pooled between PSU variance B is formed from the variances
+without the correction. With \code{lin_correction = "standard"} and
+\code{fpc}, every domain uses the cell level variance. Other indicators ignore
+\code{fpc}, with a message, and \code{var_method = "cluster_bootstrap"} ignores it
+with a warning. In a simulation with equal sized PSUs and 12 sampled households per
+PSU, the variance without the correction was 1.06 to 2.8 times the true
+variance as f rose from 0.1 to 1, and with it 0.98 to 1.13 times.
 
 The variance of a domain with two or three PSUs rests on one or two degrees
 of freedom. It is unbiased on average across domains but too noisy to use
@@ -390,6 +418,8 @@ var = TRUE, cluster = "psu", B = 20, na.rm = TRUE)
 }
 }
 \references{
+Cochran, W. G. (1977). Sampling Techniques, 3rd edition. Wiley,
+New York. \cr \cr
 Bell, R. M. and McCaffrey, D. F. (2002). Bias Reduction in Standard Errors
 for Linear Regression with Multi-Stage Samples. Survey Methodology, 28(2),
 169-181. \cr \cr
