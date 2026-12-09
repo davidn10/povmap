@@ -874,12 +874,14 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     }
     old_max <- getOption("future.globals.maxSize")
     options(future.globals.maxSize = 4 * 1024^3)  # 4 GiB: pop_data can be large
+    # furrr's seed = TRUE works with L'Ecuyer-CMRG streams in this session. The caller's generator is restored afterwards,
+    # so the session leaves as the sequential loop leaves it (unchanged) and later set.seed() calls draw as before.
     tryCatch(
-      boots_models <- furrr::future_map(
+      boots_models <- .megb_keep_rng(furrr::future_map(
         seq_len(B), my_rep_f,
         .options  = furrr::furrr_options(seed = TRUE),
         .progress = TRUE
-      ),
+      )),
       finally = {
         options(future.globals.maxSize = old_max)
         future::plan(future::sequential)
@@ -1008,10 +1010,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   .megb_with_seed(as.integer(seed) + 7919L, sample.int(.Machine$integer.max, B))
 }
 
-# Evaluates expr after set.seed(s) under R's default generators, and restores
-# the caller's generator kind and state afterwards. The default kinds are set
-# explicitly because a parallel worker may run under L'Ecuyer-CMRG.
-.megb_with_seed <- function(s, expr) {
+# Evaluates expr and restores the caller's generator kind and state afterwards.
+.megb_keep_rng <- function(expr) {
   kind <- RNGkind()
   had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
   if (had) old <- get(".Random.seed", envir = globalenv())
@@ -1021,6 +1021,13 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
       rm(".Random.seed", envir = globalenv())
   }, add = TRUE)
-  set.seed(s, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   expr
 }
+
+# Evaluates expr after set.seed(s) under R's default generators, and restores
+# the caller's generator kind and state afterwards. The default kinds are set
+# explicitly because a parallel worker may run under L'Ecuyer-CMRG.
+.megb_with_seed <- function(s, expr) .megb_keep_rng({
+  set.seed(s, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+  expr
+})
