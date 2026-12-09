@@ -1,6 +1,11 @@
 # Error and uncertainty options of ebp() (ebp_error_options.R). Synthetic data only.
 # Gate 1 (defaults reproduce the build before the options) is checked against a fixture made on d93a146.
 
+# ebp(seed = ) and the data below call set.seed(), whose draws depend on the session's generator kind. An earlier test file left the
+# session under L'Ecuyer-CMRG on Windows (Dec 9 check on bdat001), which moved gate 1 by 15% and broke gate 5. Pin R's default
+# generators for this file; withr restores the session's at the end of the file.
+withr::local_seed(1, .rng_kind = "Mersenne-Twister", .rng_normal_kind = "Inversion", .rng_sample_kind = "Rejection")
+
 fixture <- test_path("fixtures", "ebp_gls_defaults_d93a146.rds")
 dat <- ebp_opts_data()
 
@@ -9,7 +14,7 @@ test_that("gate 1: the defaults reproduce the build before the options, and the 
   ref <- readRDS(fixture)
   r <- ebp_opts_run(dat, MSE = TRUE, B = 5)
   expect_identical(r$ind, ref$ind)
-  expect_identical(r$MSE, ref$MSE)
+  expect_equal(r$MSE, ref$MSE, tolerance = 1e-12)   # equal, but not bit for bit across platforms (Windows R 4.5 against the Linux fixture)
   ## The same comparison fails when the draws change, so the gate is not vacuous.
   r_other <- ebp_opts_run(dat, MSE = TRUE, B = 5, household_errors = "empirical")
   expect_gt(max(abs(as.matrix(r_other$ind[, -1]) - as.matrix(ref$ind[, -1]))), 5e-4)
