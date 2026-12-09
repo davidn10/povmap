@@ -187,8 +187,9 @@
 #'   change. The bounded transformations already clamp their intervals, and the option
 #'   has no effect for them.
 #' @param boot_synthetic logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE} and \code{bootstrap_refit = "leaves_only"}) adds
-#'   \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the back-transformation of an
-#'   unsampled area, unbenchmarked, on the reporting scale), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
+#'   \code{boot_diag$synthetic}: the point fit's cross-fitted synthetic area prediction (booster part only, no area effect, the normal back-transformation of an
+#'   unsampled area, unbenchmarked, on the reporting scale; with \code{errors = "empirical"} the estimate of an unsampled area uses the smearing
+#'   back-transformation instead, so the two differ wherever smearing applies), the same prediction of every bootstrap replicate, the replicates' unbenchmarked truth and the
 #'   bootstrap MSE of the synthetic prediction per area. Estimates, MSE and intervals are unchanged (bit for bit). Input of \code{megb_level_calibration()}.
 #' @param boot_area_var how the bootstrap world's area-level variance is built; one of
 #'   \code{"centred"} (default) or \code{"centred_mm"}. Point estimates are the

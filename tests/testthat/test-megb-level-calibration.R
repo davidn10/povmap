@@ -78,8 +78,13 @@ test_that("identity case: boot equals the replicate booster domain mean (hand ca
   f <- .lc_fit(M); s <- f$boot_diag$synthetic
   expect_equal(unname(s$boot), unname(env$gb_pop_d_mean_boot_mat[match(s$domains, env$domains), , drop = FALSE]), tolerance = 1e-12)
   un <- !s$sampled; expect_true(any(un)); expect_equal(s$point[un], f$ind$Mean[match(s$domains[un], as.character(f$ind$Domain))], tolerance = 1e-12)
-  fl <- .lc_fit(M, tr = "log", pw = "w"); sl <- fl$boot_diag$synthetic; u2 <- !sl$sampled
+  # The synthetic block uses the normal back-transformation, as the bootstrap replicates do. Since errors = "empirical" became the default (Dec 8),
+  # the estimate of an unsampled area uses the smearing back-transformation instead, so the two agree only under errors = "normal".
+  fl <- .lc_fit(M, tr = "log", pw = "w", errors = "normal"); sl <- fl$boot_diag$synthetic; u2 <- !sl$sampled
   expect_equal(sl$point[u2], fl$ind$Mean[match(sl$domains[u2], as.character(fl$ind$Domain))], tolerance = 1e-10)
+  fe <- .lc_fit(M, tr = "log", pw = "w"); se <- fe$boot_diag$synthetic
+  expect_identical(se$point, sl$point)                                                   # the synthetic block does not depend on errors
+  expect_gt(max(abs(se$point[u2] - fe$ind$Mean[match(se$domains[u2], as.character(fe$ind$Domain))])), 1e-4)
 })
 
 ## ---- 4. held-out against the full fit --------------------------------------------------------------------------------

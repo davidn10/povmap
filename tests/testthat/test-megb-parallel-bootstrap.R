@@ -1,9 +1,15 @@
 testthat::skip_if_not_installed("fastmegb")
+# The workers load the installed povmap. Under devtools::test() or testthat::test_local() the main process runs the source tree
+# (pkgload), so the build check in .megb_par_init() stops every worker by design. These tests then need the installed package.
+skip_if_dev_povmap <- function() {
+  dev <- exists(".__DEVTOOLS__", envir = asNamespace("povmap"), inherits = FALSE)   # pkgload's marker, as pkgload::is_dev_package() checks
+  testthat::skip_if(dev, "povmap is loaded from source; the PSOCK workers would load the installed build")
+}
 # bootstrap_cores > 1 with bootstrap_refit = "leaves_only" runs the replicates on a PSOCK cluster. The replicate draws no random numbers, so the
 # result must be identical (not just close) to the sequential loop for the same seed. Needs the installed package on the workers.
 test_that("parallel leaves_only bootstrap is identical to the sequential loop", {
   skip_on_cran(); skip_if_not_installed("xgboost"); skip_if_not_installed("collapse"); skip_if_not_installed("jsonlite")
-  skip_if_not("povmap" %in% rownames(utils::installed.packages()))
+  skip_if_not("povmap" %in% rownames(utils::installed.packages())); skip_if_dev_povmap()
   set.seed(42)
   D <- 40; n_pop <- 30; n_smp <- 6
   pop <- data.frame(dom = factor(rep(sprintf("d%02d", 1:D), each = n_pop)),
@@ -31,7 +37,7 @@ test_that("parallel leaves_only bootstrap is identical to the sequential loop", 
 # bench_target = "truth", boot_area_var = "centred" and boot_synthetic = TRUE.
 test_that("parallel leaves_only bootstrap is identical for arcsin plain, logit raking, truth target, centred area variance and boot_synthetic", {
   skip_on_cran(); skip_if_not_installed("xgboost"); skip_if_not_installed("collapse"); skip_if_not_installed("jsonlite")
-  skip_if_not("povmap" %in% rownames(utils::installed.packages()))
+  skip_if_not("povmap" %in% rownames(utils::installed.packages())); skip_if_dev_povmap()
   set.seed(43)
   D <- 40; n_pop <- 30; n_smp <- 6
   dom <- factor(rep(sprintf("d%02d", 1:D), each = n_pop))
@@ -63,6 +69,7 @@ test_that("the parallel bootstrap reports failed replicates and refuses a worker
   expect_error(povmap:::.megb_par_init(NULL, modifyList(id, list(povmap_version = "0.0.0"))), "different build")
   expect_error(povmap:::.megb_par_init(NULL, modifyList(id, list(remote_sha = "deadbeef"))), "different build")
   expect_error(povmap:::.megb_par_init(NULL, modifyList(id, list(povmap_lib = "Z:/elsewhere"))), "different build")
+  skip_if_dev_povmap()
   # replicates that come back empty are counted and their messages returned in a warning (here every replicate fails: the state sent to the worker is empty)
   old <- Sys.getenv("OMP_NUM_THREADS"); Sys.setenv(OMP_NUM_THREADS = "1"); on.exit(Sys.setenv(OMP_NUM_THREADS = old), add = TRUE)
   S <- list(y_star_smp = matrix(1, 3, 3), opt_em = FALSE, MaxIterations = 1L)
