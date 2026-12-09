@@ -11,6 +11,21 @@
 #' No sub-domain identifier is required: the EM algorithm handles the
 #' sample-to-population matching internally.
 #'
+#' Settings of the country work. The defaults of \code{boot_area_var} (\code{"legacy"})
+#' and \code{bench_target} (\code{"fixed"}) are kept so that earlier results can be
+#' reproduced. The country work sets both explicitly. The Ethiopia and Malawi scripts use
+#' \code{boot_area_var = "centred"} and \code{bench_target = "truth"} with
+#' \code{benchmark_target_se}, as does the Nigeria and DRC configuration tested in
+#' test-megb-parallel-bootstrap.R. With
+#' \code{"legacy"}, each sampled area draws from its own residuals without centring
+#' them, so the area's mean residual enters every replicate as a fixed shift on top of
+#' the drawn area effect. \code{"centred"} removes that shift. With
+#' \code{"fixed"}, each replicate is raked to the observed target, so its benchmark
+#' group error is the observed target minus the simulated group truth. Its spread is
+#' that of the simulated truth, not the sampling error of the target. \code{"truth"}
+#' counts the sampling error of the target once, through \code{benchmark_target_se}, and
+#' gives no group error when the target is known exactly (a standard error of zero).
+#'
 #' @param fixed a two-sided linear formula describing the model. The dependent
 #'   variable is on the left of \code{~} and the predictors on the right,
 #'   separated by \code{+}. The domain identifier named in \code{domains} may
