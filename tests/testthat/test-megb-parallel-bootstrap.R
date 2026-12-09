@@ -2,7 +2,7 @@ testthat::skip_if_not_installed("fastmegb")
 # The workers load the installed povmap. Under devtools::test() or testthat::test_local() the main process runs the source tree
 # (pkgload), so the build check in .megb_par_init() stops every worker by design. These tests then need the installed package.
 skip_if_dev_povmap <- function() {
-  dev <- isNamespaceLoaded("pkgload") && isTRUE(tryCatch(pkgload::is_dev_package("povmap"), error = function(e) FALSE))
+  dev <- exists(".__DEVTOOLS__", envir = asNamespace("povmap"), inherits = FALSE)   # pkgload's marker, as pkgload::is_dev_package() checks
   testthat::skip_if(dev, "povmap is loaded from source; the PSOCK workers would load the installed build")
 }
 # bootstrap_cores > 1 with bootstrap_refit = "leaves_only" runs the replicates on a PSOCK cluster. The replicate draws no random numbers, so the
