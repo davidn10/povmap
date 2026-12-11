@@ -939,7 +939,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   if (is.null(tau_b_t))
     stop("All bootstrap iterations failed to return a valid Mean_boot vector.")
 
-  MSE_estimates <- rowMeans((tau_star - tau_b_t)^2, na.rm = TRUE)
+  # Only the replicates kept by collate_boot: a dropped replicate must drop its truth column too.
+  MSE_estimates <- rowMeans((tau_star[, cb_t$keep, drop = FALSE] - tau_b_t)^2, na.rm = TRUE)
   MSE_estimates <- data.frame(unique(pop_data[dom_name]), Mean = MSE_estimates)
   rownames(MSE_estimates) <- NULL
 

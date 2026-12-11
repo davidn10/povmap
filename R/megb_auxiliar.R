@@ -243,16 +243,12 @@ data_info <- function(dom_name, pop, smp) {
 }
 
 # Internal: the bounds megb(clip = ) clips the back-transformed unit predictions to, or NULL for none.
-# NULL (the default) clips to [0, 1] when the transformation is "no" and the sampled outcome lies in [0, 1].
-.megb_resolve_clip <- function(clip, transformation, y) {
-  if (is.null(clip)) {
-    yy <- y[is.finite(y)]
-    if (identical(transformation, "no") && length(yy) && min(yy) >= 0 && max(yy) <= 1) return(c(0, 1))
-    return(NULL)
-  }
-  if (isFALSE(clip)) return(NULL)
+# FALSE (the default) or NULL: none. TRUE: [0, 1]. A vector c(lower, upper): those bounds.
+.megb_resolve_clip <- function(clip) {
+  if (is.null(clip) || isFALSE(clip)) return(NULL)
+  if (isTRUE(clip)) return(c(0, 1))
   if (!is.numeric(clip) || length(clip) != 2L || anyNA(clip) || clip[1] > clip[2])
-    stop("clip must be NULL, FALSE or a vector c(lower, upper) with lower <= upper.")
+    stop("clip must be TRUE, FALSE or a vector c(lower, upper) with lower <= upper.")
   as.numeric(clip)
 }
 
@@ -289,7 +285,7 @@ data_info <- function(dom_name, pop, smp) {
     warning("The outcome lies in [0, 1], but some estimates do not. ", paste(msgs, collapse = "; "),
             ". The estimates are left unchanged. ",
             if (clipped) "The unit predictions were clipped to [0, 1], so benchmarking moved these estimates. Consider another benchmark_type, or transformation = \"arcsin\" or \"logistic\"."
-            else "Clip the unit predictions with clip = c(0, 1), or use transformation = \"arcsin\" or \"logistic\".",
+            else "Clip the unit predictions with clip = TRUE, or use transformation = \"arcsin\" or \"logistic\".",
             call. = FALSE)
   invisible(NULL)
 }

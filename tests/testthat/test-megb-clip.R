@@ -1,13 +1,13 @@
-# clip: megb() clips the back-transformed unit predictions of a rate (transformation "no", outcome in [0, 1]) to [0, 1]
-# before the domain means, in the point estimate and in the bootstrap's estimates and truth.
-test_that("the clip bounds are resolved from the outcome and the transformation", {
-  expect_identical(povmap:::.megb_resolve_clip(NULL, "no", c(0, 0.2, 1)), c(0, 1))
-  expect_null(povmap:::.megb_resolve_clip(NULL, "no", c(-1, 0.2, 3)))
-  expect_null(povmap:::.megb_resolve_clip(NULL, "arcsin", c(0, 0.2, 1)))
-  expect_null(povmap:::.megb_resolve_clip(FALSE, "no", c(0, 1)))
-  expect_identical(povmap:::.megb_resolve_clip(c(0.1, 0.9), "log", c(1, 2)), c(0.1, 0.9))
-  for (bad in list(TRUE, "a", 1, c(1, 0), c(0, NA)))
-    expect_error(povmap:::.megb_resolve_clip(bad, "no", c(0, 1)), "clip must be")
+# clip (opt-in): megb() clips the back-transformed unit predictions to [0, 1] (clip = TRUE) or to given bounds before the
+# domain means, in the point estimate and in the bootstrap's estimates and truth.
+test_that("the clip bounds are resolved", {
+  expect_null(povmap:::.megb_resolve_clip(FALSE))
+  expect_null(povmap:::.megb_resolve_clip(NULL))
+  expect_identical(povmap:::.megb_resolve_clip(TRUE), c(0, 1))
+  expect_identical(povmap:::.megb_resolve_clip(c(0.1, 0.9)), c(0.1, 0.9))
+  for (bad in list("a", 1, c(1, 0), c(0, NA), NA))
+    expect_error(povmap:::.megb_resolve_clip(bad), "clip must be")
+  expect_identical(formals(povmap::megb)$clip, FALSE)
 })
 
 test_that("a clipped back-transformation keeps the attributes and is not an identity", {
@@ -25,7 +25,7 @@ test_that("a clipped back-transformation keeps the attributes and is not an iden
   expect_setequal(ls(environment(cb), all.names = TRUE), c(".bt", ".lo", ".hi"))
 })
 
-test_that("megb() clips the unit predictions of a rate by default, and clip = FALSE does not", {
+test_that("megb(clip = TRUE) clips the unit predictions of a rate, and the default does not", {
   skip_on_cran(); skip_if_not_installed("xgboost"); skip_if_not_installed("fastmegb")
   set.seed(12)
   D <- 30; n_pop <- 40; n_smp <- 8
@@ -37,7 +37,7 @@ test_that("megb() clips the unit predictions of a rate by default, and clip = FA
   fit <- function(clip, mse = FALSE) suppressMessages(suppressWarnings(povmap::megb(
     fixed = y ~ x1 + x2, smp_data = smp, pop_data = pop[, c("dom", "x1", "x2")], domains = "dom", mse = mse, B = 6,
     seed = 3, gradient_params = gp, tune = FALSE, em_maxit = 3, cv_nfold = 4, clip = clip)))
-  m0 <- fit(FALSE); m1 <- fit(NULL)
+  m0 <- fit(FALSE); m1 <- fit(TRUE)
   expect_null(m0[["clip"]])
   expect_identical(m1$clip, c(0, 1))
   expect_identical(m0$n_clipped, c(below = 0L, above = 0L))
@@ -46,7 +46,7 @@ test_that("megb() clips the unit predictions of a rate by default, and clip = FA
   expect_true(all(m1$ind$Mean >= m0$ind$Mean - 1e-12))   # only predictions below 0 were raised here
   expect_true(any(m1$ind$Mean > m0$ind$Mean))
   # the bootstrap runs with clipping, and its replicate estimates stay in range
-  mb <- fit(NULL, mse = TRUE)
+  mb <- fit(TRUE, mse = TRUE)
   expect_identical(mb$ind, m1$ind)
   expect_true(all(is.finite(mb$var$Mean)))
 })

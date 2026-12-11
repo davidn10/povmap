@@ -139,17 +139,16 @@
 #'   \code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
 #'   than the machine has. The result does not depend on it.
 #' @param clip bounds for the back-transformed unit predictions, applied before they are
-#'   aggregated to domain means. \code{NULL} (the default) clips to \code{c(0, 1)} when
-#'   \code{transformation = "no"} and every sampled outcome lies in [0, 1], as for a rate or a
-#'   poverty indicator, and does not clip otherwise. \code{FALSE} never clips, and a vector
-#'   \code{c(lower, upper)} clips to those bounds. Without clipping, the booster and the area
+#'   aggregated to domain means. \code{FALSE} (the default) does not clip. \code{TRUE} clips to
+#'   [0, 1], for a rate or a poverty indicator modelled with \code{transformation = "no"}, and a
+#'   vector \code{c(lower, upper)} clips to those bounds. Without clipping, the booster and the area
 #'   effect can predict a unit rate below 0 or above 1, and a domain mean can then fall outside
 #'   [0, 1]. The same bounds apply to the unit predictions of every bootstrap replicate and to
 #'   the replicate's simulated unit truth, so the estimate and its truth are on the same footing.
 #'   Clipping turns off the leaf-level aggregation of the \code{"leaves_only"} bootstrap
 #'   (\code{povmap.leaves_only.leaf_aggregate}), which needs a linear back-transformation, so
-#'   that bootstrap predicts every population row in each replicate. The other transformations
-#'   keep their predictions in range by themselves. The number of clipped unit predictions of the
+#'   that bootstrap predicts every population row in each replicate. The arcsin and logistic
+#'   transformations keep their predictions in [0, 1] by themselves. The number of clipped unit predictions of the
 #'   point estimate is returned in \code{n_clipped}, and the bounds in \code{clip}.
 #' @param perturb_benchmark logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 #'   bootstrap replicates are perturbed by the sampling error of the benchmark target,
@@ -524,7 +523,7 @@ megb <- function(fixed,
                  tune             = getOption("megb.tune", TRUE),
                  tune_grid        = NULL,
                  tune_cores       = NULL,
-                 clip             = NULL,
+                 clip             = FALSE,
                  ...) {
   # weightedBS: when TRUE and smp_weights is supplied, the bootstrap residual
   # sampling uses probabilities proportional to weights (mirroring xgb's
@@ -563,6 +562,7 @@ megb <- function(fixed,
   if (!is.numeric(em_maxit) || length(em_maxit) != 1L || is.na(em_maxit) || em_maxit < 1 || em_maxit != round(em_maxit))
     stop("em_maxit must be a whole number of at least 1.")
   em_maxit <- as.integer(em_maxit)
+  clip_bounds <- .megb_resolve_clip(clip)
   if (!is.null(em_tol) && (!is.numeric(em_tol) || length(em_tol) != 1L || is.na(em_tol) || em_tol <= 0))
     stop("em_tol must be a positive number.")
   if (!is.logical(tune) || length(tune) != 1L || is.na(tune))
@@ -770,9 +770,8 @@ megb <- function(fixed,
     arcsin_plain = arcsin_backtransform == "plain")
 
   # ── 5c. Clipping ─────────────────────────────────────────────────────────────
-  # Rates modelled without a transformation are clipped to [0, 1] at the unit level, before the
-  # domain means, in the point estimate and (through corrected_bt) in the bootstrap's estimates and truth.
-  clip_bounds <- .megb_resolve_clip(clip, transformation, fwk$Y_smp)
+  # Opt-in: the unit predictions are clipped before the domain means, in the point estimate and (through
+  # corrected_bt) in the bootstrap's estimates and truth.
   if (!is.null(clip_bounds)) {
     corrected_bt <- .megb_clip_bt(corrected_bt, clip_bounds)
     point_bt     <- .megb_clip_bt(point_bt, clip_bounds)

@@ -49,7 +49,7 @@ megb(
   tune = getOption("megb.tune", TRUE),
   tune_grid = NULL,
   tune_cores = NULL,
-  clip = NULL,
+  clip = FALSE,
   ...
 )
 }
@@ -398,17 +398,16 @@ the boosting used all \code{nrounds} rounds without stopping early.}
 than the machine has. The result does not depend on it.}
 
 \item{clip}{bounds for the back-transformed unit predictions, applied before they are
-aggregated to domain means. \code{NULL} (the default) clips to \code{c(0, 1)} when
-\code{transformation = "no"} and every sampled outcome lies in [0, 1], as for a rate or a
-poverty indicator, and does not clip otherwise. \code{FALSE} never clips, and a vector
-\code{c(lower, upper)} clips to those bounds. Without clipping, the booster and the area
+aggregated to domain means. \code{FALSE} (the default) does not clip. \code{TRUE} clips to
+[0, 1], for a rate or a poverty indicator modelled with \code{transformation = "no"}, and a
+vector \code{c(lower, upper)} clips to those bounds. Without clipping, the booster and the area
 effect can predict a unit rate below 0 or above 1, and a domain mean can then fall outside
 [0, 1]. The same bounds apply to the unit predictions of every bootstrap replicate and to
 the replicate's simulated unit truth, so the estimate and its truth are on the same footing.
 Clipping turns off the leaf-level aggregation of the \code{"leaves_only"} bootstrap
 (\code{povmap.leaves_only.leaf_aggregate}), which needs a linear back-transformation, so
-that bootstrap predicts every population row in each replicate. The other transformations
-keep their predictions in range by themselves. The number of clipped unit predictions of the
+that bootstrap predicts every population row in each replicate. The arcsin and logistic
+transformations keep their predictions in [0, 1] by themselves. The number of clipped unit predictions of the
 point estimate is returned in \code{n_clipped}, and the bounds in \code{clip}.}
 
 \item{perturb_benchmark}{logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
