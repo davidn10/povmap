@@ -133,7 +133,7 @@ test_that("megb(transformation = 'no' / 'logistic') matches the b64e60a fixture"
     m <- suppressMessages(suppressWarnings(megb(fixed = cfg$f, smp_data = smp, pop_data = pop[, c("dom", "x1", "x2", "w")],
       pop_weights = "w", domains = "dom", transformation = cfg$tr, mse = TRUE, B = 3, bootstrap_refit = "lmm_only",
       na.rm = FALSE, seed = 5, gradient_params = list(eta = 0.3, max_depth = 2, subsample = 1, nrounds = 30),
-      em_stop = "tolerance", em_combine = "last")))
+      em_stop = "tolerance", em_combine = "last", em_maxit = 25L)))   # the fixture's EM cap (the default until 11 Dec 2026)
     expect_equal(m$ind, ref[[cfg$tr]]$ind, tolerance = 1e-5)
     # var and CI of the fixture come from the "legacy" bootstrap world, removed on 9 Dec 2026, so only the point
     # estimates are compared.

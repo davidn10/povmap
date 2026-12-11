@@ -1,10 +1,10 @@
 # Slow (over 10 seconds). Runs locally and in CI, skipped on CRAN.
 testthat::skip_on_cran()
 
-# em_maxit / em_tol: the EM cap and stopping tolerance are arguments. em_maxit defaults to 25.
+# em_maxit / em_tol: the EM cap and stopping tolerance are arguments. em_maxit defaults to 100 (25 until 11 Dec 2026).
 # em_tol defaults to NULL, which leaves fastmegb's own default in place with the xgboost
 # engine and uses .megb_em_error_tolerance in povmap's own (relative-change) EM loops.
-test_that("the defaults are the earlier cap and fastmegb's own tolerance", {
+test_that("the defaults are the internal cap and fastmegb's own tolerance", {
   expect_identical(formals(megb)$em_maxit, povmap:::.megb_em_max_iterations)
   expect_null(formals(megb)$em_tol)
   expect_identical(povmap:::.megb_em_error_tolerance, 1e-04)

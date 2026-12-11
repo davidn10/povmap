@@ -85,7 +85,9 @@
 #'       \code{bench_target = "truth"} and \code{benchmark_target_draws}.}
 #'   }
 #' @param em_maxit the maximum number of EM iterations of the point fit (and of each
-#'   replicate fit of \code{bootstrap_refit = "full"}). Default 25. The EM stops earlier
+#'   replicate fit of \code{bootstrap_refit = "full"}). Default 100 (25 until 11 Dec 2026). In a
+#'   census-based simulation for Mexico with enumeration areas as units, a cap of 25 ended 11 to 21 of
+#'   100 fits per round, and with 100 every fit stopped by its own rule within 36 iterations. The EM stops earlier
 #'   when the log-likelihood change falls below \code{em_tol}. A resampled
 #'   cross-validation inside each iteration makes the log-likelihood jitter, so with
 #'   boosting the rule is often not met and the fit runs to \code{em_maxit}; check the
@@ -119,17 +121,35 @@
 #'   setting is better by more than one standard error. The point fit, and every
 #'   replicate of the bootstrap, then use the chosen parameters. Tuning is not
 #'   repeated in the bootstrap, so the MSE does not include the uncertainty of the
-#'   choice. It costs about 120 extra fits with the default grid, run in parallel on
+#'   choice. When two configurations score within about one standard error, a small
+#'   change in the EM settings, such as \code{em_tol}, can change the choice. It costs
+#'   about 250 extra fits with the default grid, run in parallel on
 #'   \code{tune_cores} cores. The xgboost engine only, and it needs a fastmegb version
 #'   with \code{megb_tune()}. Otherwise it is skipped with a message. If tuning fails,
 #'   for example with too few sampled domains for the folds, \code{megb()} warns and
 #'   keeps the reference parameters. The choice is returned in \code{megb_model$tune}. When not supplied, the default is taken from
 #'   \code{getOption("megb.tune", TRUE)}.
 #' @param tune_grid the grid for \code{fastmegb::megb_tune()}. \code{NULL} (default)
-#'   uses \code{fastmegb::megb_tune_grid()}.
+#'   uses \code{fastmegb::megb_tune_grid()}. From fastmegb's 11 Dec 2026 version it tries tree
+#'   depths 1, 2, 3, 4 and 6 and minimum leaf weights 1, 10, 30, 50 and 100 (25 configurations).
+#'   Earlier versions tried depths 2, 3, 4 and 6 and weights 1, 10 and 30. The tuning table in
+#'   \code{megb_model$tune} then also reports, in \code{rounds_capped}, the share of fits in which
+#'   the boosting used all \code{nrounds} rounds without stopping early.
 #' @param tune_cores number of cores for tuning. \code{NULL} (default) uses
 #'   \code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
 #'   than the machine has. The result does not depend on it.
+#' @param clip bounds for the back-transformed unit predictions, applied before they are
+#'   aggregated to domain means. \code{FALSE} (the default) does not clip. \code{TRUE} clips to
+#'   [0, 1], for a rate or a poverty indicator modelled with \code{transformation = "no"}, and a
+#'   vector \code{c(lower, upper)} clips to those bounds. Without clipping, the booster and the area
+#'   effect can predict a unit rate below 0 or above 1, and a domain mean can then fall outside
+#'   [0, 1]. The same bounds apply to the unit predictions of every bootstrap replicate and to
+#'   the replicate's simulated unit truth, so the estimate and its truth are on the same footing.
+#'   Clipping turns off the leaf-level aggregation of the \code{"leaves_only"} bootstrap
+#'   (\code{povmap.leaves_only.leaf_aggregate}), which needs a linear back-transformation, so
+#'   that bootstrap predicts every population row in each replicate. The arcsin and logistic
+#'   transformations keep their predictions in [0, 1] by themselves. The number of clipped unit predictions of the
+#'   point estimate is returned in \code{n_clipped}, and the bounds in \code{clip}.
 #' @param perturb_benchmark logical, default \code{FALSE}. If \code{TRUE}, the benchmarked
 #'   bootstrap replicates are perturbed by the sampling error of the benchmark target,
 #'   exactly as in \code{\link{xgb}}: after the bootstrap, a draw from
@@ -226,6 +246,11 @@
 #'   outcome and fits the random effect once, an approximation to the point
 #'   fit's EM; \code{options(povmap.leaves_only.em = TRUE)} runs that EM with
 #'   the trees fixed (about three times the cost; see NEWS).
+#'   Neither \code{"leaves_only"} nor \code{"lmm_only"} reruns the EM loop of the point fit,
+#'   and no mode reruns the tuning. \code{"full"} reruns the EM in every replicate, with the
+#'   parameters that tuning chose for the point fit. The bootstrap MSE is therefore conditional
+#'   on the tuned parameters, and with \code{"leaves_only"} also on the trees and the number of
+#'   rounds of the point fit. It leaves out the variability that comes from choosing them.
 #'   \code{"full"}: refit both the gradient booster and the linear mixed model
 #'   in every bootstrap iteration. This additionally captures GB
 #'   tree-selection variance and is appropriate when that is the inferential
@@ -483,7 +508,7 @@ megb <- function(fixed,
                  predict_sampled  = NULL,
                  predict_unsampled = NULL,
                  cv_nfold         = getOption("megb.cv_nfold", 10L),
-                 em_maxit         = 25L,
+                 em_maxit         = 100L,
                  em_tol           = NULL,
                  em_stop          = c("plateau", "tolerance"),
                  em_combine       = c("average", "last", "best"),
@@ -498,6 +523,7 @@ megb <- function(fixed,
                  tune             = getOption("megb.tune", TRUE),
                  tune_grid        = NULL,
                  tune_cores       = NULL,
+                 clip             = FALSE,
                  ...) {
   # weightedBS: when TRUE and smp_weights is supplied, the bootstrap residual
   # sampling uses probabilities proportional to weights (mirroring xgb's
@@ -536,6 +562,7 @@ megb <- function(fixed,
   if (!is.numeric(em_maxit) || length(em_maxit) != 1L || is.na(em_maxit) || em_maxit < 1 || em_maxit != round(em_maxit))
     stop("em_maxit must be a whole number of at least 1.")
   em_maxit <- as.integer(em_maxit)
+  clip_bounds <- .megb_resolve_clip(clip)
   if (!is.null(em_tol) && (!is.numeric(em_tol) || length(em_tol) != 1L || is.na(em_tol) || em_tol <= 0))
     stop("em_tol must be a positive number.")
   if (!is.logical(tune) || length(tune) != 1L || is.na(tune))
@@ -742,6 +769,14 @@ megb <- function(fixed,
     ls_lambda = if (transformation == "log.shift") ls_lambda else NULL,
     arcsin_plain = arcsin_backtransform == "plain")
 
+  # ── 5c. Clipping ─────────────────────────────────────────────────────────────
+  # Opt-in: the unit predictions are clipped before the domain means, in the point estimate and (through
+  # corrected_bt) in the bootstrap's estimates and truth.
+  if (!is.null(clip_bounds)) {
+    corrected_bt <- .megb_clip_bt(corrected_bt, clip_bounds)
+    point_bt     <- .megb_clip_bt(point_bt, clip_bounds)
+  }
+
   # ── 6. Back-transform unit predictions and aggregate to domain level ──────────
   unit_preds_pop      <- megb_fit$unit_preds_all       # columns: unit_preds, dom_name
   # conditional random-effect variances: from the fastmegb package fit (averaged over
@@ -754,6 +789,13 @@ megb <- function(fixed,
   re_cv_dom <- .megb_re_var(corrected_bt, .megb_re_src, all_levels)
   re_cv_row <- as.numeric(re_cv_dom[match(as.character(unit_preds_pop$dom_name), all_levels)])
   unit_preds_pop$hat  <- point_bt(unit_preds_pop$unit_preds, re_cv_row)
+  clipped <- c(below = 0L, above = 0L)
+  if (!is.null(clip_bounds)) {
+    raw_hat <- attr(point_bt, "unclipped")(unit_preds_pop$unit_preds, re_cv_row)
+    clipped <- c(below = sum(raw_hat < clip_bounds[1], na.rm = TRUE),
+                 above = sum(raw_hat > clip_bounds[2], na.rm = TRUE))
+    rm(raw_hat)
+  }
 
   if (!is.null(pop_weights)) {
     pw           <- fwk$pop_weights_vec                # same row order as pop_megb
@@ -1337,7 +1379,7 @@ megb <- function(fixed,
   # ── 9b'. Out-of-range warning ─────────────────────────────────────────────────
   # Under transformation "no", an outcome that lies in [0, 1] is treated as a proportion. Estimates outside [0, 1]
   # are reported in a warning and left unchanged.
-  if (transformation == "no") .megb_warn_out_of_range(ind, fwk$Y_smp)
+  if (transformation == "no") .megb_warn_out_of_range(ind, fwk$Y_smp, clipped = !is.null(clip_bounds))
 
   # ── 9c. Bootstrap diagnostics ────────────────────────────────────────────────
   # Surface boot_ran_eff_sd / boot_error_sd alongside their non-bootstrap
@@ -1419,6 +1461,8 @@ megb <- function(fixed,
   }
   if (identical(transformation, "arcsin") && arcsin_backtransform == "plain") result$arcsin_backtransform <- "plain"
   result$errors <- attr(point_bt, "errors")
+  result$clip    <- clip_bounds
+  result$n_clipped <- clipped
   if (!is.null(bench_star)) {
     result$bench_target <- "truth"
     result$benchmark_target_draws <- bench_star$draws   # B x G draws of the target error (N(0, SE_g^2)), by benchmark group

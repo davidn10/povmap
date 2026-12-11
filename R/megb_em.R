@@ -92,7 +92,7 @@ input_checks_megb <- function(Y, X, dom_name, smp_data, pop_data,
 # full-refit bootstrap (bootstrap_refit = "full"), so the replicates converge as the
 # point estimate does. Until 5 Oct 2026 the replicates were capped at 10 iterations
 # against the point fit's 25.
-.megb_em_max_iterations  <- 25L
+.megb_em_max_iterations  <- 100L
 # The tolerance of povmap's own EM loops, which compare the relative change of the
 # log-likelihood: em_gb_lmm (lightgbm, catboost) and the leaves_only bootstrap EM.
 # With em_tol = NULL the xgboost engine uses fastmegb's own default instead.

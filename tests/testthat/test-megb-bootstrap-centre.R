@@ -105,9 +105,9 @@ test_that("the full-refit replicates use the point fit's EM settings", {
   calls <- rec$.megb_point_fit
   expect_length(calls, 3L)                          # the point fit, then one per replicate
   it  <- vapply(calls, function(z) as.numeric(z$em_maxit), numeric(1))
-  expect_equal(it, rep(25, 3))
+  expect_equal(it, rep(100, 3))
   expect_true(all(vapply(calls, function(z) is.null(z$em_tol), logical(1))))   # NULL: fastmegb's default in every fit
   expect_true(all(vapply(calls, function(z) identical(z$em_stop, "plateau") && identical(z$em_combine, "average"),
                          logical(1))))
-  expect_identical(povmap:::.megb_em_max_iterations, 25L)
+  expect_identical(povmap:::.megb_em_max_iterations, 100L)
 })
