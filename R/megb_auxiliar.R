@@ -242,9 +242,38 @@ data_info <- function(dom_name, pop, smp) {
   sc[as.integer(nb$f)]
 }
 
+# Internal: the bounds megb(clip = ) clips the back-transformed unit predictions to, or NULL for none.
+# NULL (the default) clips to [0, 1] when the transformation is "no" and the sampled outcome lies in [0, 1].
+.megb_resolve_clip <- function(clip, transformation, y) {
+  if (is.null(clip)) {
+    yy <- y[is.finite(y)]
+    if (identical(transformation, "no") && length(yy) && min(yy) >= 0 && max(yy) <= 1) return(c(0, 1))
+    return(NULL)
+  }
+  if (isFALSE(clip)) return(NULL)
+  if (!is.numeric(clip) || length(clip) != 2L || anyNA(clip) || clip[1] > clip[2])
+    stop("clip must be NULL, FALSE or a vector c(lower, upper) with lower <= upper.")
+  as.numeric(clip)
+}
+
+# Internal: a back-transformation whose output is clipped to bounds = c(lower, upper). It keeps the
+# attributes of bt (uses_re_var, errors), except that "identity" is FALSE, because a clipped
+# back-transformation is not linear (the leaves_only bootstrap then predicts every row). attr "unclipped"
+# holds bt itself. The environment is lean, because the function is sent to bootstrap workers.
+.megb_clip_bt <- function(bt, bounds) {
+  f <- function(hat_t, re_var = 0) pmin(pmax(.bt(hat_t, re_var), .lo), .hi)
+  environment(f) <- list2env(list(.bt = bt, .lo = bounds[1], .hi = bounds[2]), parent = getNamespace("povmap"))
+  for (a in setdiff(names(attributes(bt)), "srcref")) attr(f, a) <- attr(bt, a)
+  attr(f, "identity")  <- FALSE
+  attr(f, "clip")      <- bounds
+  attr(f, "unclipped") <- bt
+  f
+}
+
 # Internal: under transformation "no", warn when an outcome in [0, 1] (a proportion) gives domain estimates outside
-# [0, 1]. Counts the Mean column and, when present, Mean_bench. The estimates are not changed.
-.megb_warn_out_of_range <- function(ind, y) {
+# [0, 1]. Counts the Mean column and, when present, Mean_bench. The estimates are not changed. clipped: whether
+# megb() clipped the unit predictions, in which case only benchmarking can move an estimate outside [0, 1].
+.megb_warn_out_of_range <- function(ind, y, clipped = FALSE) {
   y <- y[is.finite(y)]
   if (!length(y) || min(y) < 0 || max(y) > 1) return(invisible(NULL))
   cols <- intersect(c("Mean", "Mean_bench"), names(ind))
@@ -258,7 +287,9 @@ data_info <- function(dom_name, pop, smp) {
   }
   if (length(msgs))
     warning("The outcome lies in [0, 1], but some estimates do not. ", paste(msgs, collapse = "; "),
-            ". The estimates are left unchanged. Cap them if needed, or use transformation = \"arcsin\" or \"logistic\".",
+            ". The estimates are left unchanged. ",
+            if (clipped) "The unit predictions were clipped to [0, 1], so benchmarking moved these estimates. Consider another benchmark_type, or transformation = \"arcsin\" or \"logistic\"."
+            else "Clip the unit predictions with clip = c(0, 1), or use transformation = \"arcsin\" or \"logistic\".",
             call. = FALSE)
   invisible(NULL)
 }
