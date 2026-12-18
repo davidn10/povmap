@@ -1,3 +1,9 @@
+# povmap 1.0.8.9026 (development): megb() can return its bootstrap replicates
+
+* New argument `return_replicates` of `megb()`, default `FALSE`. With `TRUE` (and `mse = TRUE`) the result gains `replicates`, a list of area-by-replicate matrices. `unbenchmarked` and `benchmarked` hold the replicate estimates, each the point estimate minus the replicate's error, so the benchmarked one is `Mean_bench - (tau_b_bench - tau_star_orig_bench)`. `boot`, `truth`, `boot_bench` and `truth_bench` hold the replicate area estimates and their bootstrap truths, which `megb_uncertainty_from_replicates()` turns back into `var` and `CI`. Under `uncertainty = "simulation"` the replicate estimates are the draws. Rows are named by area.
+* This replaces wrapping the internal `mse_megb()` to capture the replicates. Fit, tuning and bootstrap are unchanged. Estimates, `var`, `CI`, their benchmarked versions and `boot_bias` are identical to dev 1f415bc in 11 configurations, with `return_replicates` both off and on.
+* 1.0.8.9025 is the ea_size branch (fork PR 41).
+
 # povmap 1.0.8.9024 (development): simulation intervals are xgb()'s default where the EA term can be built
 
 * **Default change.** `bootstrap_method` now defaults to `"simulation"` when the EA term can be built. That means `bootstrap = TRUE`, `ea_noise_var` is given, `sub_domains` is the EA (one sample row each), and the call fits the simulation's limits (transformation `"no"` or `"arcsin"`, `gbm_engine = "xgboost"`, no early stopping, benchmarking, `configs` or explicit residual pools). Otherwise an unset `bootstrap_method` falls back to the out-of-fold residual bootstrap (`"povmap"`) with a message that says why, so existing calls give the results they gave before. Checked identical to dev e7a83fd on 11 calls with `n_bag = 1`.

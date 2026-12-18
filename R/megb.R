@@ -184,6 +184,14 @@
 #' @param psu optional name of a column of \code{smp_data} with PSU ids, for
 #'   \code{uncertainty = "simulation"}. Rows of one area with the same id are resampled
 #'   together. Without it, every sample row is its own PSU, as for an EA-level model.
+#' @param return_replicates logical, default \code{FALSE}. \code{TRUE} (needs \code{mse = TRUE}) adds
+#'   \code{replicates} to the result, the area-by-replicate matrices behind \code{var} and \code{CI}. Nothing else
+#'   changes. With \code{uncertainty = "bootstrap"}, the replicate estimate of area \eqn{d} in replicate \eqn{b} is
+#'   the point estimate minus that replicate's error, \eqn{\hat\theta_d - (\hat\theta^*_{d,b} - \theta^*_{d,b})}, where
+#'   \eqn{\hat\theta^*_{d,b}} is the replicate's area estimate and \eqn{\theta^*_{d,b}} its bootstrap truth, on the
+#'   reporting scale. The benchmarked replicate uses the benchmarked estimate and the benchmarked replicate
+#'   estimate with the same truth. With \code{uncertainty = "simulation"}, the replicate estimates are the draws.
+#'   See the value section.
 #' @param clip bounds for the back-transformed unit predictions, applied before they are
 #'   aggregated to domain means. \code{FALSE} (the default) does not clip. \code{TRUE} clips to
 #'   [0, 1], for a rate or a poverty indicator modelled with \code{transformation = "no"}, and a
@@ -523,6 +531,16 @@
 #'     \item{\code{out_call}}{the matched call.}
 #'     \item{\code{transformation}}{the transformation string.}
 #'     \item{\code{framework}}{internal framework list with domain metadata.}
+#'     \item{\code{replicates}}{only with \code{return_replicates = TRUE}. A list with \code{type}
+#'       (\code{"bootstrap"} or \code{"simulation"}), \code{domains} (the row names of every matrix),
+#'       \code{unbenchmarked} and \code{benchmarked} (areas by replicates, the replicate estimates
+#'       described under \code{return_replicates}; \code{benchmarked} is \code{NULL} without a benchmark),
+#'       and for the bootstrap also \code{boot} and \code{truth} (the replicate area estimates and their
+#'       bootstrap truths) and \code{boot_bench} and \code{truth_bench} (their benchmarked counterparts).
+#'       \code{boot} and \code{truth} can be passed to \code{\link{megb_uncertainty_from_replicates}},
+#'       which then gives \code{var} and \code{CI} again. With \code{perturb_benchmark = TRUE},
+#'       \code{boot_bench} is perturbed, as in \code{var_bench}, and \code{boot_bench_unperturbed} holds the
+#'       replicates before the perturbation. Replicates that failed are \code{NA}.}
 #'     \item{\code{boot_bias}}{data frame of the bootstrap bias of each area
 #'       (\code{Domain}, \code{Bias}, \code{Bias_se}, and \code{Bias_bench},
 #'       \code{Bias_bench_se} with a benchmark): the mean over the replicates of
@@ -626,6 +644,7 @@ megb <- function(fixed,
                  n_bag            = getOption("megb.n_bag", 5L),
                  uncertainty      = c("bootstrap", "simulation"),
                  psu              = NULL,
+                 return_replicates = FALSE,
                  ...) {
   # weightedBS: when TRUE and smp_weights is supplied, the bootstrap residual
   # sampling uses probabilities proportional to weights (mirroring xgb's
@@ -698,6 +717,9 @@ megb <- function(fixed,
   if (ci_scale == "logit" && ci_type == "normal")
     stop("ci_scale = \"logit\" needs ci_type = \"basic\" (bootstrap) or \"percentile\" (simulation).")
   boot_synthetic  <- isTRUE(boot_synthetic)
+  if (!is.logical(return_replicates) || length(return_replicates) != 1L || is.na(return_replicates))
+    stop("return_replicates must be TRUE or FALSE.")
+  if (return_replicates && !isTRUE(mse)) stop("return_replicates = TRUE needs mse = TRUE.")
   em_stop         <- match.arg(em_stop)
   em_combine      <- match.arg(em_combine)
   if (boot_synthetic && !mse) stop("boot_synthetic = TRUE needs mse = TRUE.")
@@ -1615,6 +1637,8 @@ megb <- function(fixed,
     result$mse_type <- mse_type; result$ci_type <- ci_type
   }
   result$n_clipped <- clipped
+  # return_replicates = TRUE: the area-by-replicate matrices behind var and CI, added to the result only.
+  if (return_replicates && !is.null(mse_estimated)) result$replicates <- .megb_replicates(mse_estimated, ind, ind_bench)
   if (!is.null(bench_star)) {
     result$bench_target <- "truth"
     result$benchmark_target_draws <- bench_star$draws   # B x G draws of the target error (N(0, SE_g^2)), by benchmark group

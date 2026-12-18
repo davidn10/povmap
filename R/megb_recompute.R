@@ -215,3 +215,39 @@ megb_uncertainty_from_replicates <- function(estimate, boot, truth, domains = NU
   names(out)[3] <- if (mse_type == "mse") "MSE" else "Var"
   out
 }
+
+# Internal: the replicates returned by megb(return_replicates = TRUE). Rows follow the bootstrap's domains, and the
+# point estimates are matched to them by name. The bootstrap replicate estimate is the point estimate minus the
+# replicate's error (its area estimate minus its bootstrap truth), the same errors that var and CI are built from.
+.megb_replicates <- function(mse_estimated, ind, ind_bench) {
+  name_rows <- function(m, dom) {
+    if (is.null(m)) return(NULL)
+    m <- as.matrix(m); rownames(m) <- dom; m
+  }
+  pt <- function(est_df, dom) {
+    if (is.null(est_df)) return(NULL)
+    as.numeric(est_df$Mean)[match(dom, as.character(est_df$Domain))]
+  }
+  if (!is.null(mse_estimated$simulation)) {
+    sm <- mse_estimated$simulation
+    dom <- as.character(sm$domains)
+    return(list(type = "simulation", domains = dom,
+                unbenchmarked = name_rows(sm$theta, dom),
+                benchmarked = name_rows(sm$theta_bench, dom)))
+  }
+  dom   <- as.character(mse_estimated$domains)
+  boot  <- name_rows(mse_estimated$tau_b_orig, dom)
+  truth <- name_rows(mse_estimated$tau_star_orig_unb, dom)
+  out <- list(type = "bootstrap", domains = dom,
+              unbenchmarked = pt(ind, dom) - (boot - truth), benchmarked = NULL,
+              boot = boot, truth = truth, boot_bench = NULL, truth_bench = NULL)
+  if (!is.null(ind_bench) && !is.null(mse_estimated$tau_b_bench) && !is.null(mse_estimated$tau_star_orig_bench) &&
+      ncol(mse_estimated$tau_b_bench) > 0L) {
+    out$boot_bench  <- name_rows(mse_estimated$tau_b_bench, dom)
+    out$truth_bench <- name_rows(mse_estimated$tau_star_orig_bench, dom)
+    out$benchmarked <- pt(ind_bench, dom) - (out$boot_bench - out$truth_bench)
+    if (!is.null(mse_estimated$tau_b_bench_unperturbed))
+      out$boot_bench_unperturbed <- name_rows(mse_estimated$tau_b_bench_unperturbed, dom)
+  }
+  out
+}
