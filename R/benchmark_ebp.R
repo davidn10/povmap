@@ -101,12 +101,13 @@ benchmark_ebp_national <- function (point_estim, framework, fixed, benchmark,
       phi <- share / estim[[i]]
       EBP_bench[[i]] <- estim[[i]] + (1 / (sum(share^2 / phi))) *
         (benchmark[[i]] - sum(share * estim[[i]])) * (share / phi)
-    } else if (benchmark_type == "ratio_complement" | (benchmark_type=="ratio_bound" & max(EBP_bench[[i]])>1)) {
-      estim_complement[[i]] <- 1-estim[[i]]
-      benchmark_complement[[i]] <-1-benchmark[[i]]
-      EBP_bench_complement[[i]] <- estim[[i]] + (1 / (sum(share^2 / phi))) *
-        (benchmark_complement[[i]] - sum(share * estim[[i]])) * (share / phi)
-      EBP_bench[[i]] <- 1 - EBP_bench_complement
+    }
+    # ratio adjustment of the complement: always for "ratio_complement", and for
+    # "ratio_bound" when the ratio adjustment gives an estimate above 1
+    if (benchmark_type == "ratio_complement" ||
+        (benchmark_type == "ratio_bound" && max(EBP_bench[[i]]) > 1)) {
+      EBP_bench[[i]] <- 1 - (1 - estim[[i]]) * (1 - benchmark[[i]]) /
+        sum(share * (1 - estim[[i]]))
     }
   }
 
@@ -256,11 +257,13 @@ benchmark_ebp_level <- function (point_estim, framework, fixed, benchmark,
           estim[[i]][estim_levels_num] +
           benchmark[[i]][benchmark[[benchmark_level]] == j] -
           sum(share * estim[[i]][estim_levels_num])
-      } else if (benchmark_type == "ratio" | benchmark_type=="mix") {
+      } else if (benchmark_type == "ratio" | benchmark_type=="ratio_bound") {
         EBP_bench[[i]][estim_levels_num] <- estim[[i]][estim_levels_num]*
           (benchmark[[i]][benchmark[[benchmark_level]] == j]/
              sum(share * estim[[i]][estim_levels_num]))
-      } else if (benchmark_type == "ratio_complement" | (benchmark_type=="mix" & max(EBP_bench[[i]][estim_levels_num])>1)) {
+      }
+      if (benchmark_type == "ratio_complement" ||
+          (benchmark_type == "ratio_bound" && max(EBP_bench[[i]][estim_levels_num]) > 1)) {
         EBP_bench[[i]][estim_levels_num] <- 1-((1-estim[[i]][estim_levels_num])*
           (1-benchmark[[i]][benchmark[[benchmark_level]] == j])/
              sum(share * (1-estim[[i]][estim_levels_num])))
