@@ -146,3 +146,42 @@ test_that(".megb_refit_var takes the refitting variance out of the drawn area ef
   expect_equal(0.04 * r$u_factor^2, c(0.002, 0.03, 0.06)); expect_equal(r$n_floor, 1)
   expect_equal(f(uf, 0, c(1, 1, 1))$u_factor, uf)
 })
+
+test_that("the variance model's switches separate its parts and check their values", {
+  set.seed(3); D <- 60; d <- rep(1:D, each = 8); n <- length(d)
+  m <- plogis(-3 + rnorm(D)[d] + rnorm(n, 0, 0.6)); f <- m + rnorm(n, 0, 0.03); s2 <- rep(mean(m * (1 - m)) / 12, n)
+  Y <- rbinom(n, 12, plogis(qlogis(m) + rnorm(n, 0, 0.4))) / 12
+  v <- function(...) povmap:::.megb_var_model(Y, f, f, s2, d, d, ...)
+  free <- v()
+  expect_identical(v(b_range = c(0, 2)), free)
+  held <- v(b_range = c(free$b, free$b))
+  expect_equal(held$b, free$b); expect_equal(held$sigma_a2, free$sigma_a2, tolerance = 0.01); expect_equal(held$u_factor, free$u_factor)
+  expect_equal(v(b_range = c(0.4, 0.4))$b, 0.4)
+  expect_lte(v(b_range = c(0, 0.3))$b, 0.3)
+  expect_false(isTRUE(all.equal(v(calibrate = FALSE)$b, free$b)))
+  sw <- function(...) { o <- options(...); on.exit(options(o)); povmap:::.megb_var_switches() }
+  expect_identical(sw(), list(calibrate = TRUE, refit_correct = TRUE, b_range = c(0, 2)))
+  expect_identical(sw(povmap.boot_var_exponent = 1)$b_range, c(1, 1))
+  expect_error(sw(povmap.boot_var_exponent = 3), "between 0 and 2")
+  expect_error(sw(povmap.boot_var_exponent = c(1, 0.5)), "between 0 and 2")
+  expect_error(sw(povmap.boot_var_calibrate = "no"), "TRUE or FALSE")
+  expect_error(sw(povmap.boot_refit_correct = NA), "TRUE or FALSE")
+})
+
+test_that("megb() follows the switches, and point estimates do not", {
+  skip_on_cran(); skip_if_not_installed("fastmegb"); skip_if_not_installed("lightgbm")
+  set.seed(8); D <- 30; P <- data.frame(dom = rep(sprintf("d%02d", 1:D), each = 12)); n <- nrow(P)
+  P$ea <- seq_len(n); P$x1 <- rnorm(n); P$x2 <- rnorm(n)
+  S <- P[P$dom <= "d24" & rep(1:12, D) <= 5, ]; S$y <- rbinom(nrow(S), 12, plogis(-2.5 + S$x1)) / 12
+  S$s2 <- mean(S$y * (1 - S$y)) / 11
+  run <- function(...) { o <- options(...); on.exit(options(o)); suppressMessages(suppressWarnings(megb(
+    y ~ x1 + x2, smp_data = S, pop_data = P[, c("dom", "ea", "x1", "x2")], domains = "dom", mse = TRUE, B = 12,
+    tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted"))) }
+  part <- function(x) x$boot_diag$boot_area_var
+  a <- run(); b <- run(povmap.boot_var_calibrate = FALSE); d <- run(povmap.boot_refit_correct = FALSE)
+  h <- run(povmap.boot_var_exponent = 0.7)
+  for (x in list(b, d, h)) { expect_identical(x$ind, a$ind); expect_false(identical(x$var, a$var)) }
+  expect_true(part(a)$ea_term$var_calibrated); expect_false(part(b)$ea_term$var_calibrated)
+  expect_false(is.null(part(b)$refit_var)); expect_null(part(d)$refit_var)
+  expect_identical(part(d)$ea_term$var_exponent, part(a)$ea_term$var_exponent); expect_equal(part(h)$ea_term$var_exponent, 0.7)
+})

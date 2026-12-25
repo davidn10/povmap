@@ -39,7 +39,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap): the variance across replicates of each area's
   #   refitted booster prediction, which .megb_refit_var() takes out of the drawn area effects. NULL: a first pass of the same
   #   bootstrap estimates it here, with nothing taken out. FALSE: this call is that first pass.
-  if (is.null(refit_var) && identical(boot_var_model, "predicted") && identical(uncertainty, "bootstrap") &&
+  var_sw <- if (identical(boot_var_model, "predicted")) .megb_var_switches()
+  if (is.null(refit_var) && isTRUE(var_sw$refit_correct) && identical(uncertainty, "bootstrap") &&
       identical(bootstrap_refit, "leaves_only") && .megb_fm_engine(gbm_engine)) {
     # Every argument as given, before anything below changes it. The random number state is restored, so both passes use the
     # same draws. The first pass needs no benchmark and no EA term. 50 replicates are enough: with 100, the MSE of an area moved
@@ -326,7 +327,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     vmod <- .megb_var_model(Y = Y, f_smp = if (!is.null(gb_cf)) gb_cf else gb_smp, f_pop = gb_pop_vec,
                             s2 = smp_data$.megb_ea_s2, smp_dom = match(as.character(smp_data[[dom_name]]), domains),
                             pop_dom = match(as.character(pop_data[[dom_name]]), domains), pw = pw_pop,
-                            area_w = if (isTRUE(weightedBS)) area_w else NULL)
+                            area_w = if (isTRUE(weightedBS)) area_w else NULL,
+                            calibrate = var_sw$calibrate, b_range = var_sw$b_range)
     if (is.numeric(refit_var)) {
       rv <- .megb_refit_var(vmod$u_factor, mean(ran_effs^2), refit_var[domains])
       vmod$u_factor <- rv$u_factor
@@ -403,7 +405,8 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                          n_units_pop = if (ea_term$pseudo) ea_term$n_ea else NA_integer_,
                          ea_mode = if (ea_term$pseudo) "pseudo_ea" else "ea_id",
                          lambda_mean = ea_term$lambda)
-    if (!is.null(vmod)) .bam$ea_term <- c(.bam$ea_term, list(var_exponent = vmod$b, var_basis = vmod$basis))
+    if (!is.null(vmod)) .bam$ea_term <- c(.bam$ea_term, list(var_exponent = vmod$b, var_basis = vmod$basis,
+                                                              var_calibrated = var_sw$calibrate, var_exponent_range = var_sw$b_range))
     if (!(sigma_a2 > 0)) ea_term <- NULL
   }
 

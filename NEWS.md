@@ -1,3 +1,10 @@
+# povmap 1.0.8.9050 (development): switches for the parts of megb()'s variance formula
+
+* **No change in results.** Three options separate the parts of `megb(boot_var_model = "predicted")`, for research. Without them every estimate, MSE and interval is the same as in 1.0.8.9049.
+* `options(povmap.boot_var_calibrate = FALSE)` uses the booster prediction itself in the variance formula instead of the calibrated prediction. `options(povmap.boot_refit_correct = FALSE)` leaves the refitting variance in the area effects and skips the first bootstrap pass. With both set to `FALSE` the output is that of 1.0.8.9048.
+* `options(povmap.boot_var_exponent = 1)` holds the exponent at one value between 0 and 2, and `c(0, 1.3)` keeps it within limits. The EA variance is then estimated given that exponent.
+* `boot_diag$boot_area_var$ea_term` reports `var_calibrated` and `var_exponent_range`. `boot_diag$boot_area_var$refit_var` is absent when the refitting variance is left in.
+
 # povmap 1.0.8.9049 (development): megb() bootstrap variances follow calibrated predictions and no longer count the refitting error twice
 
 * **Change in uncertainty.** `megb(boot_var_model = "predicted")`, the default, now lets the bootstrap variances follow the calibrated prediction, which is the mean outcome of sample rows with a similar booster prediction. It used the booster prediction itself. MSEs and intervals change. Point estimates do not change, and neither does anything under `"constant"`.

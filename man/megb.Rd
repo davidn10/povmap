@@ -249,6 +249,9 @@ first pass adds up to half the time of a bootstrap of 100 replicates.
 (\code{removed_share}) and the number of areas at the lower limit (\code{n_floor}). The step is not
 applied with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}, where it has
 not been tested.
+For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m},
+\code{options(povmap.boot_refit_correct = FALSE)} leaves the refitting variance in, and
+\code{options(povmap.boot_var_exponent = )} holds \eqn{b} at one value or within two limits.
 The sampling noise \code{ea_noise_var} follows the same form, with its
 overall level kept. One exponent \eqn{b} between 0 and 2 is estimated with \eqn{\sigma_a^2} by
 maximum likelihood and reported in \code{boot_diag$boot_area_var$ea_term$var_exponent}. Give
