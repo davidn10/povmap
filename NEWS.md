@@ -1,3 +1,9 @@
+# povmap (development, version set at merge): ea_noise_variance() computes the pooled s2 for ea_noise_var
+
+* **New function.** `ea_noise_variance()` takes household-level survey data and returns one row per EA with `s2`, the column that `xgb(bootstrap_method = "simulation", ea_noise_var = )` and `megb(ea_noise_var = )` need. It pools the variance within EAs over all EAs with two or more sampled households and divides it by each EA's number of households. It handles household outcomes (`y`) and person outcomes (`count` and `persons`).
+* `transformation = "arcsin"` gives the variance on the arcsine scale, for models fitted with that transformation. The default is `"no"`.
+* No default changes, and no existing function is touched.
+
 # povmap 1.0.8.9049 (development): megb() bootstrap variances follow calibrated predictions and no longer count the refitting error twice
 
 * **Change in uncertainty.** `megb(boot_var_model = "predicted")`, the default, now lets the bootstrap variances follow the calibrated prediction, which is the mean outcome of sample rows with a similar booster prediction. It used the booster prediction itself. MSEs and intervals change. Point estimates do not change, and neither does anything under `"constant"`.
