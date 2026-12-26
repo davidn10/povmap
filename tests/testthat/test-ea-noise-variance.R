@@ -39,6 +39,23 @@ test_that("household and person outcomes follow the definition", {
   expect_equal(r$ea, p$ea); expect_equal(r$n_households, p$n); expect_equal(r$s2, p$s2)
 })
 
+test_that("s2 on the invented households equals the values from Colombia's own code", {
+  # Computed outside povmap, with the s2 code of the Colombia project's run_xgb_lin.R, on ea_noise_households.csv.
+  # The households are invented, so these values describe no survey.
+  hh <- c(0.169232563881317, 0.169232563881317, 0.0846162819406586, 0.0846162819406586, 0.0564108546271058,
+          0.0423081409703293, 0.0338465127762635, 0.0338465127762635, 0.0282054273135529, 0.0241760805544739,
+          0.0211540704851647, 0.0211540704851647)
+  pers <- c(0.0287546700413961, 0.0287546700413961, 0.0143773350206981, 0.0143773350206981, 0.0095848900137987,
+            0.00718866751034903, 0.00575093400827922, 0.00575093400827922, 0.00479244500689935, 0.00479244500689935,
+            0.00359433375517451, 0.00359433375517451)
+  r <- ea_noise_variance(fake, "ea", "weight", "y")
+  expect_equal(r$ea, sprintf("E%02d", 1:12))
+  expect_equal(r$s2, hh, tolerance = 1e-13)
+  r <- suppressMessages(ea_noise_variance(fake, "ea", "weight", count = "count", persons = "persons"))
+  expect_equal(r$ea, sprintf("E%02d", 1:12))
+  expect_equal(r$s2, pers, tolerance = 1e-13)
+})
+
 test_that("equal weights give the usual pooled variance, and the scale of the weights does not matter", {
   r <- ea_noise_variance(fake, "ea", y = "y")
   expect_equal(attr(r, "pooled_unit_var"), summary(stats::lm(y ~ ea, fake))$sigma^2)
@@ -64,10 +81,10 @@ test_that("arcsin: 1 / (4 n) for a 0/1 household outcome with equal weights, the
   expect_error(ea_noise_variance(fake, "ea", y = "income", transformation = "arcsin"), "between 0 and 1")
 })
 
-test_that("rows left out, EAs without usable households and samples that cannot be used", {
+test_that("rows left out, EAs without usable households (no row, so no missing s2) and samples that cannot be used", {
   d <- data.frame(ea = c(7, 7, 7, 3, 3, 5), w = c(1, 1, 0, 1, 1, 1), y = c(0, 1, 1, 1, 0, NA))
-  expect_message(expect_warning(r <- ea_noise_variance(d, "ea", "w", "y"), "no usable household"), "2 of 6")
-  expect_equal(r$ea, c(7, 3, 5)); expect_equal(r$n_households, c(2, 2, 0)); expect_equal(r$s2, c(.25, .25, NA))
+  expect_message(r <- ea_noise_variance(d, "ea", "w", "y"), "2 of 6 households.*1 of 3 EAs")
+  expect_equal(r$ea, c(7, 3)); expect_equal(r$n_households, c(2, 2)); expect_equal(r$s2, c(.25, .25))
   one <- data.frame(ea = 1:3, y = c(0, 1, 1))
   expect_error(ea_noise_variance(one, "ea", y = "y"), "two or more")
   expect_warning(r <- ea_noise_variance(data.frame(ea = c(1, 1), y = 1), "ea", y = "y"), "does not vary")

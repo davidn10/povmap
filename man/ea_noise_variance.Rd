@@ -38,7 +38,8 @@ A data frame with one row per EA, in the order in which the EAs first appear in 
   the EA id (under the name given in \code{ea_id}), \code{n_households}, \code{direct} (the EA's weighted mean or rate,
   never transformed) and \code{s2}. The pooled variance of one household is in \code{attr(, "pooled_unit_var")}.
   Households with a missing outcome, a weight of 0 or no persons are left out, with a message. An EA that loses all of
-  its households this way keeps its row, with \code{n_households = 0} and missing values.
+  its households this way has no direct value and no row in the result, and the message counts these EAs. Leave them out
+  of the EA-level sample too, which \code{merge()} does by default.
 }
 \description{
 Computes, from household-level survey data, the variance \eqn{s_j^2} that \code{\link{xgb}} (with

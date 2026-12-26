@@ -55,7 +55,8 @@
 #'   the EA id (under the name given in \code{ea_id}), \code{n_households}, \code{direct} (the EA's weighted mean or rate,
 #'   never transformed) and \code{s2}. The pooled variance of one household is in \code{attr(, "pooled_unit_var")}.
 #'   Households with a missing outcome, a weight of 0 or no persons are left out, with a message. An EA that loses all of
-#'   its households this way keeps its row, with \code{n_households = 0} and missing values.
+#'   its households this way has no direct value and no row in the result, and the message counts these EAs. Leave them out
+#'   of the EA-level sample too, which \code{merge()} does by default.
 #' @seealso \code{\link{xgb}}, \code{\link{megb}}
 #' @examples
 #' set.seed(1)
@@ -107,9 +108,12 @@ ea_noise_variance <- function(data, ea_id, weights = NULL, y = NULL, count = NUL
   first <- !duplicated(id)
   g_all <- match(id, id[first]); n_ea <- sum(first)
   keep <- !is.na(num) & !is.na(m) & w > 0 & m > 0
-  if (any(!keep))
+  if (any(!keep)) {
+    n_lost <- n_ea - length(unique(g_all[keep]))
     message("ea_noise_variance(): ", sum(!keep), " of ", length(keep),
-            " households left out (missing outcome, weight of 0 or no persons).")
+            " households left out (missing outcome, weight of 0 or no persons).",
+            if (n_lost > 0) paste0(" ", n_lost, " of ", n_ea, " EAs have no other household and are not in the result."))
+  }
   g <- factor(g_all[keep], levels = seq_len(n_ea)); w <- w[keep]; num <- num[keep]; m <- m[keep]
 
   total <- function(x) { s <- tapply(x, g, sum); s[is.na(s)] <- 0; as.numeric(s) }
@@ -129,9 +133,9 @@ ea_noise_variance <- function(data, ea_id, weights = NULL, y = NULL, count = NUL
   }
   if (unit == 0) warning("The outcome does not vary within any EA, so every s2 is 0.")
 
-  out <- data.frame(id[first], n, direct, ifelse(n > 0, unit / n, NA_real_), stringsAsFactors = FALSE)
+  used <- n > 0
+  out <- data.frame(id[first][used], n[used], direct[used], unit / n[used], stringsAsFactors = FALSE)
   names(out) <- c(ea_id, "n_households", "direct", "s2")
-  if (any(n == 0)) warning(sum(n == 0), " EA(s) have no usable household. Their s2 is missing.")
   attr(out, "pooled_unit_var") <- unit
   out
 }
