@@ -1,3 +1,11 @@
+# povmap 1.0.8.9051 (development): megb() no longer takes the refitting variance out of the area effects by default
+
+* **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, leaves the refitting variance in the bootstrap's area effects again. 1.0.8.9049 took it out. MSEs and intervals become somewhat larger. Point estimates do not change. The calibrated predictions in the variance formula stay.
+* `options(povmap.boot_refit_correct = TRUE)` takes it out and gives the output of 1.0.8.9049 and 1.0.8.9050. The default skips the first bootstrap pass, so it takes less time.
+* The reason is unsampled areas that differ from the sampled ones. In 20 synthetic fits of that kind, the estimated MSE over the actual MSE in unsampled areas was 0.68 with the correction and 0.75 without it, and coverage of 95% intervals was 88.8% and 90.4%. The interval score was 3.2% better without it.
+* In 62 synthetic fits where unsampled areas resembled sampled ones, the ratio was 0.98 with the correction and 1.06 without it, and coverage was 92.8% and 93.7%. The cost of leaving the correction out is in the lowest third of the estimated rate, where the ratio was already too high and rose from 1.49 to 1.64.
+* `bootstrap_refit = "full"`, which never had the correction, is not affected. In the same simulations it gave results close to `"leaves_only"` without the correction, at about 50 times the time.
+
 # povmap 1.0.8.9050 (development): switches for the parts of megb()'s variance formula
 
 * **No change in results.** Three options separate the parts of `megb(boot_var_model = "predicted")`, for research. Without them every estimate, MSE and interval is the same as in 1.0.8.9049.

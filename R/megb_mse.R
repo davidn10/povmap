@@ -36,7 +36,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      bag_bootstrap = "first",
                      refit_var = NULL,
                      ...) {
-  # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap): the variance across replicates of each area's
+  # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap and options(povmap.boot_refit_correct = TRUE)): the variance across replicates of each area's
   #   refitted booster prediction, which .megb_refit_var() takes out of the drawn area effects. NULL: a first pass of the same
   #   bootstrap estimates it here, with nothing taken out. FALSE: this call is that first pass.
   var_sw <- if (identical(boot_var_model, "predicted")) .megb_var_switches()
