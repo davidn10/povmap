@@ -45,7 +45,7 @@ group means must be positive. \code{NULL}, the default, means \code{TRUE} if all
 A list with
   \item{\code{se}}{the smoothed standard errors, a named vector for \code{benchmark_target_se}.}
   \item{\code{table}}{a data frame with one row per group: the estimate, the numbers of EAs and strata, \code{df},
-    \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
+    the effective degrees of freedom (\code{df_eff}), \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
     group's own variance (\code{weight_direct}), the result (\code{se}), \code{ratio} (\code{se / se_direct}) and
     \code{note}.}
   \item{\code{prior}}{\code{c}, \code{d0}, and for an outcome between 0 and 1 also \code{M}, \code{rho} and \code{k}.}
@@ -75,7 +75,8 @@ estimated by moments. With \eqn{n_e = n / c}, where this \eqn{c} uses \eqn{q = m
 
 \emph{Weighted average.} The true variances are given a scaled inverse chi-square prior with mean \eqn{V_0}. The
 posterior mean is
-\deqn{(d_0 V_0 + d V) / (d_0 + d).}
+\deqn{(d_0 V_0 + d_e V) / (d_0 + d_e),}
+with \eqn{d_e} the effective degrees of freedom of \eqn{V}.
 \eqn{d_0} says how closely the true variances follow the formula, in degrees of freedom. It is estimated by maximum
 likelihood from the ratios \eqn{V / V_0}, which follow a scaled F distribution under this prior. If the ratios vary no more
 than chance explains, \eqn{d_0} is infinite and every group gets the formula value. If they vary much more, \eqn{d_0} is
@@ -88,6 +89,13 @@ ratios are as in Smyth (2004). Two things differ here. \eqn{d_0} is estimated by
 variances, and the prior mean holds \eqn{q}. \eqn{d} is a rough value for a clustered sample, for which there is no
 established theory. In simulations, halving or doubling it changed the error of the standard errors little.
 
+\emph{Effective degrees of freedom.} When an outcome is rare or nearly universal, few EAs hold any of the rare cases, and
+\eqn{V} is much noisier than \eqn{d} says. For \eqn{a} EAs whose contributions have excess kurtosis \eqn{\gamma}, the
+relative variance of \eqn{V} is about \eqn{2 / d + \gamma / a}. A chi-square distribution with the same relative variance
+(Satterthwaite, 1946) has \eqn{d_e = d / (1 + \gamma d / (2 a))}. For an outcome between 0 and 1, \eqn{\gamma} is set to that of
+a proportion, \eqn{(1 - 6 q) / (q h)} or 0 if this is negative, with \eqn{h = n / (c a)} the effective number of households per
+EA, not below 1. For an outcome in levels \eqn{d_e = d}. For common outcomes \eqn{d_e} is close to \eqn{d}.
+
 \emph{Special cases.} A group with a single EA per stratum has \eqn{d = 0} and gets the formula value, so the value that
 \code{\link{direct}} gives to single EA groups is not used and is not corrected twice. A group at exactly 0 or 1 has a
 direct variance of zero that says nothing about its error, and it gets the formula value too. With only one group, the
@@ -96,7 +104,7 @@ still closer to the actual error than the direct standard error in simulations.
 
 The rule assumes that, given the mean and the sample size, the design effect of a group is not related to its number of
 EAs. If groups with few EAs are truly more homogeneous than others, their standard errors come out too large, and too
-small in the opposite case.
+small in the opposite case. A formula with an estimated power of \eqn{n} did worse in simulations, also with few groups.
 }
 \examples{
 set.seed(1)
@@ -115,6 +123,8 @@ fit$prior
 \references{
 Dass, S. C., Maiti, T., Ren, H. and Sinha, S. (2012). Confidence Interval Estimation of Small Area Parameters Shrinking
 Both Means and Variances. Survey Methodology, 38(2), 173-187. \cr \cr
+Satterthwaite, F. E. (1946). An Approximate Distribution of Estimates of Variance Components. Biometrics Bulletin, 2(6),
+110-114. \cr \cr
 Smyth, G. K. (2004). Linear Models and Empirical Bayes Methods for Assessing Differential Expression in Microarray
 Experiments. Statistical Applications in Genetics and Molecular Biology, 3(1), Article 3. \cr \cr
 Sugasawa, S., Tamae, H. and Kubokawa, T. (2017). Bayesian Estimators for Small Area Models Shrinking Both Means and

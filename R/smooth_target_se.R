@@ -40,7 +40,8 @@
 #'
 #' \emph{Weighted average.} The true variances are given a scaled inverse chi-square prior with mean \eqn{V_0}. The
 #' posterior mean is
-#' \deqn{(d_0 V_0 + d V) / (d_0 + d).}
+#' \deqn{(d_0 V_0 + d_e V) / (d_0 + d_e),}
+#' with \eqn{d_e} the effective degrees of freedom of \eqn{V}.
 #' \eqn{d_0} says how closely the true variances follow the formula, in degrees of freedom. It is estimated by maximum
 #' likelihood from the ratios \eqn{V / V_0}, which follow a scaled F distribution under this prior. If the ratios vary no more
 #' than chance explains, \eqn{d_0} is infinite and every group gets the formula value. If they vary much more, \eqn{d_0} is
@@ -53,6 +54,13 @@
 #' variances, and the prior mean holds \eqn{q}. \eqn{d} is a rough value for a clustered sample, for which there is no
 #' established theory. In simulations, halving or doubling it changed the error of the standard errors little.
 #'
+#' \emph{Effective degrees of freedom.} When an outcome is rare or nearly universal, few EAs hold any of the rare cases, and
+#' \eqn{V} is much noisier than \eqn{d} says. For \eqn{a} EAs whose contributions have excess kurtosis \eqn{\gamma}, the
+#' relative variance of \eqn{V} is about \eqn{2 / d + \gamma / a}. A chi-square distribution with the same relative variance
+#' (Satterthwaite, 1946) has \eqn{d_e = d / (1 + \gamma d / (2 a))}. For an outcome between 0 and 1, \eqn{\gamma} is set to that of
+#' a proportion, \eqn{(1 - 6 q) / (q h)} or 0 if this is negative, with \eqn{h = n / (c a)} the effective number of households per
+#' EA, not below 1. For an outcome in levels \eqn{d_e = d}. For common outcomes \eqn{d_e} is close to \eqn{d}.
+#'
 #' \emph{Special cases.} A group with a single EA per stratum has \eqn{d = 0} and gets the formula value, so the value that
 #' \code{\link{direct}} gives to single EA groups is not used and is not corrected twice. A group at exactly 0 or 1 has a
 #' direct variance of zero that says nothing about its error, and it gets the formula value too. With only one group, the
@@ -61,18 +69,20 @@
 #'
 #' The rule assumes that, given the mean and the sample size, the design effect of a group is not related to its number of
 #' EAs. If groups with few EAs are truly more homogeneous than others, their standard errors come out too large, and too
-#' small in the opposite case.
+#' small in the opposite case. A formula with an estimated power of \eqn{n} did worse in simulations, also with few groups.
 #'
 #' @return A list with
 #'   \item{\code{se}}{the smoothed standard errors, a named vector for \code{benchmark_target_se}.}
 #'   \item{\code{table}}{a data frame with one row per group: the estimate, the numbers of EAs and strata, \code{df},
-#'     \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
+#'     the effective degrees of freedom (\code{df_eff}), \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
 #'     group's own variance (\code{weight_direct}), the result (\code{se}), \code{ratio} (\code{se / se_direct}) and
 #'     \code{note}.}
 #'   \item{\code{prior}}{\code{c}, \code{d0}, and for an outcome between 0 and 1 also \code{M}, \code{rho} and \code{k}.}
 #' @references
 #' Dass, S. C., Maiti, T., Ren, H. and Sinha, S. (2012). Confidence Interval Estimation of Small Area Parameters Shrinking
 #' Both Means and Variances. Survey Methodology, 38(2), 173-187. \cr \cr
+#' Satterthwaite, F. E. (1946). An Approximate Distribution of Estimates of Variance Components. Biometrics Bulletin, 2(6),
+#' 110-114. \cr \cr
 #' Smyth, G. K. (2004). Linear Models and Empirical Bayes Methods for Assessing Differential Expression in Microarray
 #' Experiments. Statistical Applications in Genetics and Molecular Biology, 3(1), Article 3. \cr \cr
 #' Sugasawa, S., Tamae, H. and Kubokawa, T. (2017). Bayesian Estimators for Small Area Models Shrinking Both Means and
@@ -130,19 +140,19 @@ smooth_target_se <- function(se, smp_data, y, group, cluster, weights = NULL, st
     stop("smooth_target_se: the direct estimates must be ", if (bounded) "between 0 and 1." else "positive for an outcome in levels.",
          call. = FALSE)
   df <- n_ea - n_strata
-  r <- .smooth_variance(m, as.numeric(se)^2, n_eff, df, bounded)
+  r <- .smooth_variance(m, as.numeric(se)^2, n_eff, df, bounded, n_ea)
   out <- stats::setNames(sqrt(r$v), lev)
   note <- ifelse(df == 0, "no degrees of freedom, formula value", ifelse(r$bound, "estimate at 0 or 1, formula value", ""))
   list(se = out,
-       table = data.frame(group = lev, estimate = m, n_ea = n_ea, n_strata = n_strata, df = df, n_eff = n_eff,
+       table = data.frame(group = lev, estimate = m, n_ea = n_ea, n_strata = n_strata, df = df, df_eff = r$df_eff, n_eff = n_eff,
                           se_direct = as.numeric(se), se_formula = sqrt(r$v0), weight_direct = r$weight, se = as.numeric(out),
                           ratio = as.numeric(out) / as.numeric(se), note = note, stringsAsFactors = FALSE),
        prior = r$prior)
 }
 
 # Empirical Bayes variances of direct estimates, see smooth_target_se(). m: estimates, v: variances, n: effective numbers of
-# households, df: degrees of freedom of v, all by group.
-.smooth_variance <- function(m, v, n, df, bounded) {
+# households, df: degrees of freedom of v, n_ea: numbers of EAs, all by group.
+.smooth_variance <- function(m, v, n, df, bounded, n_ea = df + 1) {
   bound <- bounded & (m <= 1e-7 | m >= 1 - 1e-7)
   own <- df > 0 & !bound                                       # groups whose own variance counts
   if (any(own & !(is.finite(v) & v >= 0)))
@@ -166,9 +176,13 @@ smooth_target_se <- function(se, smp_data, y, group, cluster, weights = NULL, st
     prior <- list(c = cc, M = M, rho = rho, k = k)
   }
   v0 <- cc * q / n
+  # Satterthwaite degrees of freedom. The EA contributions to a proportion have excess kurtosis (1 - 6 q) / (q h), with h the
+  # effective number of households per EA, so v is much noisier than df says when the outcome is rare.
+  kurt <- if (bounded) pmax(1 - 6 * q, 0) / (q * pmax(n / (cc * n_ea), 1)) else 0
+  df_eff <- df / (1 + kurt * df / (2 * n_ea))
   # Marginal likelihood of v / v0: s2 F(df, nu) with nu = d0 + 2 and s2 = d0 / nu, so that the prior mean of the variance is v0.
   # A variance of exactly 0 (EAs with equal means by chance) has no density and is left out here only.
-  lik <- own & v > 0; r <- (v / v0)[lik]; dfo <- df[lik]
+  lik <- own & v > 0; r <- (v / v0)[lik]; dfo <- df_eff[lik]
   nll <- function(x) {                                         # x = 1 / (1 + d0), 0 for d0 = Inf
     if (x < 1e-6) return(-sum(stats::dchisq(r * dfo, dfo, log = TRUE) + log(dfo)))
     d0 <- 1 / x - 1; s2 <- d0 / (d0 + 2)
@@ -180,8 +194,8 @@ smooth_target_se <- function(se, smp_data, y, group, cluster, weights = NULL, st
     i <- which.min(val)
     if (i > 1) d0 <- 1 / stats::optimize(nll, gx[c(i - 1, min(i + 1, length(gx)))])$minimum - 1
   }
-  weight <- ifelse(own, if (is.finite(d0)) df / (d0 + df) else 0, 0)
+  weight <- ifelse(own, if (is.finite(d0)) df_eff / (d0 + df_eff) else 0, 0)
   if (length(m) == 1L) weight <- 1                             # one group: the formula is its own variance
   out <- v0 * (1 - weight); out[own] <- out[own] + (weight * v)[own]
-  list(v = out, v0 = v0, weight = weight, bound = bound, prior = c(prior, list(d0 = d0)))
+  list(v = out, v0 = v0, weight = weight, df_eff = df_eff, bound = bound, prior = c(prior, list(d0 = d0)))
 }
