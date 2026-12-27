@@ -45,10 +45,27 @@
   function(z) as.numeric(suppressWarnings(stats::predict(fit, X(z), type = "response")))
 }
 
-.megb_var_model <- function(Y, f_smp, f_pop, s2, smp_dom, pop_dom, pw = NULL, area_w = NULL) {
+# Research switches, read once per megb() call in the main session (options(), so the defaults and the arguments of megb() stay as
+# they are). boot_var_calibrate = FALSE uses the booster prediction itself in the variance formula. boot_refit_correct = FALSE
+# leaves the refitting variance in the area effects. boot_var_exponent holds b at one value, or within c(lower, upper).
+.megb_var_switches <- function() {
+  flag <- function(name) {
+    v <- getOption(name, TRUE)
+    if (!is.logical(v) || length(v) != 1L || is.na(v)) stop("options(", name, ") must be TRUE or FALSE.", call. = FALSE)
+    v
+  }
+  b <- getOption("povmap.boot_var_exponent", c(0, 2))
+  if (!is.numeric(b) || !length(b) %in% 1:2 || anyNA(b) || any(b < 0 | b > 2) || is.unsorted(b))
+    stop("options(povmap.boot_var_exponent) must be one number between 0 and 2, or a lower and an upper limit.", call. = FALSE)
+  list(calibrate = flag("povmap.boot_var_calibrate"), refit_correct = flag("povmap.boot_refit_correct"),
+       b_range = as.numeric(range(b)))
+}
+
+.megb_var_model <- function(Y, f_smp, f_pop, s2, smp_dom, pop_dom, pw = NULL, area_w = NULL,
+                            calibrate = TRUE, b_range = c(0, 2)) {
   basis <- if (all(Y >= 0 & Y <= 1)) "rate" else if (all(Y >= 0)) "level" else
     stop("boot_var_model = \"predicted\" needs an outcome without negative values.")
-  cal   <- .megb_calibrate(f_smp, Y, basis)
+  cal   <- if (calibrate) .megb_calibrate(f_smp, Y, basis) else identity
   g_smp <- .megb_var_basis(cal(f_smp), Y, basis); g0 <- mean(g_smp)
   h  <- g_smp / g0
   hp <- .megb_var_basis(cal(f_pop), Y, basis) / g0
@@ -65,10 +82,16 @@
                 scale_pop = rep(1, length(hp)), scale_smp = rep(1, length(h)), convergence = 0L))
   ones <- rep(1, length(r))
   nll <- function(p) -.megb_ea_loglik(p[1] * vr * Hs^p[3], 0, r, p[2] * vr * h^p[3] + noise(p[3]), ones, fd)$ll
-  # b is weakly identified when the predictions vary little, so the search starts on both sides of 1
-  fits <- lapply(c(0.5, 1.5), function(b0)
-    stats::optim(c(0.2, 0.2, b0), nll, method = "L-BFGS-B", lower = c(0, 1e-8, 0), upper = c(10, 10, 2)))
-  opt <- fits[[which.min(vapply(fits, `[[`, 0, "value"))]]
+  # b is weakly identified when the predictions vary little, so the search starts on both sides of 1, inside b_range.
+  # Equal limits hold b there, and only the two variances are estimated.
+  if (b_range[1] == b_range[2]) {
+    opt <- stats::optim(c(0.2, 0.2), function(p) nll(c(p, b_range[1])), method = "L-BFGS-B", lower = c(0, 1e-8), upper = c(10, 10))
+    opt$par[3] <- b_range[1]
+  } else {
+    fits <- lapply(unique(pmin(pmax(c(0.5, 1.5), b_range[1]), b_range[2])), function(b0)
+      stats::optim(c(0.2, 0.2, b0), nll, method = "L-BFGS-B", lower = c(0, 1e-8, b_range[1]), upper = c(10, 10, b_range[2])))
+    opt <- fits[[which.min(vapply(fits, `[[`, 0, "value"))]]
+  }
   b   <- opt$par[3]
   aw  <- if (is.null(area_w)) rep(1, length(du)) else as.numeric(area_w)   # in the order of unique(smp_dom)
   list(sigma_a2 = if (opt$par[2] <= 2e-8) 0 else opt$par[2] * vr, sigma_u2 = opt$par[1] * vr, b = b, basis = basis,
