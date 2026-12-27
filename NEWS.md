@@ -1,4 +1,4 @@
-# povmap 1.0.8.9052 (development): an option for area effects that are partly shared within states in megb()'s bootstrap
+# povmap 1.0.8.9053 (development): an option for area effects that are partly shared within states in megb()'s bootstrap
 
 * **No change in results.** Without the new option every estimate, MSE and interval is the same as in 1.0.8.9051.
 * `options(povmap.boot_shared_group = "state")` names a column of `pop_data`, such as the state. The areas of a group then share a part of their bootstrap area effects. Several nested columns can be given, such as `c("state", "lga")` for wards. It needs `boot_var_model = "predicted"`, and it is for research.
