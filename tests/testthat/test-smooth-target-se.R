@@ -104,3 +104,32 @@ test_that("effective degrees of freedom: lower for rare and nearly universal out
   d1 <- d; d1$y <- 1 - d$y; expect_equal(smooth_target_se(s, d1, "y", "st", "ea")$se, r$se, tolerance = 1e-6)
   d2 <- d; d2$y <- exp(d$y); t2 <- smooth_target_se(raw_se(d2), d2, "y", "st", "ea")$table; expect_equal(t2$df_eff, t2$df)
 })
+
+test_that("model_rate: only near a bound it matters much, and a model that says nothing gets little weight", {
+  k <- rep(c(5, 10, 20), 7); p0 <- c(rep(0.6, 18), 0.01, 0.01, 0.01); d <- make_smp(k, p0, seed = 8); s <- raw_se(d)
+  r0 <- smooth_target_se(s, d, "y", "st", "ea"); nm <- names(s); near <- 19:21
+  expect_identical(smooth_target_se(s, d, "y", "st", "ea", model_rate = NULL), r0)
+  good <- setNames(p0, nm); r1 <- smooth_target_se(s, d, "y", "st", "ea", model_rate = rev(good))
+  expect_true(all(r1$se[near] < 0.8 * r0$se[near])); expect_equal(r1$se[1:18], r0$se[1:18], tolerance = 0.15)
+  squeezed <- setNames(plogis(0.35 * qlogis(p0)), nm); r2 <- smooth_target_se(s, d, "y", "st", "ea", model_rate = squeezed)
+  expect_gt(r2$prior$slope, r1$prior$slope); expect_true(all(r2$se[near] < 0.9 * r0$se[near]))
+  flat <- setNames(rep(0.5, 21), nm); r3 <- smooth_target_se(s, d, "y", "st", "ea", model_rate = flat)
+  expect_true(all(is.finite(r3$se) & r3$se > 0)); expect_true(all(c("model_rate", "weight_model") %in% names(r3$table)))
+  d1 <- d; d1$y <- 1 - d$y                                       # the same for the complement
+  expect_equal(smooth_target_se(s, d1, "y", "st", "ea", model_rate = 1 - squeezed)$se, r2$se, tolerance = 1e-6)
+})
+
+test_that("model_rate: a model rate that the group's own data contradict gets little weight", {
+  k <- rep(20, 12); p0 <- seq(0.1, 0.8, length.out = 12); d <- make_smp(k, p0, seed = 9); s <- raw_se(d)
+  bad <- setNames(p0, names(s)); bad[12] <- 0.01
+  t <- smooth_target_se(s, d, "y", "st", "ea", model_rate = bad)$table
+  expect_lt(t$weight_model[12], 0.2); expect_gt(mean(t$weight_model[-12]), t$weight_model[12])
+})
+
+test_that("model_rate: input errors", {
+  d <- make_smp(n_ea, p); s <- raw_se(d); m <- setNames(rep(0.3, length(s)), names(s))
+  expect_error(smooth_target_se(s, d, "y", "st", "ea", model_rate = m[-1]), "some groups")
+  expect_error(smooth_target_se(s, d, "y", "st", "ea", model_rate = m + 1), "between 0 and 1")
+  d$z <- exp(d$y); expect_error(smooth_target_se(s, d, "z", "st", "ea", model_rate = m), "only for an outcome between 0 and 1")
+  one <- d[d$st == names(s)[5], ]; expect_equal(unname(smooth_target_se(s[5], one, "y", "st", "ea", model_rate = m)$se), unname(s[5]))
+})

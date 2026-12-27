@@ -1,3 +1,9 @@
+# povmap 1.0.8.9054 (development): smooth_target_se() can use model rates near 0 and 1
+
+* **New optional argument, no change without it.** `smooth_target_se(model_rate = )` takes the rate that a model predicts for each benchmark group, such as the group means of the `megb()` estimates before benchmarking. Without it the result is the same as in 1.0.8.9052.
+* The sample alone cannot tell a group whose true rate is close to 0 or 1 from a group that got such an estimate by chance. The function therefore pulled both toward the overall mean, and the standard error of the first kind came out too large. A model rate is a second signal. It is recalibrated first, because boosted trees squeeze their predictions toward the middle. The survey itself decides how much weight the model gets.
+* In 960 synthetic samples with real `megb()` predictions, the mean estimated variance over the mean squared error within 2% of 0 or 1 fell from 18 to 5 where four of 20 groups were truly near 0 and the covariates showed it (3.4 with the true rates). It hardly changed where the covariates did not show it. The share of standard errors under half the actual one stayed at or below about 1%. For common outcomes the coverage near a bound, where estimates are there by chance, was up to 3 points lower in one simulation. In 300 synthetic `megb()` fits the interval score of the area estimates in groups near a bound improved by 5%, with the same coverage.
+
 # povmap 1.0.8.9052 (development): smooth_target_se(), standard errors of benchmark targets that rest on few EAs
 
 * **New function, no change in results.** `smooth_target_se()` smooths the standard errors of direct estimates for `megb(benchmark_target_se = )` and `xgb(benchmark_target_se = )`. Nothing calls it by default, and every existing call gives the same output as in 1.0.8.9051.

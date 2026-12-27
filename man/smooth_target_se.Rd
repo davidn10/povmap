@@ -13,7 +13,8 @@ smooth_target_se(
   weights = NULL,
   strata = NULL,
   estimate = NULL,
-  bounded = NULL
+  bounded = NULL,
+  model_rate = NULL
 )
 }
 \arguments{
@@ -40,6 +41,10 @@ in each group.}
 
 \item{bounded}{logical. \code{TRUE} for an outcome between 0 and 1, \code{FALSE} for an outcome in levels, whose
 group means must be positive. \code{NULL}, the default, means \code{TRUE} if all values of \code{y} lie between 0 and 1.}
+
+\item{model_rate}{optional named numeric vector, only for an outcome between 0 and 1: the rate that a model predicts for each
+group from its covariates, such as the population-weighted mean over the group of the estimates of \code{\link{megb}}
+before benchmarking (column \code{Mean} of \code{ind}, from a fit without \code{benchmark}). See Details.}
 }
 \value{
 A list with
@@ -47,8 +52,10 @@ A list with
   \item{\code{table}}{a data frame with one row per group: the estimate, the numbers of EAs and strata, \code{df},
     the effective degrees of freedom (\code{df_eff}), \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
     group's own variance (\code{weight_direct}), the result (\code{se}), \code{ratio} (\code{se / se_direct}) and
-    \code{note}.}
-  \item{\code{prior}}{\code{c}, \code{d0}, and for an outcome between 0 and 1 also \code{M}, \code{rho} and \code{k}.}
+    \code{note}. With \code{model_rate} also \code{model_rate} and \code{weight_model}, the probability that the group's rate comes from
+    the prior around its model rate.}
+  \item{\code{prior}}{\code{c}, \code{d0}, and for an outcome between 0 and 1 also \code{M}, \code{rho} and \code{k}. With \code{model_rate}
+    also \code{share_model} (\eqn{\pi}), \code{k_model}, the weight of the model rates in effective households, and \code{slope} (\eqn{b}).}
 }
 \description{
 The standard error of a direct estimate rests on the enumeration areas (EAs) sampled in the group. With few of them
@@ -72,6 +79,17 @@ between 0 and 1 the true means are therefore given a beta prior with mean \eqn{M
 \eqn{k = 1 / \rho - 1}, where \eqn{\rho} is the variance of the true means between groups as a share of \eqn{M (1 - M)},
 estimated by moments. With \eqn{n_e = n / c}, where this \eqn{c} uses \eqn{q = m (1 - m)}, the posterior mean is \eqn{m' = (n_e m + k M) / (n_e + k)} and
 \eqn{q = m' (1 - m') (n_e + k) / (n_e + k + 1)}. A group at exactly 0 or 1 thus gets a positive standard error.
+
+\emph{Model rates.} The sample alone cannot tell a group whose true rate is close to 0 or 1 from a group that got such an
+estimate by chance. The pull of \eqn{m} to the overall mean \eqn{M} is then too strong for the first group, and its standard error
+is too large. This matters most when a few groups are truly close to 0 or 1 and the others are not. With \code{model_rate}, the true
+mean of a group comes from a beta prior around its model rate with probability \eqn{\pi}, and from the prior around \eqn{M} otherwise.
+Models with regularized trees squeeze their predictions toward the middle, so the model rates are first recalibrated to
+\eqn{p' = plogis(a + b \, logit(p))}, with \eqn{b} between 1 and 6 and \eqn{a} such that their mean is \eqn{M}. \eqn{\pi}, \eqn{b} and the
+weight of the model rate are averaged over a grid, weighted by the likelihood of the direct estimates of all groups. A
+model that predicts badly thus gets little weight, and so does the prediction of a single group that its direct estimate
+contradicts. Only \eqn{q} changes. Liu, Lahiri and Kalton (2014) also write the sampling variance of a proportion as a function of
+a true rate that is linked to covariates.
 
 \emph{Weighted average.} The true variances are given a scaled inverse chi-square prior with mean \eqn{V_0}. The
 posterior mean is
@@ -123,6 +141,8 @@ fit$prior
 \references{
 Dass, S. C., Maiti, T., Ren, H. and Sinha, S. (2012). Confidence Interval Estimation of Small Area Parameters Shrinking
 Both Means and Variances. Survey Methodology, 38(2), 173-187. \cr \cr
+Liu, B., Lahiri, P. and Kalton, G. (2014). Hierarchical Bayes Modeling of Survey-Weighted Small Area Proportions. Survey
+Methodology, 40(1), 1-13. \cr \cr
 Satterthwaite, F. E. (1946). An Approximate Distribution of Estimates of Variance Components. Biometrics Bulletin, 2(6),
 110-114. \cr \cr
 Smyth, G. K. (2004). Linear Models and Empirical Bayes Methods for Assessing Differential Expression in Microarray
