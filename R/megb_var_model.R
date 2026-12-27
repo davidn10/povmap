@@ -79,7 +79,7 @@
   du <- unique(smp_dom); fd <- factor(smp_dom, levels = du); Hs <- H[du]
   if (!is.finite(vr) || vr <= 0)
     return(list(sigma_a2 = 0, sigma_u2 = 0, b = 0, basis = basis, u_factor = rep(1, length(H)),
-                scale_pop = rep(1, length(hp)), scale_smp = rep(1, length(h)), convergence = 0L))
+                scale_pop = rep(1, length(hp)), scale_smp = rep(1, length(h)), noise_smp = s2, convergence = 0L))
   ones <- rep(1, length(r))
   nll <- function(p) -.megb_ea_loglik(p[1] * vr * Hs^p[3], 0, r, p[2] * vr * h^p[3] + noise(p[3]), ones, fd)$ll
   # b is weakly identified when the predictions vary little, so the search starts on both sides of 1, inside b_range.
@@ -95,7 +95,7 @@
   b   <- opt$par[3]
   aw  <- if (is.null(area_w)) rep(1, length(du)) else as.numeric(area_w)   # in the order of unique(smp_dom)
   list(sigma_a2 = if (opt$par[2] <= 2e-8) 0 else opt$par[2] * vr, sigma_u2 = opt$par[1] * vr, b = b, basis = basis,
-       u_factor = sqrt(H^b / (sum(aw * Hs^b) / sum(aw))), scale_pop = hp^b, scale_smp = h^b,
+       u_factor = sqrt(H^b / (sum(aw * Hs^b) / sum(aw))), scale_pop = hp^b, scale_smp = h^b, noise_smp = noise(b),
        convergence = opt$convergence)
 }
 

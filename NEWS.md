@@ -1,3 +1,12 @@
+# povmap 1.0.8.9052 (development): an option for area effects that are partly shared within states in megb()'s bootstrap
+
+* **No change in results.** Without the new option every estimate, MSE and interval is the same as in 1.0.8.9051.
+* `options(povmap.boot_shared_group = "state")` names a column of `pop_data`, such as the state. The areas of a group then share a part of their bootstrap area effects. Several nested columns can be given, such as `c("state", "lga")` for wards. It needs `boot_var_model = "predicted"`, and it is for research.
+* The bootstrap draws area effects independently. Where the errors of a state's areas move together, that makes the MSE of estimates benchmarked to states too large, because benchmarking removes most of the shared error.
+* The shared variances are estimated by REML from the out-of-fold residuals. The total variance of an area effect does not change, and neither do point estimates. `boot_diag$boot_area_var$shared` reports the shares.
+* Evidence so far is synthetic, 478 fits in 16 settings. Where areas truly shared an error, the estimated MSE over the actual MSE of benchmarked unsampled areas was 1.33 without the option and 1.14 with it, coverage of 95% intervals was 96.5% and 95.3%, and the interval score was 1.4% better. Without a shared error little changed.
+* Where areas shared an error and unsampled areas also differed from sampled ones, that ratio went from 1.02 to 0.92 and coverage from 94.5% to 93.4%. The two errors had offset each other. The option is therefore off by default.
+
 # povmap 1.0.8.9051 (development): megb() no longer takes the refitting variance out of the area effects by default
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, leaves the refitting variance in the bootstrap's area effects again. 1.0.8.9049 took it out. MSEs and intervals become somewhat larger. Point estimates do not change. The calibrated predictions in the variance formula stay.
