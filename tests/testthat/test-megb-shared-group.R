@@ -55,3 +55,22 @@ test_that("megb() changes only the bootstrap, and nothing without the option", {
   expect_lt(mean(b$var_bench$Mean), mean(a$var_bench$Mean))
   expect_error(run("st", boot_var_model = "constant"), "boot_shared_group")
 })
+
+test_that("the shared part and the double-count correction work together", {
+  skip_on_cran(); skip_if_not_installed("fastmegb"); skip_if_not_installed("lightgbm")
+  set.seed(8); D <- 48; P <- data.frame(dom = rep(sprintf("d%02d", 1:D), each = 12)); n <- nrow(P); d <- rep(1:D, each = 12)
+  P$st <- sprintf("s%d", (d - 1) %/% 8 + 1); P$ea <- seq_len(n); P$x1 <- rnorm(n); P$x2 <- rnorm(n); P$w <- 1
+  P$p <- plogis(-1 + 0.7 * P$x1 + rnorm(6, 0, 0.9)[(d - 1) %/% 8 + 1])
+  S <- P[d %% 8 != 0 & rep(1:12, D) <= 5, ]; S$y <- rbinom(nrow(S), 12, S$p) / 12; S$s2 <- mean(S$y * (1 - S$y)) / 11
+  run <- function(...) { o <- options(...); on.exit(options(o)); suppressMessages(suppressWarnings(megb(
+    y ~ x1 + x2, smp_data = S, pop_data = P[, c("dom", "st", "ea", "x1", "x2", "w")], pop_weights = "w", domains = "dom", mse = TRUE, B = 30,
+    seed = 3, tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea"))) }
+  part <- function(x) x$boot_diag$boot_area_var
+  shared <- run(povmap.boot_shared_group = "st"); corr <- run(povmap.boot_refit_correct = TRUE)
+  both <- run(povmap.boot_shared_group = "st", povmap.boot_refit_correct = TRUE)
+  expect_identical(both$ind, shared$ind)
+  # the shares do not depend on the correction, which takes the refitting variance out of both parts in proportion
+  expect_equal(part(both)$shared$share, part(shared)$shared$share)
+  expect_gt(part(both)$refit_var$removed_share, 0); expect_null(part(shared)$refit_var)
+  expect_lt(mean(both$var$Mean), mean(shared$var$Mean)); expect_false(identical(both$var, corr$var))
+})
