@@ -1,3 +1,10 @@
+# povmap 1.0.8.9052 (development): smooth_target_se(), standard errors of benchmark targets that rest on few EAs
+
+* **New function, no change in results.** `smooth_target_se()` smooths the standard errors of direct estimates for `megb(benchmark_target_se = )` and `xgb(benchmark_target_se = )`. Nothing calls it by default, and every existing call gives the same output as in 1.0.8.9051.
+* A direct standard error that rests on a few enumeration areas (EAs) can be far too small by chance. The function gives each group a weighted average of its own variance and the variance a common formula predicts, c m(1 - m) / n for an outcome between 0 and 1 and c m^2 / n for an outcome in levels. The weights are estimated from the same survey by empirical Bayes, so there is no cutoff for the number of EAs.
+* A group at exactly 0 or 1, and a group with a single EA, get the formula value.
+* In simulations of the standard errors alone, it cut their error by about half, and the share of standard errors under half the actual one fell from about 9% to under 1%. It did better than floors with a cutoff at 5 to 30 degrees of freedom, which raise the standard errors on average. Where groups with few EAs were truly more homogeneous than the rest, their variances came out almost twice as large as they should be. In 600 synthetic `megb()` fits, coverage of the 95% intervals in benchmark groups with 3 or 4 EAs rose from 91.6% to 93.8%, with a better interval score, and groups with 12 or more EAs hardly changed.
+
 # povmap 1.0.8.9051 (development): megb() no longer takes the refitting variance out of the area effects by default
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, leaves the refitting variance in the bootstrap's area effects again. 1.0.8.9049 took it out. MSEs and intervals become somewhat larger. Point estimates do not change. The calibrated predictions in the variance formula stay.

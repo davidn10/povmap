@@ -1,0 +1,187 @@
+#' Smooth the standard errors of benchmark targets
+#'
+#' The standard error of a direct estimate rests on the enumeration areas (EAs) sampled in the group. With few of them
+#' it is noisy, and by chance it can be far too small. \code{smooth_target_se} replaces the variance of each group with a
+#' weighted average of the group's own variance and the variance that a common formula predicts for it. The weights are
+#' estimated from the same survey, so there is no cutoff for the number of EAs. The result can be passed to
+#' \code{benchmark_target_se} of \code{\link{megb}} and \code{\link{xgb}}, which never smooth the standard errors themselves.
+#'
+#' @param se named numeric vector of the standard errors of the direct estimates, named by group. Take them from the
+#'   estimator that is used for the published direct estimates, such as \code{\link{direct}} with \code{cluster}. Do not
+#'   apply a floor or another smoothing to them first. The value of a group without degrees of freedom is not used and
+#'   can be \code{NA}.
+#' @param smp_data a data frame with the sample, one row per household (not one row per EA).
+#' @param y the name of the outcome in \code{smp_data}, such as the 0/1 poverty status, the household's poverty gap, or
+#'   consumption.
+#' @param group the name of the variable with the benchmark groups.
+#' @param cluster the name of the variable with the EAs, or primary sampling units.
+#' @param weights the name of the variable with the sampling weights. \code{NULL} means equal weights.
+#' @param strata the name of the variable with the sampling strata. \code{NULL} means that every group is one stratum.
+#' @param estimate optional named numeric vector of the direct estimates. The default is the weighted mean of \code{y}
+#'   in each group.
+#' @param bounded logical. \code{TRUE} for an outcome between 0 and 1, \code{FALSE} for an outcome in levels, whose
+#'   group means must be positive. \code{NULL}, the default, means \code{TRUE} if all values of \code{y} lie between 0 and 1.
+#'
+#' @details
+#' Let \eqn{m} be the direct estimate of a group, \eqn{V} its variance, \eqn{d} its degrees of freedom and \eqn{n} its
+#' effective number of households. \eqn{d} is the number of sampled EAs minus the number of sampled strata in the group,
+#' and \eqn{n = (\sum w)^2 / \sum w^2}.
+#'
+#' \emph{Formula value.} It is \eqn{V_0 = c q / n}. For an outcome in levels \eqn{q = m^2}, which gives all groups the same
+#' coefficient of variation per household. For an outcome between 0 and 1, \eqn{q} estimates \eqn{\mu (1 - \mu)}, where
+#' \eqn{\mu} is the true mean. The constant \eqn{c = \sum d n V / \sum d q} is pooled over the groups, for each outcome
+#' separately, with \eqn{V = 0} for a group at exactly 0 or 1. It holds the design effect and, for a poverty gap, the lower variance of an outcome that is not 0/1.
+#'
+#' \emph{Mean inside q.} With few EAs, \eqn{m (1 - m)} is itself noisy, and it is zero when \eqn{m} is 0 or 1. For an outcome
+#' between 0 and 1 the true means are therefore given a beta prior with mean \eqn{M}, the overall mean, and weight
+#' \eqn{k = 1 / \rho - 1}, where \eqn{\rho} is the variance of the true means between groups as a share of \eqn{M (1 - M)},
+#' estimated by moments. With \eqn{n_e = n / c}, where this \eqn{c} uses \eqn{q = m (1 - m)}, the posterior mean is \eqn{m' = (n_e m + k M) / (n_e + k)} and
+#' \eqn{q = m' (1 - m') (n_e + k) / (n_e + k + 1)}. A group at exactly 0 or 1 thus gets a positive standard error.
+#'
+#' \emph{Weighted average.} The true variances are given a scaled inverse chi-square prior with mean \eqn{V_0}. The
+#' posterior mean is
+#' \deqn{(d_0 V_0 + d V) / (d_0 + d).}
+#' \eqn{d_0} says how closely the true variances follow the formula, in degrees of freedom. It is estimated by maximum
+#' likelihood from the ratios \eqn{V / V_0}, which follow a scaled F distribution under this prior. If the ratios vary no more
+#' than chance explains, \eqn{d_0} is infinite and every group gets the formula value. If they vary much more, \eqn{d_0} is
+#' small and groups with many EAs keep their own variance.
+#'
+#' \emph{Relation to the literature.} The chi-square model for \eqn{V} and the inverse gamma prior for the true variances are
+#' those of the area-level models of You and Chapman (2006), Dass et al. (2012) and Sugasawa et al. (2017). The last of these
+#' also has a prior mean that is inversely proportional to the sample size. The weighted average and the F distribution of the
+#' ratios are as in Smyth (2004). Two things differ here. \eqn{d_0} is estimated by maximum likelihood, not from the log
+#' variances, and the prior mean holds \eqn{q}. \eqn{d} is a rough value for a clustered sample, for which there is no
+#' established theory. In simulations, halving or doubling it changed the error of the standard errors little.
+#'
+#' \emph{Special cases.} A group with a single EA per stratum has \eqn{d = 0} and gets the formula value, so the value that
+#' \code{\link{direct}} gives to single EA groups is not used and is not corrected twice. A group at exactly 0 or 1 has a
+#' direct variance of zero that says nothing about its error, and it gets the formula value too. With only one group, the
+#' formula reproduces the group's own variance and nothing changes. The result is rough with two to five groups, but it was
+#' still closer to the actual error than the direct standard error in simulations.
+#'
+#' The rule assumes that, given the mean and the sample size, the design effect of a group is not related to its number of
+#' EAs. If groups with few EAs are truly more homogeneous than others, their standard errors come out too large, and too
+#' small in the opposite case.
+#'
+#' @return A list with
+#'   \item{\code{se}}{the smoothed standard errors, a named vector for \code{benchmark_target_se}.}
+#'   \item{\code{table}}{a data frame with one row per group: the estimate, the numbers of EAs and strata, \code{df},
+#'     \code{n_eff}, the standard error supplied (\code{se_direct}), the formula value (\code{se_formula}), the weight of the
+#'     group's own variance (\code{weight_direct}), the result (\code{se}), \code{ratio} (\code{se / se_direct}) and
+#'     \code{note}.}
+#'   \item{\code{prior}}{\code{c}, \code{d0}, and for an outcome between 0 and 1 also \code{M}, \code{rho} and \code{k}.}
+#' @references
+#' Dass, S. C., Maiti, T., Ren, H. and Sinha, S. (2012). Confidence Interval Estimation of Small Area Parameters Shrinking
+#' Both Means and Variances. Survey Methodology, 38(2), 173-187. \cr \cr
+#' Smyth, G. K. (2004). Linear Models and Empirical Bayes Methods for Assessing Differential Expression in Microarray
+#' Experiments. Statistical Applications in Genetics and Molecular Biology, 3(1), Article 3. \cr \cr
+#' Sugasawa, S., Tamae, H. and Kubokawa, T. (2017). Bayesian Estimators for Small Area Models Shrinking Both Means and
+#' Variances. Scandinavian Journal of Statistics, 44(1), 150-167. \cr \cr
+#' You, Y. and Chapman, B. (2006). Small Area Estimation Using Area Level Models and Estimated Sampling Variances. Survey
+#' Methodology, 32(1), 97-103.
+#' @seealso \code{\link{direct}}, \code{\link{megb}}, \code{\link{xgb}}
+#' @examples
+#' set.seed(1)
+#' n_ea <- rep(c(3, 5, 8, 12, 20, 30), 2)
+#' ea <- rep(seq_len(sum(n_ea)), each = 10)
+#' state <- rep(rep(sprintf("s%02d", seq_along(n_ea)), n_ea), each = 10)
+#' poor <- rbinom(length(ea), 1, plogis(-1 + rnorm(sum(n_ea), 0, 0.6)[ea]))
+#' smp <- data.frame(state, ea, poor)
+#' p_ea <- tapply(smp$poor, smp$ea, mean)
+#' s_ea <- tapply(smp$state, smp$ea, function(x) x[1])
+#' se <- tapply(p_ea, s_ea, sd) / sqrt(tapply(p_ea, s_ea, length))
+#' fit <- smooth_target_se(se, smp, y = "poor", group = "state", cluster = "ea")
+#' fit$table
+#' fit$prior
+#' @export
+smooth_target_se <- function(se, smp_data, y, group, cluster, weights = NULL, strata = NULL, estimate = NULL,
+                             bounded = NULL) {
+  smp_data <- as.data.frame(smp_data)
+  for (v in c(y, group, cluster, weights, strata))
+    if (!v %in% names(smp_data)) stop("smooth_target_se: '", v, "' is not a variable of smp_data.", call. = FALSE)
+  if (is.null(names(se))) stop("smooth_target_se: se must be a named vector, named by group.", call. = FALSE)
+  if (anyDuplicated(names(se))) stop("smooth_target_se: se has duplicated names.", call. = FALSE)
+  yv <- as.numeric(smp_data[[y]])
+  w <- if (is.null(weights)) rep(1, length(yv)) else as.numeric(smp_data[[weights]])
+  g <- as.character(smp_data[[group]])
+  if (anyNA(smp_data[[cluster]]) || (!is.null(strata) && anyNA(smp_data[[strata]])))
+    stop("smooth_target_se: cluster and strata must not be missing.", call. = FALSE)
+  use <- is.finite(yv) & is.finite(w) & w > 0 & !is.na(g)
+  lev <- names(se)
+  miss <- setdiff(lev, unique(g[use]))
+  if (length(miss)) stop("smooth_target_se: no sampled household for group(s) ", paste(utils::head(miss, 10), collapse = ", "),
+                         ". Leave them out of se.", call. = FALSE)
+  use <- use & g %in% lev
+  yv <- yv[use]; w <- w[use]; gf <- factor(g[use], lev)
+  st <- if (is.null(strata)) rep(1L, length(yv)) else as.integer(factor(smp_data[[strata]][use]))
+  psu <- as.integer(factor(smp_data[[cluster]][use]))
+  sw <- as.numeric(rowsum(w, gf))
+  n_eff <- sw^2 / as.numeric(rowsum(w^2, gf))
+  count <- function(u) as.numeric(table(gf[!duplicated(u)]))
+  n_strata <- count(data.frame(gf, st)); n_ea <- count(data.frame(gf, st, psu))   # EA codes may repeat across strata
+  if (all(n_ea >= as.numeric(table(gf))))
+    warning("smooth_target_se: no EA has more than one row. smp_data must have one row per household, not per EA.", call. = FALSE)
+  if (is.null(bounded)) bounded <- all(yv >= 0 & yv <= 1)
+  m <- if (is.null(estimate)) as.numeric(rowsum(w * yv, gf)) / sw else {
+    if (!all(lev %in% names(estimate))) stop("smooth_target_se: estimate has no value for some groups of se.", call. = FALSE)
+    as.numeric(estimate[lev])
+  }
+  if (anyNA(m) || (bounded && any(m < 0 | m > 1)) || (!bounded && any(m <= 0)))
+    stop("smooth_target_se: the direct estimates must be ", if (bounded) "between 0 and 1." else "positive for an outcome in levels.",
+         call. = FALSE)
+  df <- n_ea - n_strata
+  r <- .smooth_variance(m, as.numeric(se)^2, n_eff, df, bounded)
+  out <- stats::setNames(sqrt(r$v), lev)
+  note <- ifelse(df == 0, "no degrees of freedom, formula value", ifelse(r$bound, "estimate at 0 or 1, formula value", ""))
+  list(se = out,
+       table = data.frame(group = lev, estimate = m, n_ea = n_ea, n_strata = n_strata, df = df, n_eff = n_eff,
+                          se_direct = as.numeric(se), se_formula = sqrt(r$v0), weight_direct = r$weight, se = as.numeric(out),
+                          ratio = as.numeric(out) / as.numeric(se), note = note, stringsAsFactors = FALSE),
+       prior = r$prior)
+}
+
+# Empirical Bayes variances of direct estimates, see smooth_target_se(). m: estimates, v: variances, n: effective numbers of
+# households, df: degrees of freedom of v, all by group.
+.smooth_variance <- function(m, v, n, df, bounded) {
+  bound <- bounded & (m <= 1e-7 | m >= 1 - 1e-7)
+  own <- df > 0 & !bound                                       # groups whose own variance counts
+  if (any(own & !(is.finite(v) & v >= 0)))
+    stop("smooth_target_se: se must be finite and not negative in groups with degrees of freedom and an estimate strictly between the bounds.",
+         call. = FALSE)
+  if (!any(own & v > 0)) stop("smooth_target_se: no group has a direct variance to learn from.", call. = FALSE)
+  q <- if (bounded) m * (1 - m) else m^2
+  cc <- sum((df * n * v)[own]) / sum((df * q)[own])
+  prior <- list(c = cc)
+  if (bounded && length(m) > 1) {
+    ne <- n / cc; N <- sum(ne); M <- sum(ne * m) / N
+    h <- 1 - ne / N
+    rho <- (sum(ne * (m - M)^2) / (M * (1 - M)) - sum(h)) / sum(h * pmax(ne - 1, 0))
+    rho <- if (is.finite(rho)) min(max(rho, 1e-3), 0.5) else 0.5
+    k <- 1 / rho - 1
+    mp <- (ne * m + k * M) / (ne + k)
+    q <- mp * (1 - mp) * (ne + k) / (ne + k + 1)
+    # c again with the q now used, over every group with degrees of freedom. At 0 or 1 the direct variance is 0.
+    pool <- df > 0
+    cc <- sum((df * n * ifelse(bound, 0, v))[pool]) / sum((df * q)[pool])
+    prior <- list(c = cc, M = M, rho = rho, k = k)
+  }
+  v0 <- cc * q / n
+  # Marginal likelihood of v / v0: s2 F(df, nu) with nu = d0 + 2 and s2 = d0 / nu, so that the prior mean of the variance is v0.
+  # A variance of exactly 0 (EAs with equal means by chance) has no density and is left out here only.
+  lik <- own & v > 0; r <- (v / v0)[lik]; dfo <- df[lik]
+  nll <- function(x) {                                         # x = 1 / (1 + d0), 0 for d0 = Inf
+    if (x < 1e-6) return(-sum(stats::dchisq(r * dfo, dfo, log = TRUE) + log(dfo)))
+    d0 <- 1 / x - 1; s2 <- d0 / (d0 + 2)
+    -sum(stats::df(r / s2, dfo, d0 + 2, log = TRUE) - log(s2))
+  }
+  d0 <- Inf
+  if (sum(lik) > 1) {
+    gx <- 1 / (1 + c(Inf, 1000, 200, 80, 40, 24, 16, 12, 8, 6, 4, 3, 2, 1.5, 1)); val <- vapply(gx, nll, 0)
+    i <- which.min(val)
+    if (i > 1) d0 <- 1 / stats::optimize(nll, gx[c(i - 1, min(i + 1, length(gx)))])$minimum - 1
+  }
+  weight <- ifelse(own, if (is.finite(d0)) df / (d0 + df) else 0, 0)
+  if (length(m) == 1L) weight <- 1                             # one group: the formula is its own variance
+  out <- v0 * (1 - weight); out[own] <- out[own] + (weight * v)[own]
+  list(v = out, v0 = v0, weight = weight, bound = bound, prior = c(prior, list(d0 = d0)))
+}
