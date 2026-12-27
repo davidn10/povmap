@@ -89,7 +89,13 @@ test_that("megb(boot_var_model = \"predicted\") changes the MSE only, and checks
   et <- b$boot_diag$boot_area_var$ea_term
   expect_true(et$var_exponent >= 0 && et$var_exponent <= 2); expect_identical(et$var_basis, "rate")
   expect_null(a$boot_diag$boot_area_var$ea_term$var_exponent)
-  # the refitting variance: taken out with "predicted" and "leaves_only" only, the same with every benchmark-free output option
+  # the refitting variance: left in by default. With the option it is taken out with "predicted" and "leaves_only" only, the
+  # same with every benchmark-free output option
+  expect_null(b$boot_diag$boot_area_var$refit_var)
+  o <- options(povmap.boot_refit_correct = TRUE); on.exit(options(o))
+  a <- run(ea_noise_var = "s2", ea_id = "ea", boot_var_model = "constant")
+  b0 <- b; b <- run(ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted")
+  expect_identical(b$ind, b0$ind); expect_false(identical(b$var, b0$var))
   rv <- b$boot_diag$boot_area_var$refit_var
   expect_true(rv$removed_share >= 0 && rv$removed_share <= 0.9); expect_null(a$boot_diag$boot_area_var$refit_var)
   expect_null(b$boot_diag$synthetic)
@@ -160,7 +166,8 @@ test_that("the variance model's switches separate its parts and check their valu
   expect_lte(v(b_range = c(0, 0.3))$b, 0.3)
   expect_false(isTRUE(all.equal(v(calibrate = FALSE)$b, free$b)))
   sw <- function(...) { o <- options(...); on.exit(options(o)); povmap:::.megb_var_switches() }
-  expect_identical(sw(), list(calibrate = TRUE, refit_correct = TRUE, b_range = c(0, 2)))
+  expect_identical(sw(), list(calibrate = TRUE, refit_correct = FALSE, b_range = c(0, 2)))
+  expect_true(sw(povmap.boot_refit_correct = TRUE)$refit_correct)
   expect_identical(sw(povmap.boot_var_exponent = 1)$b_range, c(1, 1))
   expect_error(sw(povmap.boot_var_exponent = 3), "between 0 and 2")
   expect_error(sw(povmap.boot_var_exponent = c(1, 0.5)), "between 0 and 2")
@@ -178,10 +185,10 @@ test_that("megb() follows the switches, and point estimates do not", {
     y ~ x1 + x2, smp_data = S, pop_data = P[, c("dom", "ea", "x1", "x2")], domains = "dom", mse = TRUE, B = 12,
     tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted"))) }
   part <- function(x) x$boot_diag$boot_area_var
-  a <- run(); b <- run(povmap.boot_var_calibrate = FALSE); d <- run(povmap.boot_refit_correct = FALSE)
+  a <- run(); b <- run(povmap.boot_var_calibrate = FALSE); d <- run(povmap.boot_refit_correct = TRUE)
   h <- run(povmap.boot_var_exponent = 0.7)
   for (x in list(b, d, h)) { expect_identical(x$ind, a$ind); expect_false(identical(x$var, a$var)) }
   expect_true(part(a)$ea_term$var_calibrated); expect_false(part(b)$ea_term$var_calibrated)
-  expect_false(is.null(part(b)$refit_var)); expect_null(part(d)$refit_var)
+  expect_null(part(a)$refit_var); expect_null(part(b)$refit_var); expect_false(is.null(part(d)$refit_var))
   expect_identical(part(d)$ea_term$var_exponent, part(a)$ea_term$var_exponent); expect_equal(part(h)$ea_term$var_exponent, 0.7)
 })

@@ -238,19 +238,20 @@ the log of the variance is linear in the log of \eqn{m(1 - m)}. They smooth samp
 by least squares. Here the function also serves the area effects and the EA errors, \eqn{m} is
 calibrated, and the fit is by maximum likelihood.
 The bootstrap refits the booster in every replicate, so the replicate estimates already carry the
-error of its trees. The estimated area effects hold that error too, and drawing them at their full
-variance would count it twice. With \code{bootstrap_refit = "leaves_only"}, a first bootstrap pass of up to
-50 replicates estimates the variance that refitting adds to each area, and that much is taken out of
-the area effect's variance. At least a tenth of the variance always stays. Mendez and Lohr (2011) correct
+error of its trees. The estimated area effects hold that error too, so part of it is counted twice. By
+default it is left in. \code{options(povmap.boot_refit_correct = TRUE)} takes it out with
+\code{bootstrap_refit = "leaves_only"}. A first bootstrap pass of up to 50 replicates then estimates the
+variance that refitting adds to each area, and that much is taken out of the area effect's variance, of
+which at least a tenth always stays. In simulations the correction brought the average MSE closer to the
+actual one where unsampled areas resembled sampled ones. Where they differed, the MSE of unsampled areas
+was already too small, and the correction made it smaller. Mendez and Lohr (2011) correct
 the residual variance of a random forest by such a bootstrap step, and Krennmair and Schmid (2022) use it
 for the unit-level variance in small area estimation. Applying it to the area effects is new here. The
 first pass adds up to half the time of a bootstrap of 100 replicates.
-\code{boot_diag$boot_area_var$refit_var} reports the share of the area variance taken out
-(\code{removed_share}) and the number of areas at the lower limit (\code{n_floor}). The step is not
-applied with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}, where it has
-not been tested.
-For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m},
-\code{options(povmap.boot_refit_correct = FALSE)} leaves the refitting variance in, and
+With the correction, \code{boot_diag$boot_area_var$refit_var} reports the share of the area variance taken out
+(\code{removed_share}) and the number of areas at the lower limit (\code{n_floor}). The option has no
+effect with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}.
+For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m}, and
 \code{options(povmap.boot_var_exponent = )} holds \eqn{b} at one value or within two limits.
 The sampling noise \code{ea_noise_var} follows the same form, with its
 overall level kept. One exponent \eqn{b} between 0 and 2 is estimated with \eqn{\sigma_a^2} by

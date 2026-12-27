@@ -106,7 +106,7 @@ test_that("the full-refit bootstrap does not depend on bootstrap_cores", {
   set.seed(2); st <- .Random.seed; invisible(povmap:::.megb_with_seed(9, runif(2))); expect_identical(.Random.seed, st)
 })
 
-# boot_var_model = "predicted" runs the bootstrap twice, the first time for the refitting variance (refit_var in mse_megb()).
+# With options(povmap.boot_refit_correct = TRUE), boot_var_model = "predicted" runs the bootstrap twice, the first time for the refitting variance (refit_var in mse_megb()).
 test_that("parallel leaves_only bootstrap is identical with boot_var_model = \"predicted\"", {
   skip_on_cran(); skip_if_not_installed("lightgbm")
   skip_if_not("povmap" %in% rownames(utils::installed.packages())); skip_if_dev_povmap()
@@ -119,8 +119,11 @@ test_that("parallel leaves_only bootstrap is identical with boot_var_model = \"p
     y ~ x1 + x2, smp_data = S, pop_data = P[, c("dom", "ea", "x1", "x2")], domains = "dom", mse = TRUE, B = 12,
     tune = FALSE, n_bag = 2, bag_bootstrap = bags, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted",
     bootstrap_cores = cores, seed = 11)))
-  for (bags in c("first", "all")) {
+  op <- options(povmap.boot_refit_correct = FALSE); on.exit(options(op))
+  for (bags in c("first", "all")) for (correct in c(FALSE, TRUE)) {
+    options(povmap.boot_refit_correct = correct)
     a <- fit(0, bags); b <- fit(2, bags)
+    expect_identical(is.null(a$boot_diag$boot_area_var$refit_var), !correct)
     for (nm in c("ind", "MSE", "var", "CI")) expect_identical(a[[nm]], b[[nm]], info = paste(nm, bags))
     expect_identical(a$boot_diag$boot_area_var$refit_var, b$boot_diag$boot_area_var$refit_var)
   }
