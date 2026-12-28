@@ -75,8 +75,18 @@ test_that("tune = TRUE stops for calls it does not fit", {
   expect_error(quiet_call(d, tune = TRUE, tune_args = list(5)), "its own name")
   expect_error(quiet_call(d, tune = TRUE, tune_args = list(domains = "sub")), "xgb() sets domains", fixed = TRUE)
   expect_error(quiet_call(d, tune = TRUE, tune_args = list(nrounds = 50)), "not arguments of xgb_tune")
-  expect_error(quiet_call(d, tune = TRUE, tune_args = list(colsample_bynode = 0.6)), "does not vary colsample_bynode")
   expect_error(xgb_cv(y ~ x1 + x2, d$smp, "wt", d$pop, "npop", "dom", "sub", tune = TRUE, verbose = FALSE), "does not tune")
   skip_if_not_installed("lightgbm")
   expect_error(quiet_call(d, tune = TRUE, gbm_engine = "lightgbm"), "needs gbm_engine")
+})
+
+test_that("tune_args can vary colsample_bynode, and the fit uses the chosen value", {
+  skip_if_not_installed("xgboost")
+  skip_on_cran()
+  d <- make_pool_data()
+  e <- quiet_call(d, tune = TRUE, tune_args = c(small[c("folds", "nround", "min_child_weight", "lambda")],
+                                                list(max_depth = 2, colsample_bytree = 1, colsample_bynode = 0.5)))
+  expect_identical(e$tune$colsample_bynode, 0.5)
+  chosen <- stats::setNames(e$tune[povmap:::.xgb_hp_names], hp)
+  expect_identical(strip(e, "tune"), strip(do.call(quiet_call, c(list(d), chosen))))
 })

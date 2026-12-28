@@ -1,11 +1,24 @@
-# povmap 1.0.8.9057 (development): xgb() says when it runs untuned, and tune = TRUE tunes it
+# povmap 1.0.8.9061 (development): xgb() says when it runs untuned, and tune = TRUE tunes it
 
-* **No change in results.** Every estimate, variance and interval of an existing `xgb()` call is the same as in 1.0.8.9055.
+* **No change in results.** Every estimate, variance and interval of an existing `xgb()` call is the same as in 1.0.8.9060.
 * **New message.** `xgb()` says that its hyperparameters were not tuned to the sample when every one of them is left at its default. `options(povmap.xgb_untuned_message = FALSE)` turns the message off. A call that gives any hyperparameter, or `configs`, gets no message.
 * **New argument `tune = FALSE`.** `tune = TRUE` chooses the hyperparameters with `xgb_tune()` before the model is fitted. The estimates are those of a call that is given the chosen values, and the search is returned in `tune`. `tune_args` passes further arguments to `xgb_tune()`, such as the candidate values or the number of folds. The default grid holds the learning rate at 0.3. The help page shows a random search over wider ranges.
 * The bootstrap keeps the chosen values and does not repeat the search, so the intervals do not include the uncertainty of the choice.
 * `tune = TRUE` needs XGBoost and the transformation `"no"`, `"log"`, `"arcsin"` or `"poisson"`. It stops when the call also gives a hyperparameter, `configs`, `pool_tune` or `early_stopping_rounds`. `xgb_cv()` does not tune and stops when given `tune = TRUE`.
 * **Tuning stays off by default because it does not always help.** In synthetic and EU-SILC tests that tuned each sample on its own data, the RMSE fell by 4 to 9 percent on EU-SILC poverty and hardly changed on synthetic rates. It rose by 1 to 5 percent in sampled areas where the covariates were weak predictors.
+
+# povmap 1.0.8.9060 (development): xgb_tune() uses the candidate values of colsample_bynode
+
+* **Fix.** `xgb_tune()` never passed `colsample_bynode` to its fits, so every candidate was fitted with a value of 1. Candidates that differ only in `colsample_bynode` tied, and the first of them was returned. The candidate value is now used.
+* Searches that leave `colsample_bynode` at its default of 1, or that do not name it in `bounds` or `grid`, give the same results as before.
+* The error came in with the move to the new xgboost interface on 14 December 2025 and affects every version since then. From that date to 1 February 2026 the default grid held the values 0.6 and 1, so a default search was affected too. A search from an affected version that offered any value other than 1 should be run again, whichever value it returned.
+* A second error, already fixed on 10 April 2026, affects results from versions before that date. `xgb_tune()` then returned the first row of its grid whatever the scores were. Saved results from those versions were not tuned.
+
+# povmap 1.0.8.9059 (development): a more stable estimate of the part that boot_shared_group shares
+
+* **Change with `megb(boot_shared_group = )` only.** The share of the area variance that a group's areas have in common now comes from a plain REML fit to the cross-fitted residuals, with one variance for all areas. In 1.0.8.9055 the variances of that fit followed the predicted level. Its total variance was then between half and 2.4 times the true one in synthetic data, against 1.0 to 1.4 times for the plain fit, and the share moved with it. The variances of the bootstrap draws themselves still follow the predicted level.
+* In 82 synthetic fits the interval score of benchmarked estimates improved by 0.4%. Calls without `boot_shared_group` give the same output as in 1.0.8.9055. Point estimates do not change.
+* 1.0.8.9056 was a test build with switches and was not released. 1.0.8.9057 and 1.0.8.9058 are used by other branches.
 
 # povmap 1.0.8.9055 (development): megb()'s bootstrap counts the refitting error only once, and can share errors within states
 

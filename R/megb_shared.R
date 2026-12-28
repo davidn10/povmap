@@ -11,10 +11,11 @@
 # where u0_d is today's draw, sigma^2 the variance of the pool it is drawn from, q_d the factor of the predicted variance model
 # and z standard normal, one per group. The total variance of an area effect does not change, only how much of it is shared.
 #
-# The shared variances tau_k are estimated by REML from the booster residuals (out-of-fold where the fit kept them),
-#   r_j = mu + q_d (v_k,g(d) + u_d) + a_j + noise_j,
-# with the exponent and the noise of .megb_var_model(). p_k = tau_k / max(sigma^2, sum_k tau_k + sigma_u^2). The larger total is
-# used because REML can put sigma_u^2 near 0, and the share of REML's own total would then make every error shared.
+# The shared variances tau_k are estimated by a plain REML fit to the booster residuals (out-of-fold where the fit kept them),
+#   r_j = mu + sum_k v_k,g(d) + u_d + a_j + noise_j,
+# with one variance for all areas, one for all EAs and the mean noise variance, and p_k = tau_k / (sum_k tau_k + sigma_u^2).
+# 1.0.8.9055 let the variances of this fit follow the predicted level, as those of the draws do. Its totals were unstable. Where
+# the true variances do not follow the level closely they were between half and 2.4 times the truth, and the share moved with them.
 
 # The groups of each domain: a list of named vectors, innermost column first. NULL when no column is named.
 .megb_shared_groups <- function(pop_data, dom_name, cols) {
@@ -41,23 +42,21 @@
 }
 
 # REML of the shared variances tau (one per level of `groups`, innermost first), sigma_u^2 and sigma_a^2. r: residuals; smp_dom:
-# domain index of each row; groups: list of group labels per domain; q: factor per domain; noise: noise variance per row;
-# scale_smp: factor of sigma_a^2 per row. Every level has the loading q_d, so the levels can be integrated out one after the
-# other, from the areas outwards, with three sums per group.
-.megb_shared_reml <- function(r, smp_dom, groups, q, noise, scale_smp) {
+# domain index of each row; groups: list of group labels per domain; noise: noise variance per row, of which the mean is used.
+# The levels are integrated out one after the other, from the areas outwards, with three sums per group.
+.megb_shared_reml <- function(r, smp_dom, groups, noise) {
   du <- sort(unique(smp_dom)); f <- match(smp_dom, du); K <- length(groups)
   at <- du; maps <- vector("list", K)            # maps[[k]]: the group of each unit of the level below
   for (k in seq_len(K)) {
     g <- groups[[k]][at]; u <- unique(g); maps[[k]] <- match(g, u); at <- at[match(u, g)]
   }
-  vr <- stats::var(r); vq <- mean(q[smp_dom]^2); qd <- q[du]
+  vr <- stats::var(r); noise <- mean(noise); n <- length(r)
   none <- list(tau = rep(0, K), sigma_u2 = 0, sigma_a2 = 0, convergence = 0L)
-  if (!is.finite(vr) || vr <= 0 || !(vq > 0)) return(none)
+  if (!is.finite(vr) || vr <= 0) return(none)
   nll <- function(p) {
-    tau <- p[seq_len(K + 1L)] * vr / vq; v <- p[K + 2L] * vr * scale_smp + noise
-    M  <- rowsum(cbind(1 / v, r / v), f)
-    S  <- qd^2 * M[, 1]; T1 <- qd * M[, 1]; Tr <- qd * M[, 2]
-    q11 <- sum(M[, 1]); q1r <- sum(M[, 2]); qrr <- sum(r^2 / v); ld <- sum(log(v))
+    tau <- p[seq_len(K + 1L)] * vr; v <- p[K + 2L] * vr + noise
+    S  <- T1 <- as.numeric(table(f)) / v; Tr <- as.numeric(rowsum(r, f)) / v
+    q11 <- n / v; q1r <- sum(r) / v; qrr <- sum(r^2) / v; ld <- n * log(v)
     for (k in 0:K) {
       if (k > 0L) { Z <- rowsum(cbind(S, T1, Tr), maps[[k]]); S <- Z[, 1]; T1 <- Z[, 2]; Tr <- Z[, 3] }
       d <- 1 + tau[k + 1L] * S; cc <- tau[k + 1L] / d
@@ -69,13 +68,13 @@
   fits <- lapply(c(0.02, 0.2), function(s) stats::optim(c(0.15, rep(s, K), 0.2), nll, method = "L-BFGS-B",
                                                        lower = c(rep(0, K + 1L), 1e-8), upper = rep(10, K + 2L)))
   opt <- fits[[which.min(vapply(fits, `[[`, 0, "value"))]]
-  list(tau = opt$par[1L + seq_len(K)] * vr / vq, sigma_u2 = opt$par[1L] * vr / vq, sigma_a2 = opt$par[K + 2L] * vr,
+  list(tau = opt$par[1L + seq_len(K)] * vr, sigma_u2 = opt$par[1L] * vr, sigma_a2 = opt$par[K + 2L] * vr,
        convergence = opt$convergence)
 }
 
-# The shares p_k from the REML fit and the variance of the pool of area effects.
-.megb_shared_shares <- function(fit, ran_var) {
-  total <- max(ran_var, sum(fit$tau) + fit$sigma_u2)
+# The shares p_k of the area variance, from the REML fit.
+.megb_shared_shares <- function(fit) {
+  total <- sum(fit$tau) + fit$sigma_u2
   if (total > 0) fit$tau / total else 0 * fit$tau
 }
 

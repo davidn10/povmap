@@ -40,9 +40,6 @@
     unknown <- setdiff(nms, setdiff(names(formals(xgb_tune)), "..."))
     if (length(unknown))
       stop("tune_args has names that are not arguments of xgb_tune(): ", paste(unknown, collapse = ", "), ".", call. = FALSE)
-    ## the search fits every candidate with colsample_bynode = 1, whatever value the candidate has
-    if ("colsample_bynode" %in% c(nms, names(tune_args$grid), names(tune_args$bounds)))
-      stop("xgb_tune() does not vary colsample_bynode in its fits, so leave it out of tune_args.", call. = FALSE)
   }
   invisible(NULL)
 }
