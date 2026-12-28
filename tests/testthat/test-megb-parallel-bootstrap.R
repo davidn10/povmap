@@ -106,7 +106,7 @@ test_that("the full-refit bootstrap does not depend on bootstrap_cores", {
   set.seed(2); st <- .Random.seed; invisible(povmap:::.megb_with_seed(9, runif(2))); expect_identical(.Random.seed, st)
 })
 
-# With options(povmap.boot_refit_correct = TRUE), boot_var_model = "predicted" runs the bootstrap twice, the first time for the refitting variance (refit_var in mse_megb()).
+# Unless options(povmap.boot_refit_correct = FALSE), boot_var_model = "predicted" runs the bootstrap twice, the first time for the refitting variance (refit_var in mse_megb()).
 test_that("parallel leaves_only bootstrap is identical with boot_var_model = \"predicted\"", {
   skip_on_cran(); skip_if_not_installed("lightgbm")
   skip_if_not("povmap" %in% rownames(utils::installed.packages())); skip_if_dev_povmap()

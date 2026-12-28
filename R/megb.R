@@ -348,6 +348,17 @@
 #'   has not yet been checked against a known truth. The estimates and \code{var} do not
 #'   change. The bounded transformations already clamp their intervals, and the option
 #'   has no effect for them.
+#' @param boot_shared_group optional name of a column of \code{pop_data} that groups the areas, such as the state. Areas of
+#'   the same group then share a part of their bootstrap area effects. By default (\code{NULL}) the area effects are
+#'   drawn independently. Where a model is off for a whole state, the errors of its areas move together, and independent
+#'   draws make the MSE of estimates benchmarked to states too large. The shared variance is estimated by REML from the
+#'   cross-fitted booster residuals. It splits the variance of the area effects and leaves their total as it is. It is
+#'   close to 0, and changes little, where the model already captures the group level, for example through state
+#'   dummies. Point estimates do not change. Several nested columns can be given, such as \code{c("state", "lga")} for
+#'   wards. That use is less tested. With few groups the shared variance is estimated poorly. It needs
+#'   \code{mse = TRUE}, \code{boot_var_model = "predicted"} and \code{uncertainty = "bootstrap"}, and cannot be combined with
+#'   \code{options(povmap.boot_area_var.district_cap = )} or \code{.district}, which would count the group twice.
+#'   \code{boot_diag$boot_area_var$shared} reports the share and the variances.
 #' @param boot_var_model how the bootstrap's variances vary across areas and EAs, one of \code{"predicted"}
 #'   (default) or \code{"constant"}. It changes the uncertainty only, never the point estimates.
 #'   \code{"constant"} gives every area effect one variance and every EA error one variance.
@@ -364,19 +375,20 @@
 #'   by least squares. Here the function also serves the area effects and the EA errors, \eqn{m} is
 #'   calibrated, and the fit is by maximum likelihood.
 #'   The bootstrap refits the booster in every replicate, so the replicate estimates already carry the
-#'   error of its trees. The estimated area effects hold that error too, so part of it is counted twice. By
-#'   default it is left in. \code{options(povmap.boot_refit_correct = TRUE)} takes it out with
-#'   \code{bootstrap_refit = "leaves_only"}. A first bootstrap pass of up to 50 replicates then estimates the
-#'   variance that refitting adds to each area, and that much is taken out of the area effect's variance, of
-#'   which at least a tenth always stays. In simulations the correction brought the average MSE closer to the
+#'   error of its trees. The estimated area effects hold that error too, so drawing them at full variance
+#'   would count part of it twice. With \code{bootstrap_refit = "leaves_only"}, the default, a first bootstrap
+#'   pass of up to 50 replicates estimates the variance that refitting adds to each area. That much is taken out
+#'   of the area effect's variance, of which at least a tenth always stays.
+#'   \code{options(povmap.boot_refit_correct = FALSE)} leaves it in, as 1.0.8.9051 to 1.0.8.9054 did.
+#'   In simulations the correction brought the average MSE closer to the
 #'   actual one where unsampled areas resembled sampled ones. Where they differed, the MSE of unsampled areas
 #'   was already too small, and the correction made it smaller. Mendez and Lohr (2011) correct
 #'   the residual variance of a random forest by such a bootstrap step, and Krennmair and Schmid (2022) use it
 #'   for the unit-level variance in small area estimation. Applying it to the area effects is new here. The
 #'   first pass adds up to half the time of a bootstrap of 100 replicates.
-#'   With the correction, \code{boot_diag$boot_area_var$refit_var} reports the share of the area variance taken out
-#'   (\code{removed_share}) and the number of areas at the lower limit (\code{n_floor}). The option has no
-#'   effect with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}.
+#'   \code{boot_diag$boot_area_var$refit_var} reports the share of the area variance taken out
+#'   (\code{removed_share}) and the number of areas at the lower limit (\code{n_floor}). The correction does
+#'   not apply with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}.
 #'   For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m}, and
 #'   \code{options(povmap.boot_var_exponent = )} holds \eqn{b} at one value or within two limits.
 #'   The sampling noise \code{ea_noise_var} follows the same form, with its
@@ -792,6 +804,7 @@ megb <- function(fixed,
                  ea_size          = NULL,
                  ea_count         = NULL,
                  boot_var_model   = c("predicted", "constant"),
+                 boot_shared_group = NULL,
                  boot_synthetic = FALSE,
                  ci_scale = c("original", "truncated", "logit"),
                  tune             = getOption("megb.tune", TRUE),
@@ -1499,6 +1512,10 @@ megb <- function(fixed,
         stop("psu: the sample rows of the fit do not line up with the input rows.")
       boot_smp_data$.megb_psu <- fwk$smp_data[[psu]]
     }
+    # boot_shared_group: the groups whose areas share a part of the bootstrap's area effects (R/megb_shared.R)
+    shared_group <- .megb_shared_groups(pop_data, domains, boot_shared_group)
+    if (!is.null(shared_group) && (boot_var_model != "predicted" || uncertainty != "bootstrap"))
+      stop("boot_shared_group needs boot_var_model = \"predicted\" and uncertainty = \"bootstrap\".", call. = FALSE)
     mse_estimated <- mse_megb(
       Y                      = megb_fit$inp_smp_data$target_var,
       X                      = megb_fit$X_proc,
@@ -1546,7 +1563,8 @@ megb <- function(fixed,
       em_combine             = em_combine,
       uncertainty            = uncertainty,
       psu                    = if (is.null(psu)) NULL else ".megb_psu",
-      bag_bootstrap          = bag_bootstrap
+      bag_bootstrap          = bag_bootstrap,
+      shared_group           = shared_group
     )
   }
 
