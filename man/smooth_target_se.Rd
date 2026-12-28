@@ -89,7 +89,13 @@ Models with regularized trees squeeze their predictions toward the middle, so th
 weight of the model rate are averaged over a grid, weighted by the likelihood of the direct estimates of all groups. A
 model that predicts badly thus gets little weight, and so does the prediction of a single group that its direct estimate
 contradicts. Only \eqn{q} changes. Liu, Lahiri and Kalton (2014) also write the sampling variance of a proportion as a function of
-a true rate that is linked to covariates.
+a true rate that is linked to covariates. For a benchmarked model of an outcome between 0 and 1, supplying \code{model_rate} is
+the recommended use.
+
+\emph{Limits near 0 and 1.} The standard errors of groups that are truly close to 0 or 1 can still be too large, above all when the
+covariates do not show which groups these are. The model rates come from the same survey as the direct estimates, so they are not
+independent evidence. For a common outcome, a group that is near a bound only by chance can get a somewhat smaller standard
+error than without \code{model_rate}. In simulations its coverage was up to 3 percentage points lower.
 
 \emph{Weighted average.} The true variances are given a scaled inverse chi-square prior with mean \eqn{V_0}. The
 posterior mean is
@@ -137,6 +143,24 @@ se <- tapply(p_ea, s_ea, sd) / sqrt(tapply(p_ea, s_ea, length))
 fit <- smooth_target_se(se, smp, y = "poor", group = "state", cluster = "ea")
 fit$table
 fit$prior
+
+# With the rates that a model predicts for the states. Here they are made up.
+model_rate <- tapply(p_ea, s_ea, mean) * 0.5 + mean(p_ea) * 0.5
+smooth_target_se(se, smp, y = "poor", group = "state", cluster = "ea", model_rate = model_rate)$table
+
+\dontrun{
+# The recommended use with megb(). ea_data holds one row per EA, smp one row per household, and pop the population with
+# its areas ("area"), states and population weights ("pop_size").
+m0 <- megb(poor ~ x1 + x2, smp_data = ea_data, pop_data = pop, domains = "area", smp_weights = "weight",
+           pop_weights = "pop_size", mse = FALSE)                                  # not benchmarked
+size <- tapply(pop$pop_size, pop$area, sum)[as.character(m0$ind$Domain)]
+state_of <- pop$state[match(m0$ind$Domain, pop$area)]
+rate <- pmin(pmax(m0$ind$Mean, 0), 1)
+model_rate <- tapply(rate * size, state_of, sum) / tapply(size, state_of, sum)
+target_se <- smooth_target_se(se, smp, y = "poor", group = "state", cluster = "ea", weights = "weight",
+                              model_rate = model_rate)$se
+# Then megb(..., benchmark = target, benchmark_level = "state", benchmark_target_se = target_se)
+}
 }
 \references{
 Dass, S. C., Maiti, T., Ren, H. and Sinha, S. (2012). Confidence Interval Estimation of Small Area Parameters Shrinking
