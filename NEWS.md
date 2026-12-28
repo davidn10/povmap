@@ -1,3 +1,10 @@
+# povmap 1.0.8.9058 (development): xgb_tune() uses the candidate values of colsample_bynode
+
+* **Fix.** `xgb_tune()` never passed `colsample_bynode` to its fits, so every candidate was fitted with a value of 1. Candidates that differ only in `colsample_bynode` tied, and the first of them was returned. The candidate value is now used.
+* Searches that leave `colsample_bynode` at its default of 1, or that do not name it in `bounds` or `grid`, give the same results as before.
+* The error came in with the move to the new xgboost interface on 14 December 2025 and affects every version since then. From that date to 1 February 2026 the default grid held the values 0.6 and 1, so a default search was affected too. A search from an affected version that offered any value other than 1 should be run again, whichever value it returned.
+* A second error, already fixed on 10 April 2026, affects results from versions before that date. `xgb_tune()` then returned the first row of its grid whatever the scores were. Saved results from those versions were not tuned.
+
 # povmap 1.0.8.9055 (development): megb()'s bootstrap counts the refitting error only once, and can share errors within states
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, takes the refitting variance out of the bootstrap's area effects. 1.0.8.9049 did so, and 1.0.8.9051 left it in. The replicates refit the booster, so leaving it in counts that error twice. MSEs become somewhat smaller and intervals narrower. Point estimates do not change. The first bootstrap pass adds up to half the time of a bootstrap of 100 replicates.

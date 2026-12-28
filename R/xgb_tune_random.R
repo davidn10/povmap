@@ -216,6 +216,7 @@
       max_depth         = tunegrid$max_depth[row],
       colsample_bytree  = tunegrid$colsample_bytree[row],
       colsample_bylevel = tunegrid$colsample_bylevel[row],
+      colsample_bynode  = tunegrid$colsample_bynode[row],
       subsample         = tunegrid$subsample[row],
       min_child_weight  = tunegrid$min_child_weight[row],
       eta               = tunegrid$eta[row],
