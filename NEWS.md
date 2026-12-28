@@ -1,3 +1,12 @@
+# povmap 1.0.8.9057 (development): xgb() says when it runs untuned, and tune = TRUE tunes it
+
+* **No change in results.** Every estimate, variance and interval of an existing `xgb()` call is the same as in 1.0.8.9055.
+* **New message.** `xgb()` says that its hyperparameters were not tuned to the sample when every one of them is left at its default. `options(povmap.xgb_untuned_message = FALSE)` turns the message off. A call that gives any hyperparameter, or `configs`, gets no message.
+* **New argument `tune = FALSE`.** `tune = TRUE` chooses the hyperparameters with `xgb_tune()` before the model is fitted. The estimates are those of a call that is given the chosen values, and the search is returned in `tune`. `tune_args` passes further arguments to `xgb_tune()`, such as the candidate values or the number of folds.
+* The bootstrap keeps the chosen values and does not repeat the search, so the intervals do not include the uncertainty of the choice.
+* `tune = TRUE` needs XGBoost and the transformation `"no"`, `"log"`, `"arcsin"` or `"poisson"`. It stops when the call also gives a hyperparameter, `configs`, `pool_tune` or `early_stopping_rounds`. `xgb_cv()` does not tune and stops when given `tune = TRUE`.
+* **Tuning stays off by default because it does not always help.** In synthetic and EU-SILC tests that tuned each sample on its own data, the RMSE fell by 4 to 9 percent on EU-SILC poverty and hardly changed on synthetic rates. It rose by 1 to 5 percent in sampled areas where the covariates were weak predictors.
+
 # povmap 1.0.8.9055 (development): megb()'s bootstrap counts the refitting error only once, and can share errors within states
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, takes the refitting variance out of the bootstrap's area effects. 1.0.8.9049 did so, and 1.0.8.9051 left it in. The replicates refit the booster, so leaving it in counts that error twice. MSEs become somewhat smaller and intervals narrower. Point estimates do not change. The first bootstrap pass adds up to half the time of a bootstrap of 100 replicates.

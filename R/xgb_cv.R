@@ -146,6 +146,8 @@ xgb_cv <- function(fixed,
 
   # Capture extra arguments for xgb
   dots <- list(...)
+  if (isTRUE(dots$tune) || length(dots$tune_args))
+    stop("xgb_cv() does not tune. Choose the hyperparameters with xgb_tune() and pass them to xgb_cv().", call. = FALSE)
 
   # Configuration averaging: every fold's model averages the configurations in configs, as
   # xgb(configs = ) does; the scalar hyperparameters are then not passed to xgb()
