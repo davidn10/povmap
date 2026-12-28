@@ -253,10 +253,6 @@ With the correction, \code{boot_diag$boot_area_var$refit_var} reports the share 
 effect with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}.
 For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m}, and
 \code{options(povmap.boot_var_exponent = )} holds \eqn{b} at one value or within two limits.
-\code{options(povmap.boot_shared_group = )} names a column of \code{pop_data}, such as the state, whose areas share a part
-of their bootstrap area effects. Nested columns can be given together. The shared variances are estimated by REML from the
-booster residuals, the total variance stays the same, and \code{boot_diag$boot_area_var$shared} reports the shares. Point
-estimates do not change. It is a research option and is off by default.
 The sampling noise \code{ea_noise_var} follows the same form, with its
 overall level kept. One exponent \eqn{b} between 0 and 2 is estimated with \eqn{\sigma_a^2} by
 maximum likelihood and reported in \code{boot_diag$boot_area_var$ea_term$var_exponent}. Give

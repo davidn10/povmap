@@ -377,10 +377,6 @@
 #'   effect with \code{"lmm_only"}, which keeps the booster fixed, nor with \code{"full"}.
 #'   For research, \code{options(povmap.boot_var_calibrate = FALSE)} uses the booster prediction itself as \eqn{m}, and
 #'   \code{options(povmap.boot_var_exponent = )} holds \eqn{b} at one value or within two limits.
-#'   \code{options(povmap.boot_shared_group = )} names a column of \code{pop_data}, such as the state, whose areas share a part
-#'   of their bootstrap area effects. Nested columns can be given together. The shared variances are estimated by REML from the
-#'   booster residuals, the total variance stays the same, and \code{boot_diag$boot_area_var$shared} reports the shares. Point
-#'   estimates do not change. It is a research option and is off by default.
 #'   The sampling noise \code{ea_noise_var} follows the same form, with its
 #'   overall level kept. One exponent \eqn{b} between 0 and 2 is estimated with \eqn{\sigma_a^2} by
 #'   maximum likelihood and reported in \code{boot_diag$boot_area_var$ea_term$var_exponent}. Give
@@ -1501,10 +1497,6 @@ megb <- function(fixed,
         stop("psu: the sample rows of the fit do not line up with the input rows.")
       boot_smp_data$.megb_psu <- fwk$smp_data[[psu]]
     }
-    # options(povmap.boot_shared_group): the groups whose areas share a part of the bootstrap's area effects (R/megb_shared.R)
-    shared_group <- .megb_shared_groups(pop_data, domains)
-    if (!is.null(shared_group) && (boot_var_model != "predicted" || uncertainty != "bootstrap"))
-      stop("options(povmap.boot_shared_group) needs boot_var_model = \"predicted\" and uncertainty = \"bootstrap\".", call. = FALSE)
     mse_estimated <- mse_megb(
       Y                      = megb_fit$inp_smp_data$target_var,
       X                      = megb_fit$X_proc,
@@ -1552,8 +1544,7 @@ megb <- function(fixed,
       em_combine             = em_combine,
       uncertainty            = uncertainty,
       psu                    = if (is.null(psu)) NULL else ".megb_psu",
-      bag_bootstrap          = bag_bootstrap,
-      shared_group           = shared_group
+      bag_bootstrap          = bag_bootstrap
     )
   }
 
