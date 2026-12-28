@@ -81,6 +81,8 @@ xgb(
   sim_condition = FALSE,
   sim_detail = FALSE,
   clip = "auto",
+  tune = FALSE,
+  tune_args = list(),
   ...
 )
 }
@@ -677,6 +679,29 @@ population-weighted mean of the group's benchmarked estimates after clipping min
 before, is returned in \code{clip$bench_gap}. With \code{clip = FALSE} the output is that of
 povmap 1.0.8.9034.}
 
+\item{tune}{logical. \code{TRUE} chooses the hyperparameters for this sample with
+\code{\link{xgb_tune}()} before the model is fitted, and returns its result in \code{tune}. The
+search uses the call's formula, sample, weights, domains, transformation, \code{rescale_weights},
+\code{variance_y}, \code{seed}, \code{cpus} and \code{...}. The estimates are those of a call that is
+given the chosen values. The bootstrap keeps these values and does not repeat the search, so the
+intervals do not include the uncertainty of the choice. Leave the hyperparameter arguments out of
+the call. \code{configs}, \code{pool_tune}, \code{early_stopping_rounds}, LightGBM and the
+transformations \code{"log.shift"} and \code{"logistic"} are not available with it.
+Tuning does not always help. In tests it lowered the error in most cases, but it raised it a little in
+sampled areas where the covariates were weak predictors. \code{FALSE} (the default) does not tune,
+and a message says so when every hyperparameter is left at its default.
+\code{options(povmap.xgb_untuned_message = FALSE)} turns that message off.}
+
+\item{tune_args}{with \code{tune = TRUE}, a named list of further arguments of \code{\link{xgb_tune}()},
+for example \code{list(folds = 5, max_depth = 2:5)}. The default \code{list()} runs its default grid,
+which holds the learning rate \code{eta} at 0.3 and tries only a few values of the other settings.
+It cannot find a model with a low learning rate and many rounds. A random search over your own
+ranges can, and takes longer, for example \code{list(search = "random", n_iter = 150,
+bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
+min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
+lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
+\code{xgb_tune()} argument.}
+
 \item{...}{additional parameters to be passed to \code{xgboost}.}
 
 \item{weightedBS}{If TRUE and smp_weights is specified, gives each area and subarea weight proportional to
@@ -708,7 +733,8 @@ the \code{xgb} model. \code{model} is the fitted booster, the first one when
 (\code{gbm_engine = "xgboost"}, \code{n_bag = 1}, \code{early_stopping_rounds = NULL}), the
 result also contains \code{gbm_engine}, \code{gb} (the engine
 settings), \code{bag_models} (all boosters of the point fit) and \code{bag_rounds} (their
-numbers of rounds). Various generic functions such as \code{summary}, \code{estimators}
+numbers of rounds). With \code{tune = TRUE} it contains \code{tune}, the \code{\link{xgb_tune}()}
+result. Various generic functions such as \code{summary}, \code{estimators}
 and \code{map_plot} are applicable to a model of the class \code{xgb}.
 }
 \description{
