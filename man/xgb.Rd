@@ -693,8 +693,14 @@ and a message says so when every hyperparameter is left at its default.
 \code{options(povmap.xgb_untuned_message = FALSE)} turns that message off.}
 
 \item{tune_args}{with \code{tune = TRUE}, a named list of further arguments of \code{\link{xgb_tune}()},
-for example \code{list(folds = 5, max_depth = 2:5)} or
-\code{list(search = "random", n_iter = 50)}. The default \code{list()} runs its default grid.}
+for example \code{list(folds = 5, max_depth = 2:5)}. The default \code{list()} runs its default grid,
+which holds the learning rate \code{eta} at 0.3 and tries only a few values of the other settings.
+It cannot find a model with a low learning rate and many rounds. A random search over your own
+ranges can, and takes longer, for example \code{list(search = "random", n_iter = 150,
+bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
+min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
+lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
+\code{xgb_tune()} argument.}
 
 \item{...}{additional parameters to be passed to \code{xgboost}.}
 
