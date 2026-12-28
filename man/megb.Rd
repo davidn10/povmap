@@ -54,6 +54,7 @@ megb(
   ea_size = NULL,
   ea_count = NULL,
   boot_var_model = c("predicted", "constant"),
+  boot_shared_group = NULL,
   boot_synthetic = FALSE,
   ci_scale = c("original", "truncated", "logit"),
   tune = getOption("megb.tune", TRUE),
@@ -221,6 +222,18 @@ in each \code{ea_id} unit, from the sampling frame. Whole numbers of at least 1,
 within a unit. It is used as \eqn{m_k} directly (raised to the number of sample rows linked
 to the unit), and everything else works as with \code{ea_size}. Give \code{ea_size} or
 \code{ea_count}, not both.}
+
+\item{boot_shared_group}{optional name of a column of \code{pop_data} that groups the areas, such as the state. Areas of
+the same group then share a part of their bootstrap area effects. By default (\code{NULL}) the area effects are
+drawn independently. Where a model is off for a whole state, the errors of its areas move together, and independent
+draws make the MSE of estimates benchmarked to states too large. The shared variance is estimated by REML from the
+cross-fitted booster residuals. It splits the variance of the area effects and leaves their total as it is. It is
+close to 0, and changes little, where the model already captures the group level, for example through state
+dummies. Point estimates do not change. Several nested columns can be given, such as \code{c("state", "lga")} for
+wards. That use is less tested. With few groups the shared variance is estimated poorly. It needs
+\code{mse = TRUE}, \code{boot_var_model = "predicted"} and \code{uncertainty = "bootstrap"}, and cannot be combined with
+\code{options(povmap.boot_area_var.district_cap = )} or \code{.district}, which would count the group twice.
+\code{boot_diag$boot_area_var$shared} reports the share and the variances.}
 
 \item{boot_var_model}{how the bootstrap's variances vary across areas and EAs, one of \code{"predicted"}
 (default) or \code{"constant"}. It changes the uncertainty only, never the point estimates.

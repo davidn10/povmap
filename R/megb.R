@@ -348,6 +348,17 @@
 #'   has not yet been checked against a known truth. The estimates and \code{var} do not
 #'   change. The bounded transformations already clamp their intervals, and the option
 #'   has no effect for them.
+#' @param boot_shared_group optional name of a column of \code{pop_data} that groups the areas, such as the state. Areas of
+#'   the same group then share a part of their bootstrap area effects. By default (\code{NULL}) the area effects are
+#'   drawn independently. Where a model is off for a whole state, the errors of its areas move together, and independent
+#'   draws make the MSE of estimates benchmarked to states too large. The shared variance is estimated by REML from the
+#'   cross-fitted booster residuals. It splits the variance of the area effects and leaves their total as it is. It is
+#'   close to 0, and changes little, where the model already captures the group level, for example through state
+#'   dummies. Point estimates do not change. Several nested columns can be given, such as \code{c("state", "lga")} for
+#'   wards. That use is less tested. With few groups the shared variance is estimated poorly. It needs
+#'   \code{mse = TRUE}, \code{boot_var_model = "predicted"} and \code{uncertainty = "bootstrap"}, and cannot be combined with
+#'   \code{options(povmap.boot_area_var.district_cap = )} or \code{.district}, which would count the group twice.
+#'   \code{boot_diag$boot_area_var$shared} reports the share and the variances.
 #' @param boot_var_model how the bootstrap's variances vary across areas and EAs, one of \code{"predicted"}
 #'   (default) or \code{"constant"}. It changes the uncertainty only, never the point estimates.
 #'   \code{"constant"} gives every area effect one variance and every EA error one variance.
@@ -793,6 +804,7 @@ megb <- function(fixed,
                  ea_size          = NULL,
                  ea_count         = NULL,
                  boot_var_model   = c("predicted", "constant"),
+                 boot_shared_group = NULL,
                  boot_synthetic = FALSE,
                  ci_scale = c("original", "truncated", "logit"),
                  tune             = getOption("megb.tune", TRUE),
@@ -1500,6 +1512,10 @@ megb <- function(fixed,
         stop("psu: the sample rows of the fit do not line up with the input rows.")
       boot_smp_data$.megb_psu <- fwk$smp_data[[psu]]
     }
+    # boot_shared_group: the groups whose areas share a part of the bootstrap's area effects (R/megb_shared.R)
+    shared_group <- .megb_shared_groups(pop_data, domains, boot_shared_group)
+    if (!is.null(shared_group) && (boot_var_model != "predicted" || uncertainty != "bootstrap"))
+      stop("boot_shared_group needs boot_var_model = \"predicted\" and uncertainty = \"bootstrap\".", call. = FALSE)
     mse_estimated <- mse_megb(
       Y                      = megb_fit$inp_smp_data$target_var,
       X                      = megb_fit$X_proc,
@@ -1547,7 +1563,8 @@ megb <- function(fixed,
       em_combine             = em_combine,
       uncertainty            = uncertainty,
       psu                    = if (is.null(psu)) NULL else ".megb_psu",
-      bag_bootstrap          = bag_bootstrap
+      bag_bootstrap          = bag_bootstrap,
+      shared_group           = shared_group
     )
   }
 

@@ -35,6 +35,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      psu = NULL,
                      bag_bootstrap = "first",
                      refit_var = NULL,
+                     shared_group = NULL,
                      ...) {
   # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap, unless options(povmap.boot_refit_correct = FALSE)): the variance across replicates of each area's
   #   refitted booster prediction, which .megb_refit_var() takes out of the drawn area effects. NULL: a first pass of the same
@@ -331,12 +332,22 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                             pop_dom = match(as.character(pop_data[[dom_name]]), domains), pw = pw_pop,
                             area_w = if (isTRUE(weightedBS)) area_w else NULL,
                             calibrate = var_sw$calibrate, b_range = var_sw$b_range)
+    u_factor0 <- vmod$u_factor
+    # the variance of the draws that u_factor multiplies: the area part under the probabilities sample_ud() uses, plus the district part
+    draw_var <- .megb_draw_var(ran_effs, ud_prob) + .tau2_drawn
     if (is.numeric(refit_var)) {
-      # the variance of the draws that u_factor multiplies: the area part under the probabilities sample_ud() uses, plus the district part
-      draw_var <- .megb_draw_var(ran_effs, ud_prob) + .tau2_drawn
       rv <- .megb_refit_var(vmod$u_factor, draw_var, refit_var[domains])
       vmod$u_factor <- rv$u_factor
       .bam$refit_var <- c(rv[c("removed_share", "n_floor")], list(draw_var = draw_var, district_var = .tau2_drawn))
+    }
+    # boot_shared_group (R/megb_shared.R): part of each area effect is shared by the areas of a group, the total variance stays draw_var
+    if (!is.null(shared_group)) {
+      sg   <- lapply(shared_group, function(g) unname(g[domains]))
+      sfit <- .megb_shared_reml(Y - (if (!is.null(gb_cf)) gb_cf else gb_smp), match(as.character(smp_data[[dom_name]]), domains),
+                                sg, u_factor0, vmod$noise_smp, vmod$scale_smp)
+      ssh  <- .megb_shared_shares(sfit, draw_var)
+      u_d_star <- .megb_shared_draw(u_d_star, sg, ssh, draw_var, seed)
+      .bam$shared <- c(list(share = stats::setNames(ssh, names(sg))), sfit, list(draw_var = draw_var))
     }
     u_d_star <- u_d_star * vmod$u_factor
   }
