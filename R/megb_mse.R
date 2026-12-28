@@ -332,27 +332,21 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                             pop_dom = match(as.character(pop_data[[dom_name]]), domains), pw = pw_pop,
                             area_w = if (isTRUE(weightedBS)) area_w else NULL,
                             calibrate = var_sw$calibrate, b_range = var_sw$b_range)
-    u_factor0 <- vmod$u_factor
     # the variance of the draws that u_factor multiplies: the area part under the probabilities sample_ud() uses, plus the district part
     draw_var <- .megb_draw_var(ran_effs, ud_prob) + .tau2_drawn
-    # boot_shared_group (R/megb_shared.R): the shares of the area variance that the areas of a group have in common. With the
-    # "total" method the area variance itself comes from the same fit, so the draws are rescaled before the refitting variance is taken out
-    if (!is.null(shared_group)) {
-      sg   <- lapply(shared_group, function(g) unname(g[domains]))
-      sfit <- .megb_shared_fit(Y - (if (!is.null(gb_cf)) gb_cf else gb_smp), match(as.character(smp_data[[dom_name]]), domains),
-                               sg, u_factor0, vmod$noise_smp, vmod$scale_smp, draw_var)
-      if (draw_var > 0) u_d_star <- u_d_star * sqrt(sfit$draw_var / draw_var)
-      draw_var <- sfit$draw_var
-    }
     if (is.numeric(refit_var)) {
       rv <- .megb_refit_var(vmod$u_factor, draw_var, refit_var[domains])
       vmod$u_factor <- rv$u_factor
       .bam$refit_var <- c(rv[c("removed_share", "n_floor")], list(draw_var = draw_var, district_var = .tau2_drawn))
     }
-    # part of each area effect is shared by the areas of a group, the total variance stays draw_var
+    # boot_shared_group (R/megb_shared.R): part of each area effect is shared by the areas of a group, the total variance stays draw_var
     if (!is.null(shared_group)) {
-      u_d_star <- .megb_shared_draw(u_d_star, sg, sfit$share, draw_var, seed)
-      .bam$shared <- c(list(share = stats::setNames(sfit$share, names(sg))), sfit$fit, list(draw_var = draw_var), sfit$extra)
+      sg   <- lapply(shared_group, function(g) unname(g[domains]))
+      sfit <- .megb_shared_reml(Y - (if (!is.null(gb_cf)) gb_cf else gb_smp), match(as.character(smp_data[[dom_name]]), domains),
+                                sg, smp_data$.megb_ea_s2)
+      ssh  <- .megb_shared_shares(sfit)
+      u_d_star <- .megb_shared_draw(u_d_star, sg, ssh, draw_var, seed)
+      .bam$shared <- c(list(share = stats::setNames(ssh, names(sg))), sfit, list(draw_var = draw_var))
     }
     u_d_star <- u_d_star * vmod$u_factor
   }

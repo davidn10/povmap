@@ -1,6 +1,8 @@
-# povmap 1.0.8.9056 (test build, not for release): candidate rules for boot_shared_group
+# povmap 1.0.8.9059 (development): a more stable estimate of the part that boot_shared_group shares
 
-* `options(povmap.boot_shared_method = )` switches between four ways to set the part of the area effects that `boot_shared_group` shares. With nothing set, `"model"`, the output is that of 1.0.8.9055. `"share"` takes the share from a plain REML fit with one variance for all areas, `"state"` takes that fit's shared variance in full, and `"total"` takes both the shared and the total area variance from it. The option is for a comparison, and only one rule will stay. Point estimates do not change.
+* **Change with `megb(boot_shared_group = )` only.** The share of the area variance that a group's areas have in common now comes from a plain REML fit to the cross-fitted residuals, with one variance for all areas. In 1.0.8.9055 the variances of that fit followed the predicted level. Its total variance was then between half and 2.4 times the true one in synthetic data, against 1.0 to 1.4 times for the plain fit, and the share moved with it. The variances of the bootstrap draws themselves still follow the predicted level.
+* In 82 synthetic fits the interval score of benchmarked estimates improved by 0.4%. Calls without `boot_shared_group` give the same output as in 1.0.8.9055. Point estimates do not change.
+* 1.0.8.9056 was a test build with switches and was not released. 1.0.8.9057 and 1.0.8.9058 are used by other branches.
 
 # povmap 1.0.8.9055 (development): megb()'s bootstrap counts the refitting error only once, and can share errors within states
 
