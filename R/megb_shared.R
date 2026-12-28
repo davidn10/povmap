@@ -79,6 +79,30 @@
   if (total > 0) fit$tau / total else 0 * fit$tau
 }
 
+# Candidate rules for the shared part, options(povmap.boot_shared_method = ). For a comparison only: one of them will stay.
+#   "model" (nothing set): the shares of the REML fit above, whose variances follow the predicted level, applied to draw_var.
+#   "share": the shares of a plain REML fit, with one variance for all areas and one for all rows, applied to draw_var.
+#   "state": the shared variance of the plain fit in full, at most draw_var. The rest of draw_var is independent.
+#   "total": the shared and the independent variance both come from the plain fit, which replaces draw_var.
+.megb_shared_method <- function() {
+  m <- getOption("povmap.boot_shared_method", "model")
+  if (!is.character(m) || length(m) != 1L || !m %in% c("model", "share", "state", "total"))
+    stop("options(povmap.boot_shared_method) must be \"model\", \"share\", \"state\" or \"total\".", call. = FALSE)
+  m
+}
+.megb_shared_fit <- function(r, smp_dom, groups, q, noise, scale_smp, draw_var, method = .megb_shared_method()) {
+  if (method == "model") {
+    fit <- .megb_shared_reml(r, smp_dom, groups, q, noise, scale_smp)
+    return(list(fit = fit, share = .megb_shared_shares(fit, draw_var), draw_var = draw_var, extra = NULL))
+  }
+  fit   <- .megb_shared_reml(r, smp_dom, groups, rep(1, length(q)), rep(mean(noise), length(r)), rep(1, length(r)))
+  total <- sum(fit$tau) + fit$sigma_u2; old <- draw_var
+  if (method == "total" && draw_var > 0) draw_var <- total
+  base  <- if (method == "state") max(draw_var, sum(fit$tau)) else total
+  list(fit = fit, share = if (base > 0) fit$tau / base else 0 * fit$tau, draw_var = draw_var,
+       extra = list(method = method, draw_var_before = old))
+}
+
 # u0: today's draws (domains by B, before the factor q). Returns the draws with the shared part, also before the factor. The
 # normal draws have their own stream (seed + 4000037), so no other random number changes.
 .megb_shared_draw <- function(u0, groups, share, ran_var, seed) {

@@ -1,3 +1,7 @@
+# povmap 1.0.8.9056 (test build, not for release): candidate rules for boot_shared_group
+
+* `options(povmap.boot_shared_method = )` switches between four ways to set the part of the area effects that `boot_shared_group` shares. With nothing set, `"model"`, the output is that of 1.0.8.9055. `"share"` takes the share from a plain REML fit with one variance for all areas, `"state"` takes that fit's shared variance in full, and `"total"` takes both the shared and the total area variance from it. The option is for a comparison, and only one rule will stay. Point estimates do not change.
+
 # povmap 1.0.8.9055 (development): megb()'s bootstrap counts the refitting error only once, and can share errors within states
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, takes the refitting variance out of the bootstrap's area effects. 1.0.8.9049 did so, and 1.0.8.9051 left it in. The replicates refit the booster, so leaving it in counts that error twice. MSEs become somewhat smaller and intervals narrower. Point estimates do not change. The first bootstrap pass adds up to half the time of a bootstrap of 100 replicates.

@@ -75,3 +75,16 @@ test_that("the shared part and the double-count correction work together", {
   # the district options would count the group twice
   expect_error(run("st", povmap.boot_area_var.district_cap = 0.01), "both draw a shared part")
 })
+
+test_that("options(povmap.boot_shared_method) switches the rule, and unset keeps the model-based share", {
+  set.seed(4); D <- 60; dom <- rep(1:D, each = 5); g <- list(st = rep(letters[1:6], each = 10)); q <- runif(D, 0.6, 1.4)
+  r <- rnorm(6, 0, 0.7)[rep(1:6, each = 10)][dom] + rnorm(D, 0, 0.5)[dom] + rnorm(300, 0, 0.7); nz <- rep(0.1, 300); h <- runif(300, 0.7, 1.3)
+  go <- function(m, v = 0.5) povmap:::.megb_shared_fit(r, dom, g, q, nz, h, v, m)
+  f0 <- povmap:::.megb_shared_reml(r, dom, g, q, nz, h); f1 <- povmap:::.megb_shared_reml(r, dom, g, rep(1, D), nz, rep(1, 300)); tot <- f1$tau + f1$sigma_u2
+  expect_equal(go("model")$share, povmap:::.megb_shared_shares(f0, 0.5)); expect_equal(go("model")$draw_var, 0.5)
+  expect_equal(go("share")$share, f1$tau / tot); expect_equal(go("share")$draw_var, 0.5)
+  expect_equal(go("state", 2)$share, f1$tau / 2); expect_equal(go("state", 0.01)$share, 1)
+  expect_equal(go("total")$share * go("total")$draw_var, f1$tau); expect_equal(go("total")$draw_var, tot)
+  expect_identical(povmap:::.megb_shared_method(), "model")
+  old <- options(povmap.boot_shared_method = "other"); on.exit(options(old)); expect_error(povmap:::.megb_shared_method(), "must be")
+})
