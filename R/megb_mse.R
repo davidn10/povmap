@@ -36,7 +36,7 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                      bag_bootstrap = "first",
                      refit_var = NULL,
                      ...) {
-  # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap and options(povmap.boot_refit_correct = TRUE)): the variance across replicates of each area's
+  # refit_var (boot_var_model = "predicted" with the leaves_only bootstrap, unless options(povmap.boot_refit_correct = FALSE)): the variance across replicates of each area's
   #   refitted booster prediction, which .megb_refit_var() takes out of the drawn area effects. NULL: a first pass of the same
   #   bootstrap estimates it here, with nothing taken out. FALSE: this call is that first pass.
   var_sw <- if (identical(boot_var_model, "predicted")) .megb_var_switches()
@@ -334,9 +334,9 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
     if (is.numeric(refit_var)) {
       # the variance of the draws that u_factor multiplies: the area part under the probabilities sample_ud() uses, plus the district part
       draw_var <- .megb_draw_var(ran_effs, ud_prob) + .tau2_drawn
-      rv <- .megb_refit_var(vmod$u_factor, draw_var, refit_var[domains], form = var_sw$refit_form, sampled = in_samp)
+      rv <- .megb_refit_var(vmod$u_factor, draw_var, refit_var[domains])
       vmod$u_factor <- rv$u_factor
-      .bam$refit_var <- c(rv[c("removed_share", "n_floor")], list(form = var_sw$refit_form, draw_var = draw_var, district_var = .tau2_drawn))
+      .bam$refit_var <- c(rv[c("removed_share", "n_floor")], list(draw_var = draw_var, district_var = .tau2_drawn))
     }
     u_d_star <- u_d_star * vmod$u_factor
   }

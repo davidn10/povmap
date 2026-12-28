@@ -89,12 +89,11 @@ test_that("megb(boot_var_model = \"predicted\") changes the MSE only, and checks
   et <- b$boot_diag$boot_area_var$ea_term
   expect_true(et$var_exponent >= 0 && et$var_exponent <= 2); expect_identical(et$var_basis, "rate")
   expect_null(a$boot_diag$boot_area_var$ea_term$var_exponent)
-  # the refitting variance: left in by default. With the option it is taken out with "predicted" and "leaves_only" only, the
-  # same with every benchmark-free output option
-  expect_null(b$boot_diag$boot_area_var$refit_var)
-  o <- options(povmap.boot_refit_correct = TRUE); on.exit(options(o))
-  a <- run(ea_noise_var = "s2", ea_id = "ea", boot_var_model = "constant")
-  b0 <- b; b <- run(ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted")
+  # the refitting variance: taken out by default, with "predicted" and "leaves_only" only, the same with every benchmark-free
+  # output option. FALSE leaves it in
+  o <- options(povmap.boot_refit_correct = FALSE); on.exit(options(o))
+  b0 <- run(ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted"); options(o)
+  expect_null(b0$boot_diag$boot_area_var$refit_var)
   expect_identical(b$ind, b0$ind); expect_false(identical(b$var, b0$var))
   rv <- b$boot_diag$boot_area_var$refit_var
   expect_true(rv$removed_share >= 0 && rv$removed_share <= 0.9); expect_null(a$boot_diag$boot_area_var$refit_var)
@@ -151,11 +150,6 @@ test_that(".megb_refit_var takes the refitting variance out of the drawn area ef
   r <- f(uf, 0.04, c(1, 0.01, NA))
   expect_equal(0.04 * r$u_factor^2, c(0.002, 0.03, 0.06)); expect_equal(r$n_floor, 1)
   expect_equal(f(uf, 0, c(1, 1, 1))$u_factor, uf)
-  # "pooled": one factor for all areas, the sampled areas' average taken out in full, never below 0
-  r <- f(uf, 0.04, c(0.05, 0.01, 9), form = "pooled", sampled = c(TRUE, TRUE, FALSE))
-  expect_equal(r$u_factor, uf * 0); expect_equal(r$n_floor, 3)
-  r <- f(uf, 0.04, c(0.02, 0.01, 9), form = "pooled", sampled = c(TRUE, TRUE, FALSE))
-  expect_equal(r$u_factor, uf * sqrt(0.5)); expect_equal(r$removed_share, 0.5); expect_equal(r$n_floor, 0)
   # draws with unequal probabilities
   set.seed(1); u <- rnorm(6); p <- c(1, 1, 2, 3, 5, 8) / 20
   x <- sample(u, 2e5, TRUE, p); expect_equal(povmap:::.megb_draw_var(u, p), mean((x - mean(x))^2), tolerance = 0.02)
@@ -177,14 +171,13 @@ test_that("the correction takes the refitting variance out of the draws once, al
     fit <- suppressMessages(suppressWarnings(megb(y ~ x1 + x2, smp_data = S, smp_weights = "w", pop_data = P[, c("dom", "ea", "x1", "x2", "w")], pop_weights = "w",
       domains = "dom", mse = TRUE, B = B, tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted", boot_area_var = "centred_mm", seed = 3)))
     list(fit = fit, u = de$u_d_star) }
-  for (cap in list(NULL, 0.01)) for (form in c("area", "pooled")) {
-    z <- run(form, cap); drawn <- mean(apply(z$u, 1, function(v) mean((v - mean(v))^2)))   # the draws before u_factor
+  for (cap in list(NULL, 0.01)) {
+    z <- run(TRUE, cap); drawn <- mean(apply(z$u, 1, function(v) mean((v - mean(v))^2)))   # the draws before u_factor
     b <- z$fit$boot_diag$boot_area_var
     expect_equal(b$refit_var$draw_var, drawn, tolerance = 0.12)
     expect_equal(b$refit_var$draw_var, b$sigma_b2_mm_raw)                                   # the district part splits the total, it adds nothing
     expect_equal(b$refit_var$district_var, if (is.null(cap)) 0 else min(cap, b$sigma_b2_mm_raw))
-    removed <- drawn * got$q^2 * (1 - got$k2); s <- unique(P$dom) %in% S$dom
-    ok <- if (form == "area") got$k2 > 0.1 + 1e-9 else s
+    removed <- drawn * got$q^2 * (1 - got$k2); ok <- got$k2 > 0.1 + 1e-9
     expect_gt(sum(ok), 20); expect_equal(sum(removed[ok]) / sum(got$R[ok]), 1, tolerance = 0.12)
   }
 })
@@ -202,9 +195,8 @@ test_that("the variance model's switches separate its parts and check their valu
   expect_lte(v(b_range = c(0, 0.3))$b, 0.3)
   expect_false(isTRUE(all.equal(v(calibrate = FALSE)$b, free$b)))
   sw <- function(...) { o <- options(...); on.exit(options(o)); povmap:::.megb_var_switches() }
-  expect_identical(sw(), list(calibrate = TRUE, refit_correct = FALSE, refit_form = "area", b_range = c(0, 2)))
-  expect_true(sw(povmap.boot_refit_correct = TRUE)$refit_correct); expect_identical(sw(povmap.boot_refit_correct = TRUE), sw(povmap.boot_refit_correct = "area"))
-  expect_identical(sw(povmap.boot_refit_correct = "pooled")[2:3], list(refit_correct = TRUE, refit_form = "pooled")); expect_error(sw(povmap.boot_refit_correct = "all"), "pooled")
+  expect_identical(sw(), list(calibrate = TRUE, refit_correct = TRUE, b_range = c(0, 2)))
+  expect_false(sw(povmap.boot_refit_correct = FALSE)$refit_correct)
   expect_identical(sw(povmap.boot_var_exponent = 1)$b_range, c(1, 1))
   expect_error(sw(povmap.boot_var_exponent = 3), "between 0 and 2")
   expect_error(sw(povmap.boot_var_exponent = c(1, 0.5)), "between 0 and 2")
@@ -222,10 +214,10 @@ test_that("megb() follows the switches, and point estimates do not", {
     y ~ x1 + x2, smp_data = S, pop_data = P[, c("dom", "ea", "x1", "x2")], domains = "dom", mse = TRUE, B = 12,
     tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted"))) }
   part <- function(x) x$boot_diag$boot_area_var
-  a <- run(); b <- run(povmap.boot_var_calibrate = FALSE); d <- run(povmap.boot_refit_correct = TRUE)
+  a <- run(); b <- run(povmap.boot_var_calibrate = FALSE); d <- run(povmap.boot_refit_correct = FALSE)
   h <- run(povmap.boot_var_exponent = 0.7)
   for (x in list(b, d, h)) { expect_identical(x$ind, a$ind); expect_false(identical(x$var, a$var)) }
   expect_true(part(a)$ea_term$var_calibrated); expect_false(part(b)$ea_term$var_calibrated)
-  expect_null(part(a)$refit_var); expect_null(part(b)$refit_var); expect_false(is.null(part(d)$refit_var))
+  expect_false(is.null(part(a)$refit_var)); expect_false(is.null(part(b)$refit_var)); expect_null(part(d)$refit_var)
   expect_identical(part(d)$ea_term$var_exponent, part(a)$ea_term$var_exponent); expect_equal(part(h)$ea_term$var_exponent, 0.7)
 })

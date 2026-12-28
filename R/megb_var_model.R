@@ -46,8 +46,8 @@
 }
 
 # Research switches, read once per megb() call in the main session (options(), so the defaults and the arguments of megb() stay as
-# they are). boot_var_calibrate = FALSE uses the booster prediction itself in the variance formula. boot_refit_correct = TRUE
-# takes the refitting variance out of the area effects (default FALSE, .megb_refit_var()). boot_var_exponent holds b at one value, or within c(lower, upper).
+# they are). boot_var_calibrate = FALSE uses the booster prediction itself in the variance formula. boot_refit_correct = FALSE
+# leaves the refitting variance in the area effects (.megb_refit_var()). boot_var_exponent holds b at one value, or within c(lower, upper).
 .megb_var_switches <- function() {
   flag <- function(name, default) {
     v <- getOption(name, default)
@@ -57,10 +57,7 @@
   b <- getOption("povmap.boot_var_exponent", c(0, 2))
   if (!is.numeric(b) || !length(b) %in% 1:2 || anyNA(b) || any(b < 0 | b > 2) || is.unsorted(b))
     stop("options(povmap.boot_var_exponent) must be one number between 0 and 2, or a lower and an upper limit.", call. = FALSE)
-  rc <- getOption("povmap.boot_refit_correct", FALSE)
-  if (!(is.logical(rc) || is.character(rc)) || length(rc) != 1L || is.na(rc) || (is.character(rc) && !rc %in% c("area", "pooled")))
-    stop("options(povmap.boot_refit_correct) must be TRUE or FALSE, or one of \"area\" (the same as TRUE) and \"pooled\".", call. = FALSE)
-  list(calibrate = flag("povmap.boot_var_calibrate", TRUE), refit_correct = !isFALSE(rc), refit_form = if (identical(rc, "pooled")) "pooled" else "area",
+  list(calibrate = flag("povmap.boot_var_calibrate", TRUE), refit_correct = flag("povmap.boot_refit_correct", TRUE),
        b_range = as.numeric(range(b)))
 }
 
@@ -111,21 +108,14 @@
 # The replicates refit the booster, so their estimates already vary by refit_var in each area. The area effects come from the
 # spread of the area means around the fitted booster, which holds that error too, so drawing them at full variance counts it
 # twice. This takes it out of the drawn variance ran_var * u_factor^2, in the way Mendez and Lohr (2011) correct the residual
-# variance of a random forest, and keeps at least a tenth of that variance. Off by default (.megb_var_switches()): where
-# unsampled areas differ from the sampled ones, the area effects miss part of the booster's error, and the correction
-# makes an MSE that is already too small smaller.
-# ran_var is the variance of everything u_factor multiplies, the district part included (.megb_draw_var() plus tau^2), so that the
-# variance taken out of the draws is refit_var, no more. form = "area" takes each area's own refit_var out. form = "pooled" takes the
-# average over the sampled areas out of the one pooled variance, without a floor, because that average is what the pooled variance holds.
-.megb_refit_var <- function(u_factor, ran_var, refit_var, floor = 0.1, form = "area", sampled = rep(TRUE, length(u_factor))) {
+# variance of a random forest, and keeps at least a tenth of that variance. On by default (.megb_var_switches()). Where
+# unsampled areas differ from the sampled ones, the area effects miss part of the booster's error, so an MSE that is already too
+# small there becomes smaller. ran_var is the variance of everything u_factor multiplies, the district part included
+# (.megb_draw_var() plus tau^2), so that the variance taken out of the draws is refit_var, no more.
+.megb_refit_var <- function(u_factor, ran_var, refit_var, floor = 0.1) {
   refit_var <- as.numeric(refit_var); refit_var[!is.finite(refit_var)] <- 0
   if (!(ran_var > 0)) return(list(u_factor = u_factor, removed_share = 0, n_floor = 0L))
-  v0 <- ran_var * u_factor^2
-  if (identical(form, "pooled")) {
-    k <- max(0, 1 - sum(refit_var[sampled]) / sum(v0[sampled]))
-    return(list(u_factor = u_factor * sqrt(k), removed_share = 1 - k, n_floor = if (k > 0) 0L else length(u_factor)))
-  }
-  v1 <- pmax(v0 - refit_var, floor * v0)
+  v0 <- ran_var * u_factor^2; v1 <- pmax(v0 - refit_var, floor * v0)
   list(u_factor = sqrt(v1 / ran_var), removed_share = 1 - sum(v1) / sum(v0), n_floor = sum(v0 - refit_var < floor * v0))
 }
 
