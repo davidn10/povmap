@@ -291,6 +291,8 @@
 #'   \code{xgb}, there is no internal Horvitz-Thompson fallback. A group without a target
 #'   (no sampled unit under internal benchmarking, or missing or NA in a supplied target)
 #'   is not benchmarked in the point estimate or in the bootstrap, and needs no standard error.
+#'   With few EAs in a group its standard error can be far too small by chance. \code{\link{smooth_target_se}} smooths it, and for
+#'   an outcome between 0 and 1 its argument \code{model_rate} is recommended.
 #' @param allow_zero_benchmark_se logical, default \code{FALSE}. Allows a zero standard
 #'   error for some benchmark group (a warning is given; the perturbation or the target
 #'   error adds nothing there).
