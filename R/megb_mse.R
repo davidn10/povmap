@@ -307,7 +307,9 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
   # (the first district_len characters of the area label), added to every area's u* (sample and truth). Own RNG stream, global stream restored.
   .tau2 <- getOption("povmap.boot_area_var.district")
   if (!is.null(getOption("povmap.boot_area_var.district_cap")) && !is.null(.bam$tau2_used)) .tau2 <- .bam$tau2_used
+  .tau2_drawn <- 0
   if (is.numeric(.tau2) && length(.tau2) == 1L && is.finite(.tau2) && .tau2 > 0) {
+    .tau2_drawn <- .tau2
     .gl <- substr(as.character(domains), 1L, as.integer(getOption("povmap.boot_area_var.district_len", 3L))); .gu <- unique(.gl)
     .had3 <- exists(".Random.seed", envir = globalenv(), inherits = FALSE); if (.had3) .old_seed3 <- get(".Random.seed", envir = globalenv())
     set.seed(as.integer(getOption("povmap.boot_ea.seed", 1L)) + 2000003L)
@@ -330,9 +332,11 @@ mse_megb <- function(Y, X, dom_name, smp_data, model, error_sd, pop_data,
                             area_w = if (isTRUE(weightedBS)) area_w else NULL,
                             calibrate = var_sw$calibrate, b_range = var_sw$b_range)
     if (is.numeric(refit_var)) {
-      rv <- .megb_refit_var(vmod$u_factor, mean(ran_effs^2), refit_var[domains])
+      # the variance of the draws that u_factor multiplies: the area part under the probabilities sample_ud() uses, plus the district part
+      draw_var <- .megb_draw_var(ran_effs, ud_prob) + .tau2_drawn
+      rv <- .megb_refit_var(vmod$u_factor, draw_var, refit_var[domains], form = var_sw$refit_form, sampled = in_samp)
       vmod$u_factor <- rv$u_factor
-      .bam$refit_var <- rv[c("removed_share", "n_floor")]
+      .bam$refit_var <- c(rv[c("removed_share", "n_floor")], list(form = var_sw$refit_form, draw_var = draw_var, district_var = .tau2_drawn))
     }
     u_d_star <- u_d_star * vmod$u_factor
   }

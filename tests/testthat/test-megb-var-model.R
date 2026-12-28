@@ -151,6 +151,42 @@ test_that(".megb_refit_var takes the refitting variance out of the drawn area ef
   r <- f(uf, 0.04, c(1, 0.01, NA))
   expect_equal(0.04 * r$u_factor^2, c(0.002, 0.03, 0.06)); expect_equal(r$n_floor, 1)
   expect_equal(f(uf, 0, c(1, 1, 1))$u_factor, uf)
+  # "pooled": one factor for all areas, the sampled areas' average taken out in full, never below 0
+  r <- f(uf, 0.04, c(0.05, 0.01, 9), form = "pooled", sampled = c(TRUE, TRUE, FALSE))
+  expect_equal(r$u_factor, uf * 0); expect_equal(r$n_floor, 3)
+  r <- f(uf, 0.04, c(0.02, 0.01, 9), form = "pooled", sampled = c(TRUE, TRUE, FALSE))
+  expect_equal(r$u_factor, uf * sqrt(0.5)); expect_equal(r$removed_share, 0.5); expect_equal(r$n_floor, 0)
+  # draws with unequal probabilities
+  set.seed(1); u <- rnorm(6); p <- c(1, 1, 2, 3, 5, 8) / 20
+  x <- sample(u, 2e5, TRUE, p); expect_equal(povmap:::.megb_draw_var(u, p), mean((x - mean(x))^2), tolerance = 0.02)
+  expect_equal(povmap:::.megb_draw_var(u), mean((u - mean(u))^2))
+})
+
+test_that("the correction takes the refitting variance out of the draws once, also with a district part and weights", {
+  skip_on_cran(); skip_if_not_installed("fastmegb"); skip_if_not_installed("lightgbm")
+  set.seed(12); D <- 60; st <- rep(sprintf("s%02d", 1:12), each = 5); dn <- paste0(st, "_", rep(1:5, 12))
+  P <- data.frame(dom = rep(dn, each = 12)); n <- nrow(P); P$ea <- seq_len(n); P$x1 <- rnorm(n); P$x2 <- rnorm(n); P$w <- runif(n, 0.2, 3)
+  m <- plogis(-1 + 0.8 * P$x1 + rnorm(12, 0, 0.6)[match(substr(P$dom, 1, 3), unique(st))] + rep(rnorm(D, 0, 0.6), each = 12))
+  S <- P[rep(1:12, D) <= rep(c(2, 4, 6, 8, 3), 12)[rep(1:D, each = 12)] & !P$dom %in% dn[c(5, 25, 45)], ]
+  S$y <- rbinom(nrow(S), 12, m[S$ea]) / 12; S$s2 <- mean(S$y * (1 - S$y)) / 11
+  ns <- asNamespace("povmap"); orig <- get(".megb_refit_var", ns); on.exit(utils::assignInNamespace(".megb_refit_var", orig, "povmap"))
+  got <- new.env(); utils::assignInNamespace(".megb_refit_var", function(u_factor, ran_var, refit_var, ...) {
+    r <- orig(u_factor, ran_var, refit_var, ...); got$q <- u_factor; got$k2 <- (r$u_factor / u_factor)^2; got$R <- as.numeric(refit_var); got$r <- r; r }, "povmap")
+  run <- function(correct, cap, B = 150) {
+    de <- new.env(); o <- options(povmap.boot_refit_correct = correct, povmap.boot_area_var.district_cap = cap, povmap.boot_area_var.diag_env = de); on.exit(options(o))
+    fit <- suppressMessages(suppressWarnings(megb(y ~ x1 + x2, smp_data = S, smp_weights = "w", pop_data = P[, c("dom", "ea", "x1", "x2", "w")], pop_weights = "w",
+      domains = "dom", mse = TRUE, B = B, tune = FALSE, n_bag = 1, ea_noise_var = "s2", ea_id = "ea", boot_var_model = "predicted", boot_area_var = "centred_mm", seed = 3)))
+    list(fit = fit, u = de$u_d_star) }
+  for (cap in list(NULL, 0.01)) for (form in c("area", "pooled")) {
+    z <- run(form, cap); drawn <- mean(apply(z$u, 1, function(v) mean((v - mean(v))^2)))   # the draws before u_factor
+    b <- z$fit$boot_diag$boot_area_var
+    expect_equal(b$refit_var$draw_var, drawn, tolerance = 0.12)
+    expect_equal(b$refit_var$draw_var, b$sigma_b2_mm_raw)                                   # the district part splits the total, it adds nothing
+    expect_equal(b$refit_var$district_var, if (is.null(cap)) 0 else min(cap, b$sigma_b2_mm_raw))
+    removed <- drawn * got$q^2 * (1 - got$k2); s <- unique(P$dom) %in% S$dom
+    ok <- if (form == "area") got$k2 > 0.1 + 1e-9 else s
+    expect_gt(sum(ok), 20); expect_equal(sum(removed[ok]) / sum(got$R[ok]), 1, tolerance = 0.12)
+  }
 })
 
 test_that("the variance model's switches separate its parts and check their values", {
@@ -166,8 +202,9 @@ test_that("the variance model's switches separate its parts and check their valu
   expect_lte(v(b_range = c(0, 0.3))$b, 0.3)
   expect_false(isTRUE(all.equal(v(calibrate = FALSE)$b, free$b)))
   sw <- function(...) { o <- options(...); on.exit(options(o)); povmap:::.megb_var_switches() }
-  expect_identical(sw(), list(calibrate = TRUE, refit_correct = FALSE, b_range = c(0, 2)))
-  expect_true(sw(povmap.boot_refit_correct = TRUE)$refit_correct)
+  expect_identical(sw(), list(calibrate = TRUE, refit_correct = FALSE, refit_form = "area", b_range = c(0, 2)))
+  expect_true(sw(povmap.boot_refit_correct = TRUE)$refit_correct); expect_identical(sw(povmap.boot_refit_correct = TRUE), sw(povmap.boot_refit_correct = "area"))
+  expect_identical(sw(povmap.boot_refit_correct = "pooled")[2:3], list(refit_correct = TRUE, refit_form = "pooled")); expect_error(sw(povmap.boot_refit_correct = "all"), "pooled")
   expect_identical(sw(povmap.boot_var_exponent = 1)$b_range, c(1, 1))
   expect_error(sw(povmap.boot_var_exponent = 3), "between 0 and 2")
   expect_error(sw(povmap.boot_var_exponent = c(1, 0.5)), "between 0 and 2")

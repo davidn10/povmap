@@ -1,3 +1,12 @@
+# povmap 1.0.8.9054 (development): the opt-in refitting correction of megb()'s bootstrap takes the right amount out
+
+* **No change in default results.** `options(povmap.boot_refit_correct = TRUE)` is still off by default. Estimates, MSEs and intervals without it are the same as in 1.0.8.9051.
+* **Fix.** With `options(povmap.boot_area_var.district_cap = )` or `.district`, the bootstrap draws one part of the area effects per district or state and the rest per area. The correction computed its factor from the area part alone and applied it to both parts, so it took out too much, by the ratio of the total variance to the area part. This affects 1.0.8.9049 to 1.0.8.9053 with the correction on. The factor now uses the variance of everything it multiplies.
+* With weighted draws of the area effects, the default when `smp_weights` is given, the factor now uses their variance under the weights. It used the unweighted mean square, which was up to about a third larger in simulations, so the correction took out too little where no district part was drawn. MSEs with the correction on therefore change somewhat also without a district part.
+* `options(povmap.boot_refit_correct = "pooled")`, for research, takes the average refitting variance of the sampled areas out of the pooled variance, with the same factor in every area and no floor. `TRUE` and `"area"` take out each area's own.
+* `boot_diag$boot_area_var$refit_var` also reports `form`, `draw_var` (the variance of the draws) and `district_var` (the part drawn per district).
+* In 80 synthetic fits with a state part, the estimated MSE over the actual MSE of benchmarked unsampled areas was 1.18 without the correction, 1.12 with `"area"` and 1.11 with `"pooled"`. Coverage of 95% intervals was 96.0%, 95.7% and 95.6%.
+
 # povmap 1.0.8.9051 (development): megb() no longer takes the refitting variance out of the area effects by default
 
 * **Default change.** `megb(boot_var_model = "predicted", bootstrap_refit = "leaves_only")`, both defaults, leaves the refitting variance in the bootstrap's area effects again. 1.0.8.9049 took it out. MSEs and intervals become somewhat larger. Point estimates do not change. The calibrated predictions in the variance formula stay.

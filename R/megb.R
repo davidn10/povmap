@@ -366,7 +366,9 @@
 #'   default it is left in. \code{options(povmap.boot_refit_correct = TRUE)} takes it out with
 #'   \code{bootstrap_refit = "leaves_only"}. A first bootstrap pass of up to 50 replicates then estimates the
 #'   variance that refitting adds to each area, and that much is taken out of the area effect's variance, of
-#'   which at least a tenth always stays. In simulations the correction brought the average MSE closer to the
+#'   which at least a tenth always stays. The variance is that of all
+#'   drawn area effects, a part drawn per district included. \code{"pooled"} instead of \code{TRUE} takes the
+#'   average over the sampled areas out in every area, without that limit. In simulations the correction brought the average MSE closer to the
 #'   actual one where unsampled areas resembled sampled ones. Where they differed, the MSE of unsampled areas
 #'   was already too small, and the correction made it smaller. Mendez and Lohr (2011) correct
 #'   the residual variance of a random forest by such a bootstrap step, and Krennmair and Schmid (2022) use it
