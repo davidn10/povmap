@@ -1,4 +1,4 @@
-# xgb_tune() fits every candidate with its own colsample_bynode. Before 1.0.8.9058 the fits always used 1.
+# xgb_tune() fits every candidate with its own colsample_bynode. Before 1.0.8.9060 the fits always used 1.
 
 bynode_data <- function() {
   set.seed(3)

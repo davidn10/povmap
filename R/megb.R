@@ -351,8 +351,8 @@
 #' @param boot_shared_group optional name of a column of \code{pop_data} that groups the areas, such as the state. Areas of
 #'   the same group then share a part of their bootstrap area effects. By default (\code{NULL}) the area effects are
 #'   drawn independently. Where a model is off for a whole state, the errors of its areas move together, and independent
-#'   draws make the MSE of estimates benchmarked to states too large. The shared variance is estimated by REML from the
-#'   cross-fitted booster residuals. It splits the variance of the area effects and leaves their total as it is. It is
+#'   draws make the MSE of estimates benchmarked to states too large. The shared part is estimated by REML from the
+#'   cross-fitted booster residuals, as a share of the area variance. It splits the variance of the area effects and leaves their total as it is. It is
 #'   close to 0, and changes little, where the model already captures the group level, for example through state
 #'   dummies. Point estimates do not change. Several nested columns can be given, such as \code{c("state", "lga")} for
 #'   wards. That use is less tested. With few groups the shared variance is estimated poorly. It needs
