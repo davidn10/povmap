@@ -206,6 +206,8 @@ performed and variable(s) with benchmark value(s) of class numeric.
 Benchmarking is supplied for the Mean and the Head_Count ratio. Therefore,
 the names of the data.frame must match for the first variable the
 benchmark_level and for the other(s) to Mean and Head_Count.
+Only Mean is used. A numeric vector of targets named by the values of
+\code{benchmark_level} gives the same results.
 (ii) Benchmarking with the survey data: a vector containing the names of the
 chosen indicators. In this case, survey weights (\code{weights}) are needed.
 Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.}
