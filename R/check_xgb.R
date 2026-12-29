@@ -235,10 +235,10 @@ xgb_check1 <- function(transformation,
   }
 
 
-  if (benchmark_type != "ratio" && benchmark_type != "raking" && benchmark_type != "ratio_complement" && benchmark_type != "ratio_bound" && benchmark_type != "logit_raking") {
+  if (benchmark_type != "auto" && benchmark_type != "ratio" && benchmark_type != "raking" && benchmark_type != "ratio_complement" && benchmark_type != "ratio_bound" && benchmark_type != "logit_raking") {
     stop(strwrap(prefix = " ", initial = "",
                  "The benchmark version of ebp is only available with
-                   'raking', 'ratio', 'ratio_complement', 'ratio_bound', and 'logit_raking'."))
+                   'auto', 'raking', 'ratio', 'ratio_complement', 'ratio_bound', and 'logit_raking'."))
   }
 
   if (benchmark_type == "ratio_complement" && is.data.frame(benchmark))  {
@@ -249,7 +249,7 @@ xgb_check1 <- function(transformation,
   }
 
 
-  if (is.null(benchmark) && benchmark_type != "ratio") {
+  if (is.null(benchmark) && !benchmark_type %in% c("auto", "ratio")) {
     stop(strwrap(prefix = " ", initial = "",
                  "A benchmark type is provided, but no benchmark value.
                    Please provide the argument 'benchmark' within the

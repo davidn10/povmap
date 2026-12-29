@@ -34,7 +34,7 @@ xgb(
   na.rm = FALSE,
   seed = 123,
   benchmark = NULL,
-  benchmark_type = "ratio",
+  benchmark_type = "auto",
   benchmark_level = NULL,
   benchmark_weights = NULL,
   ydump = NULL,
@@ -216,7 +216,14 @@ that can be chosen (i) Raking ("\code{raking}"), (ii) Ratio adjustment
 ("\code{ratio_complement}" and (iv) ratio adjustment when the maximum
 benchmarked estimate in a benchmark level <=1 and ratio adjustment of the
 complement when the maximum benchmarked estimate >1 ("\code{ratio_bound}.
-Defaults to "\code{ratio}". Ratio types use the area estimates after clipping to the range that
+Also "\code{logit_raking}", by \code{benchmark_level} only. \code{"auto"} (the default) gives
+\code{"logit_raking"} when the outcome and the benchmark targets lie in [0, 1], as for a rate or a poverty
+gap, and \code{"ratio"} otherwise, when there is no \code{benchmark_level}, and
+for an outcome modelled in logs. A message names the choice.
+Logit raking shifts the estimates of a group on the logit scale, so they stay between 0 and 1 and meet the target,
+except a target of exactly 0 or 1, which \code{bench_boundary} handles.
+The ratio can move estimates above 1. The type used is returned in \code{benchmark_type}.
+Ratio types use the area estimates after clipping to the range that
 \code{clip} gives, so that a group mean near or below zero cannot make the ratio very large. If every
 area of a group is at zero, each gets the target. Raking adds the same amount to every area of a
 benchmark group, and keeps the results inside the range while the group still meets its target.}

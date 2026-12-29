@@ -221,6 +221,27 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   return(point_estim_bench)
 }
 
+# benchmark_type = "auto", the default of megb() and xgb(): "logit_raking" when the outcome and the benchmark targets lie in [0, 1], and
+# "ratio" otherwise. Logit raking works by benchmark_level only, so a national benchmark takes the ratio. y: the outcome, or NULL;
+# benchmark: as given by the user. An outcome modelled in logs, such as a Theil index, is a positive amount and not a rate, so it takes the
+# ratio even when its values lie below 1. The range comes from the support of y, as for clip = "auto".
+.resolve_benchmark_type <- function(type, y, benchmark, benchmark_level, transformation, fun) {
+  if (!identical(type, "auto")) return(type)
+  if (is.null(benchmark)) return("ratio")
+  y <- as.numeric(unlist(y, use.names = FALSE)); y <- y[is.finite(y)]
+  tg <- if (is.data.frame(benchmark)) as.numeric(benchmark[["Mean"]]) else if (is.numeric(benchmark)) as.numeric(benchmark) else numeric(0)
+  tg <- tg[is.finite(tg)]
+  unit <- function(v) !length(v) || (min(v) >= 0 && max(v) <= 1)
+  why <- if (is.null(benchmark_level)) "without benchmark_level only the ratio applies"
+         else if (transformation %in% c("log", "log.shift")) "the outcome is modelled in logs"
+         else if (!length(y) || !unit(y)) "the outcome has values outside [0, 1]"
+         else if (!unit(tg)) "some benchmark targets lie outside [0, 1]"
+  out <- if (is.null(why)) "logit_raking" else "ratio"
+  message(sprintf("%s(): benchmark_type = \"%s\", because %s.", fun, out,
+                  if (is.null(why)) "the outcome and the targets lie in [0, 1]" else why))
+  out
+}
+
 # Additive benchmarking of one group: e + c with the c that puts the mean weighted by w on the target t. With bounds, the c for which
 # the values clipped to the bounds have that mean, so the group meets its target inside the range. A target outside the range is moved
 # to the nearest bound. The clipped mean does not fall as c rises, so bisection finds c.

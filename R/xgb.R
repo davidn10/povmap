@@ -291,7 +291,14 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' ("\code{ratio_complement}" and (iv) ratio adjustment when the maximum
 #' benchmarked estimate in a benchmark level <=1 and ratio adjustment of the
 #' complement when the maximum benchmarked estimate >1 ("\code{ratio_bound}.
-#' Defaults to "\code{ratio}". Ratio types use the area estimates after clipping to the range that
+#' Also "\code{logit_raking}", by \code{benchmark_level} only. \code{"auto"} (the default) gives
+#' \code{"logit_raking"} when the outcome and the benchmark targets lie in [0, 1], as for a rate or a poverty
+#' gap, and \code{"ratio"} otherwise, when there is no \code{benchmark_level}, and
+#' for an outcome modelled in logs. A message names the choice.
+#' Logit raking shifts the estimates of a group on the logit scale, so they stay between 0 and 1 and meet the target,
+#' except a target of exactly 0 or 1, which \code{bench_boundary} handles.
+#' The ratio can move estimates above 1. The type used is returned in \code{benchmark_type}.
+#' Ratio types use the area estimates after clipping to the range that
 #' \code{clip} gives, so that a group mean near or below zero cannot make the ratio very large. If every
 #' area of a group is at zero, each gets the target. Raking adds the same amount to every area of a
 #' benchmark group, and keeps the results inside the range while the group still meets its target.
@@ -847,7 +854,7 @@ xgb <- function(fixed,
                 na.rm = FALSE,
                 seed = 123,
                 benchmark = NULL,
-                benchmark_type = "ratio",
+                benchmark_type = "auto",
                 benchmark_level = NULL,
                 benchmark_weights = NULL,
                 ydump = NULL,
@@ -1030,6 +1037,8 @@ xgb <- function(fixed,
                        benchmark_weights = benchmark_weights,
                        benchmark_type = benchmark_type,
                        variance_y = variance_y)
+
+  benchmark_type <- fwk$benchmark_type <- .resolve_benchmark_type(benchmark_type, fwk$Y_smp, benchmark, benchmark_level, transformation, "xgb")
 
   ## clip (default "auto"): the range the area estimates are clipped to, from the support of the outcome
   ## (see .resolve_clip_range). NULL clips nothing, and then the output is that of povmap 1.0.8.9034.
@@ -2130,6 +2139,7 @@ xgb <- function(fixed,
     result$bench_boundary_targets <- .bd_env$boundary   # NULL when no target is exactly 0 or 1
   }
 
+  if (!is.null(benchmark)) result$benchmark_type <- benchmark_type
   if (tune) result$tune <- tuned
 
   class(result) <- c("xgb","povmap")

@@ -655,7 +655,13 @@
 #' character vector of indicator names for internal benchmarking with the survey
 #' weights. Defaults to \code{NULL}, which means no benchmarking.
 #' @param benchmark_type a character indicating the type of benchmarking, as in
-#' \code{\link{xgb}}. Defaults to \code{"ratio"}. The same steps apply to the point estimate and to
+#' \code{\link{xgb}}. \code{"auto"} (the default) gives
+#' \code{"logit_raking"} when the outcome and the benchmark targets lie in [0, 1], as for a rate or a poverty
+#' gap, and \code{"ratio"} otherwise, when there is no \code{benchmark_level}, and
+#' for an outcome modelled in logs. A message names the choice.
+#' Logit raking shifts the estimates of a group on the logit scale, so they stay between 0 and 1 and meet the target,
+#' except a target of exactly 0 or 1, which \code{bench_boundary} handles.
+#' The ratio can move estimates above 1. The type used is returned in \code{benchmark_type}. The same steps apply to the point estimate and to
 #' every bootstrap replicate.
 #' @param benchmark_level a character string with the name of the variable that gives the
 #' level at which benchmarking is performed. It must be present in the sample and
@@ -777,7 +783,7 @@ megb <- function(fixed,
                  na.rm            = FALSE,
                  seed             = 123,
                  benchmark        = NULL,
-                 benchmark_type   = "ratio",
+                 benchmark_type   = "auto",
                  benchmark_level  = NULL,
                  benchmark_weights = NULL,
                  weightedBS       = TRUE,
@@ -1064,6 +1070,8 @@ megb <- function(fixed,
   # Lean env: only package functions needed, no local-scope capture
   environment(add_benchmark_megb) <- getNamespace("povmap")
 
+  benchmark_type <- .resolve_benchmark_type(benchmark_type, fwk$Y_smp, benchmark, benchmark_level, transformation, "megb")
+
   bench_target_dist <- .megb_resolve_target_dist(bench_target_dist, dist_explicit, drawn = TRUE, y = fwk$Y_smp,
     targets = if (is.data.frame(benchmark)) as.numeric(benchmark[["Mean"]]) else if (is.numeric(benchmark)) as.numeric(benchmark))
 
@@ -1272,7 +1280,7 @@ megb <- function(fixed,
     if (is.null(bench_vals) || length(bench_vals) != length(ind$Mean) ||
         all(is.na(bench_vals))) {
       stop(sprintf(
-        "Benchmarking returned %s. Common causes: benchmark_type '%s' is not supported by the level-benchmarker (supported: 'ratio', 'raking', 'ratio_bound', 'ratio_complement', 'logit_raking'); benchmark_level '%s' missing from smp_data or pop_data; or fixed[2] '%s' missing from smp_data.",
+        "Benchmarking returned %s. Common causes: benchmark_type '%s' is not supported by the level-benchmarker (supported: 'auto', 'ratio', 'raking', 'ratio_bound', 'ratio_complement', 'logit_raking'); benchmark_level '%s' missing from smp_data or pop_data; or fixed[2] '%s' missing from smp_data.",
         if (is.null(bench_vals)) "NULL"
           else if (all(is.na(bench_vals))) "all-NA"
           else paste0("length ", length(bench_vals),
@@ -1945,6 +1953,7 @@ megb <- function(fixed,
   }
   if (identical(transformation, "arcsin") && arcsin_backtransform == "plain") result$arcsin_backtransform <- "plain"
   result$errors <- attr(point_bt, "errors")
+  if (!is.null(benchmark)) result$benchmark_type <- benchmark_type
   result$clip_units <- clip_bounds
   result$clip <- clip_info
   if (!is.null(benchmark) && !is.null(.bd_env)) {

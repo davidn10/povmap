@@ -26,7 +26,7 @@ megb(
   na.rm = FALSE,
   seed = 123,
   benchmark = NULL,
-  benchmark_type = "ratio",
+  benchmark_type = "auto",
   benchmark_level = NULL,
   benchmark_weights = NULL,
   weightedBS = TRUE,
@@ -759,7 +759,13 @@ character vector of indicator names for internal benchmarking with the survey
 weights. Defaults to \code{NULL}, which means no benchmarking.}
 
 \item{benchmark_type}{a character indicating the type of benchmarking, as in
-\code{\link{xgb}}. Defaults to \code{"ratio"}. The same steps apply to the point estimate and to
+\code{\link{xgb}}. \code{"auto"} (the default) gives
+\code{"logit_raking"} when the outcome and the benchmark targets lie in [0, 1], as for a rate or a poverty
+gap, and \code{"ratio"} otherwise, when there is no \code{benchmark_level}, and
+for an outcome modelled in logs. A message names the choice.
+Logit raking shifts the estimates of a group on the logit scale, so they stay between 0 and 1 and meet the target,
+except a target of exactly 0 or 1, which \code{bench_boundary} handles.
+The ratio can move estimates above 1. The type used is returned in \code{benchmark_type}. The same steps apply to the point estimate and to
 every bootstrap replicate.}
 
 \item{benchmark_level}{a character string with the name of the variable that gives the
