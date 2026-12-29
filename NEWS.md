@@ -1,3 +1,9 @@
+# povmap 1.0.8.9063 (development): benchmarking with areas that belong to no benchmark group
+
+* **Fix.** `benchmark_type = "logit_raking"` stopped with "missing value where TRUE/FALSE needed" when some areas had a missing value in the `benchmark_level` column. Since 1.0.8.9062 it is the default for rates, so such calls failed. These areas now keep their unbenchmarked estimate and MSE, as they did with the ratio.
+* **Also fixed for every type.** Sampled areas without a group stopped `megb()` and `xgb()` when the targets came from the survey. `xgb()` also stopped for numeric targets, because it asked for a target for the missing value, and for `perturb_benchmark = TRUE`.
+* Results of data without missing groups do not change.
+
 # povmap 1.0.8.9062 (development): logit raking is the default benchmark for rates, and the ratio no longer divides by a group mean near zero
 
 * **Default change in `megb()` and `xgb()`: `benchmark_type = "auto"`.** It gives `"logit_raking"` when the outcome and the benchmark targets lie in [0, 1] and `benchmark_level` is given. Otherwise it gives `"ratio"`, the old default. An outcome modelled in logs, such as a Theil index, keeps the ratio. A message names the method, and the fit returns it in `benchmark_type`. Benchmarked estimates, MSEs and intervals of rates and poverty gaps change where a call did not name the type. A call that names the type is not affected by the new default.

@@ -41,7 +41,8 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   }
 
   if (!is.numeric(benchmark)) {
-    benchmark_ <- collapse::fmean(framework$smp_data[[paste0(fixed[2])]],g=framework$smp_data[,benchmark_level],w=framework$smp_data[,framework$smp_weights])
+    .in <- !is.na(framework$smp_data[[benchmark_level]])   # sampled areas without a group are in no target
+    benchmark_ <- collapse::fmean(framework$smp_data[[paste0(fixed[2])]][.in],g=framework$smp_data[.in,benchmark_level],w=framework$smp_data[.in,framework$smp_weights])
     benchmark_ <- data.frame(benchmark_,names(benchmark_))
     colnames(benchmark_) <- c("Mean",benchmark_level)
   }
@@ -66,6 +67,9 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   benchmark_df <- merge(benchmark_df,benchmark_,by=benchmark_level,all.x=T,sort=F)
   # unfortunately because it is a many to one merge the sort order is not preserved, so we need to reorder by hand
   benchmark_df <- benchmark_df[order(benchmark_df$order),]
+  # An area whose benchmark group is missing (NA) belongs to no group. It has no target and keeps its estimate, also when merge() or the sample
+  # means above treat the missing values as a group of their own.
+  benchmark_df$Mean[is.na(benchmark_df[, benchmark_level])] <- NA
   # Domain population totals, matched to benchmark_df BY NAME. They were bound by
   # position, but fsum() returns groups in sorted order when collapse's `sort`
   # option is TRUE (its default, and the state of every PSOCK bootstrap worker)
@@ -110,7 +114,7 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
     pe_clamped <- pmax(eps, pmin(1 - eps, benchmark_df$point_estim))
     logit_pe <- log(pe_clamped / (1 - pe_clamped))
     benchmark_df$xgb_bench <- benchmark_df$point_estim  # initialize
-    levels <- unique(benchmark_df[, benchmark_level])
+    levels <- unique(benchmark_df[, benchmark_level]); levels <- levels[!is.na(levels)]
     # Agresti-Coull boundary target (NOT upstream, opt-in; default off = unchanged): options(povmap.bench_boundary_ac = <named numeric vector, design-effective n per benchmark group>)
     # replaces a target at or below eps / at or above 1 - eps by (n p + 2) / (n + 4), p the target clipped to [0, 1], and rakes to it (the clamp of the ward predictions is unchanged).
     # Applies to the real fit and to every replicate, which both come through here. Groups without an n keep the boundary rule below.
@@ -153,7 +157,7 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
       }
     }
     for (lev in levels) {
-      idx <- benchmark_df[, benchmark_level] == lev
+      idx <- which(benchmark_df[, benchmark_level] == lev)   # which(): areas without a group are NA here
       target <- benchmark_df$Mean[idx][1]
       if (is.na(target)) {
         benchmark_df$xgb_bench[idx] <- benchmark_df$point_estim[idx]

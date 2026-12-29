@@ -85,7 +85,7 @@ xgb_check1 <- function(transformation,
       if (anyNA(benchmark)) {
         stop("benchmark: the targets for ", paste(nm[is.na(benchmark)], collapse = ", "), " are NA.")
       }
-      lv <- unique(as.character(X_pop[[benchmark_level]]))
+      lv <- unique(as.character(stats::na.omit(X_pop[[benchmark_level]])))   # areas without a group are not benchmarked
       miss <- setdiff(lv, nm)
       if (length(miss)) {
         stop(strwrap(prefix = " ", initial = "",
