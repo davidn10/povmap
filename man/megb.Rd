@@ -26,7 +26,7 @@ megb(
   na.rm = FALSE,
   seed = 123,
   benchmark = NULL,
-  benchmark_type = "ratio",
+  benchmark_type = "auto",
   benchmark_level = NULL,
   benchmark_weights = NULL,
   weightedBS = TRUE,
@@ -655,7 +655,7 @@ true area mean. The bounds are those of the outcome's support, not its sample mi
 maximum, which the population can pass. A non-negative outcome that happens to lie in
 \eqn{[0, 1]} (for example an income scaled to that range) is then clipped at 1 too, and
 \code{clip = c(0, Inf)} or \code{clip = FALSE} overrides that. Clipping is applied on the original scale, after the
-back-transformation and after benchmarking (the benchmark acts on the unclipped estimates),
+back-transformation and after benchmarking (ratio benchmarking takes the clipped estimates, and the other types the unclipped ones),
 to \code{Mean}, \code{Mean_bench} and the bounds of the intervals. Each bootstrap replicate
 (and each draw of \code{uncertainty = "simulation"}) is clipped the same way, after its own
 benchmark and any benchmark-target perturbation, so the reported MSE, variance and interval
@@ -759,7 +759,14 @@ character vector of indicator names for internal benchmarking with the survey
 weights. Defaults to \code{NULL}, which means no benchmarking.}
 
 \item{benchmark_type}{a character indicating the type of benchmarking, as in
-\code{\link{xgb}}. Defaults to \code{"ratio"}.}
+\code{\link{xgb}}. \code{"auto"} (the default) gives
+\code{"logit_raking"} when the outcome and the benchmark targets lie in [0, 1], as for a rate or a poverty
+gap, and \code{"ratio"} otherwise, when there is no \code{benchmark_level}, and
+for an outcome modelled in logs. A message names the choice.
+Logit raking shifts the estimates of a group on the logit scale, so they stay between 0 and 1 and meet the target,
+except a target of exactly 0 or 1, which \code{bench_boundary} handles.
+The ratio can move estimates above 1. The type used is returned in \code{benchmark_type}. The same steps apply to the point estimate and to
+every bootstrap replicate.}
 
 \item{benchmark_level}{a character string with the name of the variable that gives the
 level at which benchmarking is performed. It must be present in the sample and

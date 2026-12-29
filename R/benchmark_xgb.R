@@ -16,7 +16,12 @@
 # crosswalk depend only on framework$pop_data, so they are computed on the first call and reused; the values are the ones computed without the cache.
 benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
                                  benchmark_type, benchmark_level,benchmark_weights = NULL, .cache = NULL,
-                                 boundary = "agresti_coull") {
+                                 boundary = "agresti_coull", bounds = NULL) {
+
+  # bounds: the valid range c(lower, upper) of an area mean (megb() and xgb(), argument clip), or NULL for none. Models that are linear
+  # in the area effects give area estimates outside it, for example below 0 for a poverty gap. A group mean of such values can be near or
+  # below 0, and the ratio of the target to it is then very large or negative. The ratio types therefore take the estimates clipped to
+  # the range, and "raking" keeps its result inside the range.
 
   # Alignment guard. The point estimates must carry their domain labels (point_estim$ind$Domain): they are matched
   # to domains BY NAME below, so their order is free, but they must cover exactly the domains of pop_data, once each.
@@ -70,19 +75,34 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   benchmark_df[[framework$pop_weights]] <- as.numeric(popwts[as.character(benchmark_df[[framework$domains]])])
   if (anyNA(benchmark_df[[framework$pop_weights]]))
     stop("benchmark_xgb_level: no population total for some domains of the point estimates")
+  pe_raw <- benchmark_df$point_estim
+  if (benchmark_type %in% c("ratio", "ratio_bound", "ratio_complement")) benchmark_df$point_estim <- .clip_values(pe_raw, bounds)
   weighted_pe <- data.frame(collapse::fmean(benchmark_df$point_estim,g=benchmark_df[,benchmark_level],w=benchmark_df[,framework$pop_weights],TRA=1))
   colnames(weighted_pe) <- "weighted_pe"
   benchmark_df <- data.frame(benchmark_df,weighted_pe)
 
+  if (benchmark_type == "raking") {
+    # the same shift for every area of a group, on the unclipped estimates, that puts the group mean on its target
+    benchmark_df$xgb_bench <- benchmark_df$point_estim
+    for (idx in split(seq_len(nrow(benchmark_df)), as.character(benchmark_df[, benchmark_level]))) {
+      target <- benchmark_df$Mean[idx][1]
+      if (!is.na(target)) benchmark_df$xgb_bench[idx] <- .bench_shift(benchmark_df$point_estim[idx], benchmark_df[idx, framework$pop_weights], target, bounds)
+    }
+  }
   if (benchmark_type == "ratio" | benchmark_type=="ratio_bound") {
       #ratio benchmarking
         benchmark_df$xgb_bench <- benchmark_df$point_estim*(benchmark_df$Mean/benchmark_df$weighted_pe)
+        # every area of the group is at 0 after clipping: the ratio is not defined, and every area gets the target
+        .zero <- !is.null(bounds) & !is.na(benchmark_df$weighted_pe) & benchmark_df$weighted_pe == 0
+        benchmark_df$xgb_bench[.zero] <- benchmark_df$Mean[.zero]
         # For benchmark levels with no survey data, do no benchmarking
         benchmark_df$xgb_bench[is.na(benchmark_df$Mean)]<-benchmark_df$point_estim[is.na(benchmark_df$Mean)]
   }
   if (benchmark_type=="ratio_complement") {
           factors_complement <- (1-benchmark_df$Mean)/(1-benchmark_df$weighted_pe)
           benchmark_df$xgb_bench <- 1-(1-benchmark_df$point_estim)*factors_complement
+          .one <- !is.null(bounds) & !is.na(benchmark_df$weighted_pe) & benchmark_df$weighted_pe == 1
+          benchmark_df$xgb_bench[.one] <- benchmark_df$Mean[.one]
           benchmark_df$xgb_bench[is.na(benchmark_df$Mean)]<-benchmark_df$point_estim[is.na(benchmark_df$Mean)]
   }
   if (benchmark_type=="logit_raking") {
@@ -185,6 +205,10 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
     benchmark_df$xgb_bench[is.na(benchmark_df$Mean)]<-benchmark_df$point_estim[is.na(benchmark_df$Mean)]
   }
 
+  # a group without a target keeps its estimates as they were, and the Mean column is the input
+  benchmark_df$xgb_bench[is.na(benchmark_df$Mean)] <- pe_raw[is.na(benchmark_df$Mean)]
+  benchmark_df$point_estim <- pe_raw
+
 # check
 #a <- collapse::fmean(benchmark_df$xgb_bench,g=benchmark_df$state_,w=benchmark_df$population)
 
@@ -195,6 +219,40 @@ benchmark_xgb_level <- function (point_estim, framework, fixed, benchmark,
   }
   colnames(point_estim_bench)[1:2] <- c("Mean","Mean_bench")
   return(point_estim_bench)
+}
+
+# benchmark_type = "auto", the default of megb() and xgb(): "logit_raking" when the outcome and the benchmark targets lie in [0, 1], and
+# "ratio" otherwise. Logit raking works by benchmark_level only, so a national benchmark takes the ratio. y: the outcome, or NULL;
+# benchmark: as given by the user. An outcome modelled in logs, such as a Theil index, is a positive amount and not a rate, so it takes the
+# ratio even when its values lie below 1. The range comes from the support of y, as for clip = "auto".
+.resolve_benchmark_type <- function(type, y, benchmark, benchmark_level, transformation, fun) {
+  if (!identical(type, "auto")) return(type)
+  if (is.null(benchmark)) return("ratio")
+  y <- as.numeric(unlist(y, use.names = FALSE)); y <- y[is.finite(y)]
+  tg <- if (is.data.frame(benchmark)) as.numeric(benchmark[["Mean"]]) else if (is.numeric(benchmark)) as.numeric(benchmark) else numeric(0)
+  tg <- tg[is.finite(tg)]
+  unit <- function(v) !length(v) || (min(v) >= 0 && max(v) <= 1)
+  why <- if (is.null(benchmark_level)) "without benchmark_level only the ratio applies"
+         else if (transformation %in% c("log", "log.shift")) "the outcome is modelled in logs"
+         else if (!length(y) || !unit(y)) "the outcome has values outside [0, 1]"
+         else if (!unit(tg)) "some benchmark targets lie outside [0, 1]"
+  out <- if (is.null(why)) "logit_raking" else "ratio"
+  message(sprintf("%s(): benchmark_type = \"%s\", because %s.", fun, out,
+                  if (is.null(why)) "the outcome and the targets lie in [0, 1]" else why))
+  out
+}
+
+# Additive benchmarking of one group: e + c with the c that puts the mean weighted by w on the target t. With bounds, the c for which
+# the values clipped to the bounds have that mean, so the group meets its target inside the range. A target outside the range is moved
+# to the nearest bound. The clipped mean does not fall as c rises, so bisection finds c.
+.bench_shift <- function(e, w, t, bounds = NULL) {
+  w <- w / sum(w)
+  out <- e + (t - sum(w * e))
+  if (is.null(bounds) || all(out >= bounds[1] & out <= bounds[2])) return(out)
+  t <- min(max(t, bounds[1]), bounds[2])
+  lo <- t - max(e); hi <- t - min(e)          # every value at most t, and every value at least t
+  for (i in 1:60) { m <- (lo + hi) / 2; if (sum(w * .clip_values(e + m, bounds)) < t) lo <- m else hi <- m }
+  .clip_values(e + (lo + hi) / 2, bounds)
 }
 
 # Weight of the model for benchmark targets of exactly 0 or 1 under bench_boundary = "estimated", in sample rows.
