@@ -291,7 +291,10 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' ("\code{ratio_complement}" and (iv) ratio adjustment when the maximum
 #' benchmarked estimate in a benchmark level <=1 and ratio adjustment of the
 #' complement when the maximum benchmarked estimate >1 ("\code{ratio_bound}.
-#' Defaults to "\code{ratio}"
+#' Defaults to "\code{ratio}". Ratio types use the area estimates after clipping to the range that
+#' \code{clip} gives, so that a group mean near or below zero cannot make the ratio very large. If every
+#' area of a group is at zero, each gets the target. Raking adds the same amount to every area of a
+#' benchmark group, and keeps the results inside the range while the group still meets its target.
 #' @param benchmark_level a character indicating the level at which the
 #' benchmarking is performed. This name must be represented in the sample and
 #' population data as a variable name.
@@ -720,8 +723,8 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   vector \code{c(lower, upper)} clips to those bounds (\code{-Inf} and \code{Inf} allowed).
 #'   The population mean of values in a range lies in that range, so moving an estimate outside it
 #'   to the nearest bound never moves it away from the true area mean. Clipping is applied on the
-#'   original scale, after the back-transformation and after benchmarking (the benchmark acts on
-#'   the unclipped estimates), to \code{Mean}, \code{Mean_agg}, \code{Mean_bench} and the bounds of
+#'   original scale, after the back-transformation and after benchmarking (ratio benchmarking takes
+#'   the clipped estimates, and the other types the unclipped ones), to \code{Mean}, \code{Mean_agg}, \code{Mean_bench} and the bounds of
 #'   the intervals. With \code{bootstrap_method = "povmap"} each bootstrap replicate is clipped the
 #'   same way, after its own benchmark and any benchmark-target perturbation, and with
 #'   \code{"simulation"} each draw, so the variance and interval describe the clipped estimator.
@@ -1245,7 +1248,7 @@ xgb <- function(fixed,
     .bd_env <- if (bench_boundary != "agresti_coull" && identical(benchmark_type, "logit_raking")) list2env(list(record_boundary = TRUE), parent = emptyenv())   # collects the groups with a target of exactly 0 or 1
     domains_pred$hat_bench <- add_benchmark(x=domains_pred$hat_pc,benchmark_level=benchmark_level,
                                             fwk=fwk,fixed=fixed,benchmark=benchmark,benchmark_type=benchmark_type,
-                                            domains=domains_pred$domains, .cache = .bd_env, boundary = bench_boundary)
+                                            domains=domains_pred$domains, .cache = .bd_env, boundary = bench_boundary, bounds = area_clip)
     domains_pred$hat_bench_t <- transform_outcome(domains_pred$hat_bench)$y
     # construct residuals from transformed benchmark estimate
     domains_direct_t <- transform_outcome(collapse::fmean(sub_domains_direct$outcome,g=sub_domains_direct$domains,w=sub_domains_direct$smp_weights))$y
@@ -1599,7 +1602,7 @@ xgb <- function(fixed,
                                     # differences like-order quantities. sim_truth (per-cell) is unchanged.
                                     sim_bench <- add_benchmark(predictions$hat_pc,benchmark_level=benchmark_level,benchmark=bm_vec,fwk=fwk,
                                                                fixed=fixed,benchmark_type=benchmark_type,domains=predictions$domains,
-                                                               boundary=bench_boundary)
+                                                               boundary=bench_boundary, bounds=area_clip)
                                     B_domains$sim_bench <- sim_bench[match(B_domains$domains, predictions$domains)]
                                   } # close additional benchmarking bootstrap code
                                 } # close residual bootstrap code to produce B_domains_sim
@@ -2354,12 +2357,13 @@ point_estim_xgb <- function(params, smp_X, smp_Y, smp_weight, pop_X, sub_domains
 # labels; without them it assumes x is in unique(pop_data[[domains]]) order, which
 # does not hold on a bootstrap worker whose collapse `sort` option differs.
 add_benchmark <- function(x, benchmark_level,fwk,fixed,benchmark,benchmark_type,domains=NULL,
-                          .cache = NULL, boundary = "agresti_coull") {
+                          .cache = NULL, boundary = "agresti_coull", bounds = NULL) {
   point_estim <- NULL
   point_estim$ind <- if (is.null(domains)) data.frame(Mean = x) else
                        data.frame(Domain = as.character(domains), Mean = x)
 
   if (is.null(benchmark_level)) {
+    if (benchmark_type != "raking") point_estim$ind$Mean <- .clip_values(point_estim$ind$Mean, bounds)
     point_estim$ind <- benchmark_ebp_national(
       point_estim = point_estim,
       framework = fwk,
@@ -2375,7 +2379,8 @@ add_benchmark <- function(x, benchmark_level,fwk,fixed,benchmark,benchmark_type,
       benchmark_type = benchmark_type,
       benchmark_level = benchmark_level,
       .cache = .cache,
-      boundary = boundary)
+      boundary = boundary,
+      bounds = bounds)
   }
   bench <- point_estim$ind$Mean_bench
   return(bench)

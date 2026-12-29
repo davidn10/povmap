@@ -216,7 +216,10 @@ that can be chosen (i) Raking ("\code{raking}"), (ii) Ratio adjustment
 ("\code{ratio_complement}" and (iv) ratio adjustment when the maximum
 benchmarked estimate in a benchmark level <=1 and ratio adjustment of the
 complement when the maximum benchmarked estimate >1 ("\code{ratio_bound}.
-Defaults to "\code{ratio}"}
+Defaults to "\code{ratio}". Ratio types use the area estimates after clipping to the range that
+\code{clip} gives, so that a group mean near or below zero cannot make the ratio very large. If every
+area of a group is at zero, each gets the target. Raking adds the same amount to every area of a
+benchmark group, and keeps the results inside the range while the group still meets its target.}
 
 \item{benchmark_level}{a character indicating the level at which the
 benchmarking is performed. This name must be represented in the sample and
@@ -664,8 +667,8 @@ income scaled to that range) is then clipped at 1 too, and \code{clip = c(0, Inf
 vector \code{c(lower, upper)} clips to those bounds (\code{-Inf} and \code{Inf} allowed).
 The population mean of values in a range lies in that range, so moving an estimate outside it
 to the nearest bound never moves it away from the true area mean. Clipping is applied on the
-original scale, after the back-transformation and after benchmarking (the benchmark acts on
-the unclipped estimates), to \code{Mean}, \code{Mean_agg}, \code{Mean_bench} and the bounds of
+original scale, after the back-transformation and after benchmarking (ratio benchmarking takes
+the clipped estimates, and the other types the unclipped ones), to \code{Mean}, \code{Mean_agg}, \code{Mean_bench} and the bounds of
 the intervals. With \code{bootstrap_method = "povmap"} each bootstrap replicate is clipped the
 same way, after its own benchmark and any benchmark-target perturbation, and with
 \code{"simulation"} each draw, so the variance and interval describe the clipped estimator.

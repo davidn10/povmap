@@ -1,3 +1,9 @@
+# povmap 1.0.8.9062 (development): ratio benchmarking no longer divides by a group mean near or below zero
+
+* **Fix in `megb()` and `xgb()`.** Ratio benchmarking multiplied the area estimates of a group by the target over the group mean, and clipped to the valid range afterwards. Area estimates can lie below 0 for an outcome that cannot, so the group mean could be near or below 0 and the ratio very large or negative. One bootstrap replicate could then set the MSE of an area. The estimates are now clipped to the range of `clip` first, in the point estimate and in every replicate. If every area of a group is at 0, each gets the target.
+* **What changes.** MSEs and intervals of ratio-benchmarked estimates change where replicates have areas outside the valid range. Point estimates change only in groups with an area estimate outside it, and those groups now meet their target. Results without a benchmark, and results with `clip = FALSE`, do not change.
+* **New for `benchmark_level`: `benchmark_type = "raking"`.** The help pages listed it, but it stopped with an error. It adds the same amount to every area of a group. With clipping on, the amount is chosen so that the group meets its target after clipping.
+
 # povmap 1.0.8.9061 (development): xgb() says when it runs untuned, and tune = TRUE tunes it
 
 * **No change in results.** Every estimate, variance and interval of an existing `xgb()` call is the same as in 1.0.8.9060.

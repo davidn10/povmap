@@ -244,7 +244,7 @@
 #'   maximum, which the population can pass. A non-negative outcome that happens to lie in
 #'   \eqn{[0, 1]} (for example an income scaled to that range) is then clipped at 1 too, and
 #'   \code{clip = c(0, Inf)} or \code{clip = FALSE} overrides that. Clipping is applied on the original scale, after the
-#'   back-transformation and after benchmarking (the benchmark acts on the unclipped estimates),
+#'   back-transformation and after benchmarking (ratio benchmarking takes the clipped estimates, and the other types the unclipped ones),
 #'   to \code{Mean}, \code{Mean_bench} and the bounds of the intervals. Each bootstrap replicate
 #'   (and each draw of \code{uncertainty = "simulation"}) is clipped the same way, after its own
 #'   benchmark and any benchmark-target perturbation, so the reported MSE, variance and interval
@@ -655,7 +655,8 @@
 #' character vector of indicator names for internal benchmarking with the survey
 #' weights. Defaults to \code{NULL}, which means no benchmarking.
 #' @param benchmark_type a character indicating the type of benchmarking, as in
-#' \code{\link{xgb}}. Defaults to \code{"ratio"}.
+#' \code{\link{xgb}}. Defaults to \code{"ratio"}. The same steps apply to the point estimate and to
+#' every bootstrap replicate.
 #' @param benchmark_level a character string with the name of the variable that gives the
 #' level at which benchmarking is performed. It must be present in the sample and
 #' population data. Defaults to \code{NULL}.
@@ -1027,7 +1028,7 @@ megb <- function(fixed,
   # all-NA Mean_bench).
   add_benchmark_megb <- function(x, benchmark_level, fwk, fixed,
                                  benchmark, benchmark_type, domain_labels = NULL, .cache = NULL,
-                                 boundary = "agresti_coull") {
+                                 boundary = "agresti_coull", bounds = NULL) {
     # Carry the domain labels so benchmark_xgb_level matches the estimates to domains by name (it refuses unlabelled
     # estimates). Every caller passes them: the point estimate and each bootstrap replicate (benchmark_fn).
     point_estim       <- if (!is.null(domain_labels))
@@ -1039,6 +1040,7 @@ megb <- function(fixed,
     if (is.data.frame(benchmark) && !is.null(benchmark_level))
       benchmark <- stats::setNames(as.numeric(benchmark[["Mean"]]), as.character(benchmark[[benchmark_level]]))
     if (is.null(benchmark_level)) {
+      if (benchmark_type != "raking") point_estim$ind$Mean <- .clip_values(point_estim$ind$Mean, bounds)
       point_estim$ind <- benchmark_ebp_national(
         point_estim    = point_estim,
         framework      = fwk,
@@ -1054,7 +1056,8 @@ megb <- function(fixed,
         benchmark_type  = benchmark_type,
         benchmark_level = benchmark_level,
         .cache          = .cache,
-        boundary        = boundary)
+        boundary        = boundary,
+        bounds          = bounds)
     }
     point_estim$ind$Mean_bench
   }
@@ -1260,7 +1263,8 @@ megb <- function(fixed,
       benchmark       = benchmark,
       benchmark_type  = benchmark_type,
       .cache          = .bd_env,
-      boundary        = bench_boundary
+      boundary        = bench_boundary,
+      bounds          = .resolve_clip_range(clip, fwk$Y_smp, "clip")
     )
     # Guard against silent benchmark failures (unsupported benchmark_type,
     # missing benchmark_level column, etc.) which previously surfaced as
@@ -1268,7 +1272,7 @@ megb <- function(fixed,
     if (is.null(bench_vals) || length(bench_vals) != length(ind$Mean) ||
         all(is.na(bench_vals))) {
       stop(sprintf(
-        "Benchmarking returned %s. Common causes: benchmark_type '%s' is not supported by the level-benchmarker (supported: 'ratio', 'ratio_bound', 'ratio_complement', 'logit_raking'); benchmark_level '%s' missing from smp_data or pop_data; or fixed[2] '%s' missing from smp_data.",
+        "Benchmarking returned %s. Common causes: benchmark_type '%s' is not supported by the level-benchmarker (supported: 'ratio', 'raking', 'ratio_bound', 'ratio_complement', 'logit_raking'); benchmark_level '%s' missing from smp_data or pop_data; or fixed[2] '%s' missing from smp_data.",
         if (is.null(bench_vals)) "NULL"
           else if (all(is.na(bench_vals))) "all-NA"
           else paste0("length ", length(bench_vals),
@@ -1377,7 +1381,8 @@ megb <- function(fixed,
         benchmark       = bm_val,
         benchmark_type  = .bm_type,
         .cache          = .bm_cache,
-        boundary        = .boundary
+        boundary        = .boundary,
+        bounds          = .bounds
       )
     }
     # What the workers receive: the framework without the census columns benchmark_fn never reads, and the formula
@@ -1390,6 +1395,7 @@ megb <- function(fixed,
         .bm_level = benchmark_level,
         .bm_type  = benchmark_type,
         .boundary = bench_boundary,
+        .bounds   = area_clip,
         .bm_w_var = if (!is.null(fwk$benchmark_weights)) fwk$benchmark_weights
                     else fwk$smp_weights,
         .fwk      = .megb_lean_framework(fwk, benchmark_level),
