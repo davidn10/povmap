@@ -43,11 +43,11 @@ ht_var_weighted_mean <- function(y, w, g) {
   # cluster-robust (Taylor) SE used elsewhere in the project (0.043 vs 0.044 for
   # DRC poverty); the uncentered form gave 0.144.
   g <- as.character(g)
-  groups <- unique(g)
+  groups <- unique(g[!is.na(g)])
   result <- setNames(numeric(length(groups)), groups)
   for (grp in groups) {
-    idx  <- g == grp
-    y_g  <- y[idx];  w_g <- w[idx];  n_g <- sum(idx)
+    idx  <- which(g == grp)
+    y_g  <- y[idx];  w_g <- w[idx];  n_g <- length(idx)
     if (n_g < 2L) { result[grp] <- NA_real_; next }
     ybar_g <- sum(w_g * y_g) / sum(w_g)
     result[grp] <- sum(w_g * (w_g - 1) * (y_g - ybar_g)^2) / sum(w_g)^2
@@ -1310,7 +1310,7 @@ xgb <- function(fixed,
   # cluster-robust SE built on the full microdata; prefer benchmark_target_se when
   # the matching direct SEs are available.
   if (perturb_benchmark && !is.null(benchmark_level)) {
-    groups_bm <- unique(as.character(fwk$smp_data[[benchmark_level]]))
+    groups_bm <- unique(as.character(stats::na.omit(fwk$smp_data[[benchmark_level]])))
     if (!is.null(benchmark_target_se)) {
       nm <- names(benchmark_target_se)
       if (is.null(nm)) stop("perturb_benchmark: benchmark_target_se must be a named vector keyed by benchmark_level group.")
@@ -1596,7 +1596,8 @@ xgb <- function(fixed,
 
                                     # benchmark predictions to the collapsed simulated sample in probability space
                                     # First calculate weighted mean of sample to benchmark, for each benchmark_level
-                                    B_sample_bm <- data.frame(sample_bm = collapse::fmean(x=B_sample$sim_plus_area,g=B_sample[,benchmark_level],w=B_sample[,benchmark_weights]))
+                                    .in_bm <- !is.na(B_sample[,benchmark_level])   # areas without a benchmark group are in no target
+                                    B_sample_bm <- data.frame(sample_bm = collapse::fmean(x=B_sample$sim_plus_area[.in_bm],g=B_sample[.in_bm,benchmark_level],w=B_sample[.in_bm,benchmark_weights]))
                                     B_sample_bm[,benchmark_level] <- rownames(B_sample_bm)
 
                                     # (benchmark-target perturbation is applied post-loop in the main process)
