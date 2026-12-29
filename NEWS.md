@@ -1,3 +1,8 @@
+# povmap 1.0.8.9064 (development): xgb() uses regional benchmark targets given as a data.frame
+
+* **Fix.** `xgb()` ignored the targets of a `benchmark` data.frame. It benchmarked to the weighted sample means of the `benchmark_level` groups instead, without a message. It now uses the given targets, as a named numeric vector already did, with the same checks. A group of the population data without a target is an error.
+* **Affected versions.** Every version since the change of 6 November 2025 that added `benchmark_xgb_level()`. Point estimates of such calls were benchmarked to the wrong targets if those differ from the weighted sample means. `megb()`, named vectors and `benchmark = "Mean"` were not affected.
+
 # povmap 1.0.8.9063 (development): benchmarking with areas that belong to no benchmark group
 
 * **Fix.** `benchmark_type = "logit_raking"` stopped with "missing value where TRUE/FALSE needed" when some areas had a missing value in the `benchmark_level` column. Since 1.0.8.9062 it is the default for rates, so such calls failed. These areas now keep their unbenchmarked estimate and MSE, as they did with the ratio.

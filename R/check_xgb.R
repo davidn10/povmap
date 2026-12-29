@@ -1,3 +1,33 @@
+# Internal: the checks of regional benchmark targets, a numeric vector named by the values of benchmark_level.
+.xgb_check_targets <- function(benchmark, benchmark_level, pop_groups) {
+  nm <- names(benchmark)
+  if (is.null(nm) || any(is.na(nm) | nm == "") || anyDuplicated(nm)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 "With benchmark_level, a numeric benchmark must be named by
+                 the values of benchmark_level, one unique name per target."))
+  }
+  if (anyNA(benchmark)) {
+    stop("benchmark: the targets for ", paste(nm[is.na(benchmark)], collapse = ", "), " are NA.")
+  }
+  lv <- unique(as.character(stats::na.omit(pop_groups)))   # areas without a group are not benchmarked
+  miss <- setdiff(lv, nm)
+  if (length(miss)) {
+    stop(strwrap(prefix = " ", initial = "",
+                 paste0("benchmark has no target for the ", benchmark_level,
+                        " group(s) ", paste(miss, collapse = ", "),
+                        " present in the population data.")))
+  }
+  invisible(TRUE)
+}
+
+# Internal: regional targets given as a data.frame (columns benchmark_level and Mean) as a checked named vector.
+.xgb_benchmark_vector <- function(benchmark, benchmark_level, pop_groups) {
+  if (!is.numeric(benchmark[["Mean"]])) stop("benchmark: the data.frame needs a numeric column Mean, the targets.")
+  out <- stats::setNames(as.numeric(benchmark[["Mean"]]), as.character(benchmark[[benchmark_level]]))
+  .xgb_check_targets(out, benchmark_level, pop_groups)
+  out
+}
+
 xgb_check1 <- function(transformation,
                        Y_smp,
                        X_smp,
@@ -76,23 +106,7 @@ xgb_check1 <- function(transformation,
       # benchmark_xgb_level() already benchmarks to such a vector; until this
       # branch the check below rejected anything but a national Mean/Head_Count,
       # and a data.frame of targets was silently replaced by the sample mean.
-      nm <- names(benchmark)
-      if (is.null(nm) || any(is.na(nm) | nm == "") || anyDuplicated(nm)) {
-        stop(strwrap(prefix = " ", initial = "",
-                     "With benchmark_level, a numeric benchmark must be named by
-                     the values of benchmark_level, one unique name per target."))
-      }
-      if (anyNA(benchmark)) {
-        stop("benchmark: the targets for ", paste(nm[is.na(benchmark)], collapse = ", "), " are NA.")
-      }
-      lv <- unique(as.character(stats::na.omit(X_pop[[benchmark_level]])))   # areas without a group are not benchmarked
-      miss <- setdiff(lv, nm)
-      if (length(miss)) {
-        stop(strwrap(prefix = " ", initial = "",
-                     paste0("benchmark has no target for the ", benchmark_level,
-                            " group(s) ", paste(miss, collapse = ", "),
-                            " present in the population data.")))
-      }
+      .xgb_check_targets(benchmark, benchmark_level, X_pop[[benchmark_level]])
     } else if (is.numeric(benchmark)) {
       if (!length(benchmark) %in% 1:2) {
         stop(strwrap(prefix = " ", initial = "",

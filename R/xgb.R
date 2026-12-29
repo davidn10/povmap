@@ -282,6 +282,8 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' Benchmarking is supplied for the Mean and the Head_Count ratio. Therefore,
 #' the names of the data.frame must match for the first variable the
 #' benchmark_level and for the other(s) to Mean and Head_Count.
+#' Only Mean is used. A numeric vector of targets named by the values of
+#' \code{benchmark_level} gives the same results.
 #' (ii) Benchmarking with the survey data: a vector containing the names of the
 #' chosen indicators. In this case, survey weights (\code{weights}) are needed.
 #' Benchmarking is available for \code{"Mean"} and \code{"Head_Count"}.
@@ -1037,6 +1039,10 @@ xgb <- function(fixed,
                        benchmark_weights = benchmark_weights,
                        benchmark_type = benchmark_type,
                        variance_y = variance_y)
+
+  ## Targets given as a data.frame (columns benchmark_level and Mean) go on as a named vector, with the checks of a vector. They were ignored
+  ## until 1.0.8.9063: benchmark_xgb_level() treats every non-numeric benchmark as internal and took the weighted sample means.
+  if (is.data.frame(benchmark)) benchmark <- fwk$benchmark <- .xgb_benchmark_vector(benchmark, benchmark_level, pop_data[[benchmark_level]])
 
   benchmark_type <- fwk$benchmark_type <- .resolve_benchmark_type(benchmark_type, fwk$Y_smp, benchmark, benchmark_level, transformation, "xgb")
 
