@@ -19,18 +19,18 @@ xgb(
   L = 100,
   cpus = 1,
   conf_level = 0.95,
-  nrounds = 100,
-  max_depth = 4,
-  colsample_bytree = 0.6,
-  colsample_bylevel = 0.6,
-  colsample_bynode = 0.6,
-  subsample = 0.6,
-  min_child_weight = 1,
-  eta = 0.3,
-  gamma = 0,
-  max_delta_step = 0,
-  lambda = 1,
-  alpha = 0,
+  nrounds = NULL,
+  max_depth = NULL,
+  colsample_bytree = NULL,
+  colsample_bylevel = NULL,
+  colsample_bynode = NULL,
+  subsample = NULL,
+  min_child_weight = NULL,
+  eta = NULL,
+  gamma = NULL,
+  max_delta_step = NULL,
+  lambda = NULL,
+  alpha = NULL,
   na.rm = FALSE,
   seed = 123,
   benchmark = NULL,
@@ -139,52 +139,52 @@ point estimates when using a transformation. Defaults to 100.}
 
 \item{conf_level}{confidence level for the confidence interval. Defaults to 0.95.}
 
-\item{nrounds}{maximum number of boosting iterations. Defaults to 100.}
+\item{nrounds}{maximum number of boosting iterations. The default is 518, see the section on default hyperparameters.}
 
 \item{max_depth}{maximum depth of a tree. Increasing this value will result
 in a more complex model, increasing the likelihood of overfitting. A value of
- 0 indicates no limit on the depth. Defaults to 4.}
+ 0 indicates no limit on the depth. The default is 8.}
 
 \item{colsample_bytree}{subsample ratio of columns when constructing
 each tree. Subsampling occurs once for every tree constructed. Range of (0, 1].
-Defaults to 0.6.}
+The default is 0.749.}
 
 \item{colsample_bylevel}{subsample ratio of columns for each level.
 Subsampling occurs once for every new depth level reached in a tree. Columns
 are subsampled from the set of columns chosen for the current tree. Range of (0, 1].
-Defaults to 0.6.}
+The default is 1.}
 
 \item{colsample_bynode}{subsample ratio of columns for each node (split).
 Subsampling occurs once every time a new split is evaluated. Columns are
 subsampled from the set of columns chosen for the current level. Range of (0, 1].
-Defaults to 0.6.}
+The default is 1.}
 
 \item{subsample}{subsample ratio of the training instances. Subsampling will occur once in every boosting iteration.
-Range of (0, 1]. Defaults to 0.6.}
+Range of (0, 1]. The default is 0.577.}
 
 \item{min_child_weight}{minimum sum of instance weight required in a child node.
 If the tree partitioning step produces a leaf node with a sum of instance weight
  less than \code{min_child_weight}, then the building process will cease further
   partitioning. A larger value of \code{min_child_weight} leads to a more
-  conservative algorithm. Defaults to 1.}
+  conservative algorithm. The default is 8.15.}
 
 \item{eta}{step size shrinkage. After each boosting step, one can obtain the
 weights of new features directly, and the parameter \code{eta} is used to shrink
 these feature weights, thereby making the boosting process more conservative.
-Range of [0, 1]. Defaults to 0.3.}
+Range of [0, 1]. The default is 0.0105.}
 
 \item{gamma}{minimum loss reduction needed to create an additional partition on
 a leaf node of the tree. A larger value of \code{gamma} corresponds to a more
-conservative algorithm. Defaults to 0.}
+conservative algorithm. The default is 0.}
 
 \item{max_delta_step}{maximum allowed step size for adjusting the output of each
-leaf. If the value is set to 0, it indicates that there is no constraint. Defaults to 0.}
+leaf. If the value is set to 0, it indicates that there is no constraint. The default is 0.}
 
 \item{lambda}{L2 regularization term on weights. Increasing this value will result in a more conservative model.
-Defaults to 1.}
+The default is 0.0495.}
 
 \item{alpha}{L1 regularization term on weights. Increasing this value will result in a more conservative model.
-Defaults to 0.}
+The default is 0.}
 
 \item{na.rm}{if \code{TRUE}, observations with \code{NA} values are deleted
 from the population and sample data. For the XGB procedure complete
@@ -317,7 +317,7 @@ non-finite values always stop. Not checked when
 average over (configuration averaging), one per row, typically the result
 of \code{\link{xgb_top_configs}}. Columns are \code{xgb()}'s hyperparameter
 names (\code{nrounds} or \code{nround}, \code{max_depth}, ...; one missing
-from it takes \code{xgb()}'s default) and an optional \code{weight} (equal
+from it takes the second value in the section on default hyperparameters) and an optional \code{weight} (equal
 weights if absent). The point estimate is the weighted average of the
 configurations' domain estimates (\code{Mean} and \code{Mean_agg}), each
 formed by the usual point path from the same \code{seed}, and benchmarking
@@ -328,7 +328,7 @@ from that configuration's fit and its refit uses that configuration's
 hyperparameters, so the intervals include the uncertainty in the choice of
 configuration. The replicate random-number streams are the same as without
 \code{configs}. When \code{configs} is used, the scalar hyperparameter
-arguments must be left at their defaults. \code{NULL} (default) fits the
+arguments must be left out. \code{NULL} (default) fits the
 single configuration given by the hyperparameter arguments, as before; a
 one-row \code{configs} gives exactly the same result as passing those
 values as arguments. The result then also contains \code{configs} (with
@@ -531,7 +531,8 @@ any cluster-level model error, so it is an upper-side estimate.}
 \item{gbm_engine}{the boosting library, \code{"xgboost"} (the default) or \code{"lightgbm"}.
 The default is read from \code{getOption("xgb.gbm_engine", "xgboost")}. With
 \code{"lightgbm"} the boosters are fitted as in \code{\link{megb}()}, whose default engine it
-is. The hyperparameters keep xgboost's names and their defaults are unchanged. Depth d allows up to 2^d leaves,
+is. The hyperparameters keep xgboost's names. Those left out of a LightGBM call take the second set of
+values in the section on default hyperparameters. Depth d allows up to 2^d leaves,
 \code{min_child_weight} is the minimum sum of weights in a leaf (LightGBM's own minimum of 20
 rows per leaf is turned off), a covariate bin needs one row, and \code{eta}, \code{lambda},
 \code{alpha}, \code{gamma}, \code{subsample}, \code{colsample_bytree} and
@@ -696,20 +697,21 @@ povmap 1.0.8.9034.}
 search uses the call's formula, sample, weights, domains, transformation, \code{rescale_weights},
 \code{variance_y}, \code{seed}, \code{cpus} and \code{...}. The estimates are those of a call that is
 given the chosen values. The bootstrap keeps these values and does not repeat the search, so the
-intervals do not include the uncertainty of the choice. Leave the hyperparameter arguments out of
-the call. \code{configs}, \code{pool_tune}, \code{early_stopping_rounds}, LightGBM and the
+intervals do not include the uncertainty of the choice. Leave the hyperparameter
+arguments out of the call. \code{configs}, \code{pool_tune}, \code{early_stopping_rounds}, LightGBM and the
 transformations \code{"log.shift"} and \code{"logistic"} are not available with it.
-Tuning does not always help. In tests it lowered the error in most cases, but it raised it a little in
-sampled areas where the covariates were weak predictors. \code{FALSE} (the default) does not tune,
-and a message says so when every hyperparameter is left at its default.
+The search draws 50 settings from the wide ranges of \code{xgb_tune(search = "random")} and drops the weak
+ones early, see its argument \code{cuts}. Consider it for final results. Tuning on one sample does not
+always help. In simulations with survey data it was clearly more accurate than the default
+hyperparameters for some surveys, and a few percent less accurate for others.
+\code{FALSE} (the default) does not tune, and a message says so when every hyperparameter is left out.
 \code{options(povmap.xgb_untuned_message = FALSE)} turns that message off.}
 
 \item{tune_args}{with \code{tune = TRUE}, a named list of further arguments of \code{\link{xgb_tune}()},
-for example \code{list(folds = 5, max_depth = 2:5)}. The default \code{list()} runs its default grid,
-which holds the learning rate \code{eta} at 0.3 and tries only a few values of the other settings.
-It cannot find a model with a low learning rate and many rounds. A random search over your own
-ranges can, and takes longer, for example \code{list(search = "random", n_iter = 150,
-bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
+for example \code{list(folds = 5, max_depth = 2:5)}. With \code{search},
+\code{grid} or values of a hyperparameter in it, the search is the one
+\code{xgb_tune()} would run with these arguments, without the early cuts. A longer search is
+\code{list(n_iter = 150)}. A search over your own ranges is, for example, \code{list(bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
 min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
 lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
 \code{xgb_tune()} argument.}
@@ -757,6 +759,27 @@ as implemented by \cite{Merfeld, Dang, and Newhouse (2025)} To estimate the mean
 error (MSE), a nonparametric residual bootstrap approach is utilized, as described
 in \cite{Krennmair and Schmid (2022)} and \cite{Merfeld, Dang, and Newhouse (2025)}.
 }
+\section{Default hyperparameters}{
+
+The default hyperparameters are a set, because a low learning rate needs many rounds.
+A call that names none of them uses \code{nrounds = 518}, \code{max_depth = 8}, \code{eta = 0.0105},
+\code{min_child_weight = 8.15}, \code{subsample = 0.577}, \code{colsample_bytree = 0.749},
+\code{colsample_bylevel = 1}, \code{colsample_bynode = 1}, \code{lambda = 0.0495}, \code{alpha = 0},
+\code{gamma = 0} and \code{max_delta_step = 0}.
+
+A call that names at least one of them takes the others from a second set, which was the default until
+version 1.0.8.9065. It is \code{nrounds = 100}, \code{max_depth = 4}, \code{eta = 0.3},
+\code{min_child_weight = 1}, \code{subsample}, \code{colsample_bytree}, \code{colsample_bylevel} and
+\code{colsample_bynode} all 0.6, \code{lambda = 1}, and \code{alpha}, \code{gamma} and
+\code{max_delta_step} 0. A message lists the values it filled in. To change one value of the first set,
+name all of them. The second set also completes \code{configs} and every LightGBM call, because the first
+set was tested with xgboost only.
+
+The first set was chosen by cross-validation on survey data and tested in simulations on surveys
+of several countries, where it was more accurate than the second set on average. It is no substitute for
+tuning, see \code{tune}. A fit takes about ten times as long as with the second set.
+}
+
 \section{Out-of-fold residual pools, usage}{
 
 \preformatted{

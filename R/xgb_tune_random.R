@@ -127,6 +127,19 @@
 ## drifts between search modes.
 ## ---------------------------------------------------------------------------
 
+## Checks the early cuts of xgb_tune() and puts them in the order of the folds.
+.xgb_check_cuts <- function(cuts, keep_oof, overfit_ratio) {
+  if (is.null(cuts)) return(NULL)
+  k <- suppressWarnings(as.integer(names(cuts)))
+  if (!is.numeric(cuts) || !length(cuts) || length(k) != length(cuts) || anyNA(k) || any(k < 1) || anyDuplicated(k) ||
+      any(as.character(k) != names(cuts)) || anyNA(cuts) || any(cuts <= 0 | cuts > 1))
+    stop("cuts must be shares between 0 and 1, named by a number of folds, for example c(\"1\" = 0.66, \"2\" = 0.4).", call. = FALSE)
+  if (isTRUE(keep_oof) || isTRUE(overfit_ratio))
+    stop("cuts leaves some configurations without a score on every fold, so it can't be used with keep_oof or overfit_ratio.",
+         call. = FALSE)
+  cuts[order(k)]
+}
+
 #' Score every row of a tuning grid by grouped cross-validation
 #'
 #' Assumes a foreach parallel backend is already registered by the caller.
@@ -162,7 +175,8 @@
                                cluster_col, cluster, domains, folds,
                                early_stopping_rounds = NULL, nrounds_max = 3000,
                                seed = NULL, dots = list(), rescale_weights = TRUE,
-                               het = NULL, fit_seed = seed, y_resp = NULL, back = NULL, keep_oof = FALSE, train_loss = FALSE) {
+                               het = NULL, fit_seed = seed, y_resp = NULL, back = NULL, keep_oof = FALSE, train_loss = FALSE,
+                               cuts = NULL) {
   ## scoring labels: the transformed outcome, or the raw one when scored on the response scale
   Y_score <- if (is.null(y_resp)) Y_smp[, 1] else y_resp
   dom_all <- X_smp[[paste0(domains)]]
@@ -207,8 +221,14 @@
                               w_train = w_train, w_val = w_val, w_hold = w_hold)
   }
 
-  tasks <- expand.grid(row = seq_len(nrow_g), fold = seq_len(folds))
-  res <- foreach::foreach(t = seq_len(nrow(tasks)), .combine = if (keep_oof) c else rbind,
+  ## Without cuts there is one stage with every configuration and fold. With early cuts the folds are scored in stages, and
+  ## after each stage the configurations with the lowest mean score so far go on.
+  cut_at <- as.integer(names(cuts)); stages <- unique(c(cut_at[cut_at < folds], folds))
+  res <- NULL; alive <- seq_len(nrow_g)
+  for (s in seq_along(stages)) {
+  to <- stages[s]
+  tasks <- expand.grid(row = alive, fold = (if (s == 1L) 1L else stages[s - 1L] + 1L):to)
+  part <- foreach::foreach(t = seq_len(nrow(tasks)), .combine = if (keep_oof) c else rbind,
                           .packages = "xgboost") %dopar% {
     row <- tasks$row[t]; fold <- tasks$fold[t]
     fi <- fold_info[[fold]]
@@ -257,6 +277,18 @@
     loss <- if (train_loss) sum(fi$w_hold * (Y_smp[fi$hold, ] - hat_raw)^2) / sum(fi$w_hold) else mean((ml - mh)^2)
     v <- c(row = row, fold = fold, mse = loss, best_iter = best_iter)
     if (keep_oof) list(list(v = v, hat = hat_raw)) else v
+  }
+  if (length(stages) == 1L) {
+    res <- part
+  } else {
+    part <- matrix(as.numeric(part), ncol = 4)
+    res <- rbind(res, part)
+  }
+  if (to < folds) {
+    OPT[part[, 1:2, drop = FALSE]] <- part[, 3]
+    n_keep <- min(length(alive), max(1L, round(cuts[[as.character(to)]] * nrow_g)))
+    alive <- alive[order(rowMeans(OPT[alive, seq_len(to), drop = FALSE]))[seq_len(n_keep)]]
+  }
   }
   oof_pred <- NULL
   if (keep_oof) {
