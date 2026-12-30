@@ -29,7 +29,8 @@
 #' were trained on the untransformed counts, a different model from the one \code{xgb}
 #' fits; results of poisson tuning change, those of the other transformations do not.
 #' Defaults to \code{"no"}.
-#' @param folds number of folds. Defaults to 10.
+#' @param folds number of folds. Defaults to 10. Each cluster is put in a random fold, so with few clusters
+#'   a fold can stay empty. The search then uses the folds that have clusters, with a message.
 #' @param nround combination of maximum number of boosting iterations. Defaults to 150 and 250.
 #' @param max_depth combination of maximum depth of a tree. Defaults to 4 and 6.
 #' @param colsample_bytree combination of subsample ratios of columns when constructing each tree. Defaults to 0.6 and 1.
@@ -343,6 +344,18 @@ xgb_tune <- function(fixed,
   cluster_unique <- data.frame(unique(cluster_col[,1]))
   colnames(cluster_unique) <- paste0(cluster)
   cluster_unique$fold <- sample(x = 1:folds, size = nrow(cluster_unique), replace = TRUE)
+  ## The draw can leave a fold without clusters. There is nothing to score in it, so the folds that have clusters are
+  ## numbered 1, 2, ... in the same order and the search runs on those. Without an empty fold nothing changes here.
+  filled <- sort(unique(cluster_unique$fold))
+  if (length(filled) < folds) {
+    if (length(filled) < 2)
+      stop("xgb_tune(): all ", nrow(cluster_unique), " cluster(s) fell into one fold, so there is no training data. ",
+           "Use another seed or more clusters.", call. = FALSE)
+    message("xgb_tune(): ", folds - length(filled), " of ", folds, " folds got no clusters. The search uses the other ",
+            length(filled), ".")
+    cluster_unique$fold <- match(cluster_unique$fold, filled)
+    folds <- length(filled)
+  }
 
   cluster_col <- cluster_col %>%
     dplyr::left_join(cluster_unique, by = paste0(cluster))

@@ -74,7 +74,8 @@ were trained on the untransformed counts, a different model from the one \code{x
 fits; results of poisson tuning change, those of the other transformations do not.
 Defaults to \code{"no"}.}
 
-\item{folds}{number of folds. Defaults to 10.}
+\item{folds}{number of folds. Defaults to 10. Each cluster is put in a random fold, so with few clusters
+a fold can stay empty. The search then uses the folds that have clusters, with a message.}
 
 \item{nround}{combination of maximum number of boosting iterations. Defaults to 150 and 250.}
 

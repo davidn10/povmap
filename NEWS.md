@@ -1,3 +1,9 @@
+# povmap 1.0.8.9065 (development): xgb_tune() works when a fold gets no clusters
+
+* **Fix.** `xgb_tune()` puts each cluster in a random fold. With few clusters a fold could stay empty, and the search then stopped with an unclear error from xgboost. It now runs on the folds that have clusters and says how many were empty. `cv_by_fold` has one column for each fold used. `xgb(tune = TRUE)` had the same error and is fixed too.
+* If every cluster falls into one fold, `xgb_tune()` stops and says so.
+* Searches in which every fold has clusters give the same results as before.
+
 # povmap 1.0.8.9064 (development): xgb() uses regional benchmark targets given as a data.frame
 
 * **Fix.** `xgb()` ignored the targets of a `benchmark` data.frame. It benchmarked to the weighted sample means of the `benchmark_level` groups instead, without a message. It now uses the given targets, as a named numeric vector already did, with the same checks. A group of the population data without a target is an error.
