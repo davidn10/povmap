@@ -28,7 +28,7 @@
 #
 # The area mean is the population-weighted mean over its cells of the fixed part + u_d + a_j, back-transformed
 # cell by cell for "arcsin". The point estimate is xgb()'s. The reported variance is the mean squared deviation of
-# the draws from it, and the interval is the draws' percentile interval.
+# the draws from it, and the interval is the draws' percentile interval (quantile type 6, see R/xgb.R).
 
 .xgb_check_sim <- function(bootstrap_type, benchmark, configs, transformation, interval_scale, boot_estimates,
                            area_pool, sub_pool, area_deflate, sub_deflate, pool_tune, explicit_pools, gb) {

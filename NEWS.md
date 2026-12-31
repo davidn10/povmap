@@ -1,3 +1,8 @@
+# povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
+
+* **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.
+* **What changes.** Only `Lower` and `Upper` of simulation intervals, which get a little wider. Point estimates, variances and draws are the same. The residual bootstrap and the `"mdn"` bootstrap of `xgb()`, and all intervals of `megb()`, do not change.
+
 # povmap 1.0.8.9065 (development): xgb_tune() works when a fold gets no clusters
 
 * **Fix.** `xgb_tune()` puts each cluster in a random fold. With few clusters a fold could stay empty, and the search then stopped with an unclear error from xgboost. It now runs on the folds that have clusters and says how many were empty. `cv_by_fold` has one column for each fold used. `xgb(tune = TRUE)` had the same error and is fixed too.
