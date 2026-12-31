@@ -1,3 +1,12 @@
+# povmap 1.0.8.9066 (development): new default hyperparameters for xgb(), and a wide search for tune = TRUE
+
+* **Default change in `xgb()` and `xgb_cv()`.** An xgboost call that names no hyperparameter now uses 518 rounds, depth 8, `eta` 0.0105, `min_child_weight` 8.15, `subsample` 0.577, `colsample_bytree` 0.749, `colsample_bylevel` and `colsample_bynode` 1, and `lambda` 0.0495. The other values stay 0. Estimates, variances and intervals of such calls change. In simulations on surveys of several countries the new values were more accurate on average. A fit takes about ten times as long. A call with simulation intervals takes about five to seven times as long, and on a large census it went from about 3 to 22 minutes on one core with `B = 100`.
+* **What does not change.** A call that names all hyperparameters, or `configs`, or LightGBM gives the same results as before. So does a call that names only some of them, because the others keep the earlier values. The new values belong together, and mixing them with a caller's own values can give a poor model. A message now lists the values that were filled in. The help page of `xgb()` has a section on this.
+* **To get the earlier results** of a call that named nothing, name the earlier values: `nrounds = 100, max_depth = 4, eta = 0.3, min_child_weight = 1, subsample = 0.6, colsample_bytree = 0.6, colsample_bylevel = 0.6, colsample_bynode = 0.6, lambda = 1`.
+* **`xgb(tune = TRUE)` runs a wider search.** It draws 50 settings from the ranges of `xgb_tune(search = "random")` and drops the weak ones after 1, 2 and 5 folds. Before, it ran the default grid of `xgb_tune()`, which holds `eta` at 0.3. A `tune_args` that names `search`, `grid` or values of a hyperparameter gives the same search as before.
+* **New argument `cuts` of `xgb_tune()`.** It drops the configurations with the highest error after a given number of folds. The default `NULL` scores every configuration on every fold, as before. The default grid of `xgb_tune()` is unchanged.
+* The help page of `xgb_tune()` listed wrong default values for eight arguments. They now match the code.
+
 # povmap 1.0.8.9065 (development): xgb_tune() works when a fold gets no clusters
 
 * **Fix.** `xgb_tune()` puts each cluster in a random fold. With few clusters a fold could stay empty, and the search then stopped with an unclear error from xgboost. It now runs on the folds that have clusters and says how many were empty. `cv_by_fold` has one column for each fold used. `xgb(tune = TRUE)` had the same error and is fixed too.

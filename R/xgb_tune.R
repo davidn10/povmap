@@ -31,17 +31,17 @@
 #' Defaults to \code{"no"}.
 #' @param folds number of folds. Defaults to 10. Each cluster is put in a random fold, so with few clusters
 #'   a fold can stay empty. The search then uses the folds that have clusters, with a message.
-#' @param nround combination of maximum number of boosting iterations. Defaults to 150 and 250.
-#' @param max_depth combination of maximum depth of a tree. Defaults to 4 and 6.
-#' @param colsample_bytree combination of subsample ratios of columns when constructing each tree. Defaults to 0.6 and 1.
-#' @param colsample_bylevel combination of subsample ratios of columns for each level. Defaults to 0.6 and 1.
-#' @param colsample_bynode combination of subsample ratios of columns for each node (split). Defaults to 0.6 and 1.
-#' @param subsample combination of subsample ratios of the training instances. Defaults to 0.6 and 1.
+#' @param nround combination of maximum number of boosting iterations. Defaults to 150 and 300.
+#' @param max_depth combination of maximum depth of a tree. Defaults to 3 and 4.
+#' @param colsample_bytree combination of subsample ratios of columns when constructing each tree. Defaults to 0.6 and 0.8.
+#' @param colsample_bylevel combination of subsample ratios of columns for each level. Defaults to 1.
+#' @param colsample_bynode combination of subsample ratios of columns for each node (split). Defaults to 1.
+#' @param subsample combination of subsample ratios of the training instances. Defaults to 0.8.
 #' @param min_child_weight minimum sum of instance weight required in a child node.
 #' If the tree partitioning step produces a leaf node with a sum of instance weight
 #' less than \code{min_child_weight}, then the building process will cease further
 #' partitioning. A larger value of \code{min_child_weight} leads to a more conservative
-#' algorithm. Defaults to 1.
+#' algorithm. Defaults to 5 and 15.
 #' @param eta step size shrinkage. After each boosting step, one can obtain the
 #' weights of new features directly, and the parameter \code{eta} is used to shrink
 #' these feature weights, thereby making the boosting process more conservative.
@@ -52,7 +52,7 @@
 #' @param max_delta_step maximum allowed step size for adjusting the output of each
 #' leaf. If the value is set to 0, it indicates that there is no constraint Defaults to 0.
 #' @param lambda L2 regularization term on weights. Increasing this value will result in a more conservative model.
-#' Defaults to 1.
+#' Defaults to 0.5 and 1.5.
 #' @param alpha L1 regularization term on weights. Increasing this value will result in a more conservative model.
 #' @param search search strategy. \code{"grid"} (the default) evaluates the
 #'   full Cartesian product of the parameter vectors above and reproduces the
@@ -196,6 +196,12 @@
 #'   residual pool from these predictions with no new fits. No random numbers are
 #'   used and nothing else in the result changes. Default \code{FALSE}.
 #' @param verbose display progress. Defaults to FALSE.
+#' @param cuts early cuts, which save time in a large search. A numeric vector of shares, named by a number of
+#'   folds. With \code{c("1" = 0.66, "2" = 0.4, "5" = 0.2)} the best 66 percent of the configurations go
+#'   on after 1 fold, the best 40 percent after 2 folds and the best 20 percent after 5 folds. The shares
+#'   are of all configurations, and the choice is made among those scored on every fold. The others have
+#'   missing values in \code{candidates$mse} and \code{cv_by_fold}. Cannot be used with \code{keep_oof} or
+#'   \code{overfit_ratio}. \code{NULL} (default) scores every configuration on every fold.
 #' @param ... additional parameters to be passed to \code{xgb.train}.
 #'
 #' @return An object of class \code{xgb}, \code{emdi}, containing the optimal
@@ -263,6 +269,7 @@ xgb_tune <- function(fixed,
                      keep_oof = FALSE,
                      cpus = 1, 
                      verbose = TRUE,
+                     cuts = NULL,
                      ...){
 
   # Pinned-version guard (see BUILD_PIN_xgb.txt) -- fail before any model fit
@@ -336,6 +343,8 @@ xgb_tune <- function(fixed,
   ## assignment was previously unseeded, so even grid search was not reproducible
   ## run to run; seed = NULL preserves that old behaviour exactly.
   if (!is.null(seed)) set.seed(seed)
+
+  cuts <- .xgb_check_cuts(cuts, keep_oof, overfit_ratio)
 
   # Folds
   #_____________________________________________________________________________
@@ -446,7 +455,7 @@ xgb_tune <- function(fixed,
                      rescale_weights = rescale_weights, het = het,
                      fit_seed = fit_seed, y_resp = y_resp, back = back,
                      keep_oof = isTRUE(keep_oof) && isTRUE(keep_candidates),
-                     train_loss = score_scale == "training")
+                     train_loss = score_scale == "training", cuts = cuts)
 
   sc <- do.call(.xgb_score_configs, c(list(tunegrid = tunegrid), score_args))
   OPT <- sc$OPT; ITER <- sc$ITER; domain_labels_list <- sc$domain_labels

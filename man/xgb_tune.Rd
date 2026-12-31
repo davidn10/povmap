@@ -40,6 +40,7 @@ xgb_tune(
   keep_oof = FALSE,
   cpus = 1,
   verbose = TRUE,
+  cuts = NULL,
   ...
 )
 }
@@ -77,23 +78,23 @@ Defaults to \code{"no"}.}
 \item{folds}{number of folds. Defaults to 10. Each cluster is put in a random fold, so with few clusters
 a fold can stay empty. The search then uses the folds that have clusters, with a message.}
 
-\item{nround}{combination of maximum number of boosting iterations. Defaults to 150 and 250.}
+\item{nround}{combination of maximum number of boosting iterations. Defaults to 150 and 300.}
 
-\item{max_depth}{combination of maximum depth of a tree. Defaults to 4 and 6.}
+\item{max_depth}{combination of maximum depth of a tree. Defaults to 3 and 4.}
 
-\item{colsample_bytree}{combination of subsample ratios of columns when constructing each tree. Defaults to 0.6 and 1.}
+\item{colsample_bytree}{combination of subsample ratios of columns when constructing each tree. Defaults to 0.6 and 0.8.}
 
-\item{colsample_bylevel}{combination of subsample ratios of columns for each level. Defaults to 0.6 and 1.}
+\item{colsample_bylevel}{combination of subsample ratios of columns for each level. Defaults to 1.}
 
-\item{colsample_bynode}{combination of subsample ratios of columns for each node (split). Defaults to 0.6 and 1.}
+\item{colsample_bynode}{combination of subsample ratios of columns for each node (split). Defaults to 1.}
 
-\item{subsample}{combination of subsample ratios of the training instances. Defaults to 0.6 and 1.}
+\item{subsample}{combination of subsample ratios of the training instances. Defaults to 0.8.}
 
 \item{min_child_weight}{minimum sum of instance weight required in a child node.
 If the tree partitioning step produces a leaf node with a sum of instance weight
 less than \code{min_child_weight}, then the building process will cease further
 partitioning. A larger value of \code{min_child_weight} leads to a more conservative
-algorithm. Defaults to 1.}
+algorithm. Defaults to 5 and 15.}
 
 \item{eta}{step size shrinkage. After each boosting step, one can obtain the
 weights of new features directly, and the parameter \code{eta} is used to shrink
@@ -108,7 +109,7 @@ conservative algorithm. Defaults to 0.}
 leaf. If the value is set to 0, it indicates that there is no constraint Defaults to 0.}
 
 \item{lambda}{L2 regularization term on weights. Increasing this value will result in a more conservative model.
-Defaults to 1.}
+Defaults to 0.5 and 1.5.}
 
 \item{alpha}{L1 regularization term on weights. Increasing this value will result in a more conservative model.}
 
@@ -243,6 +244,13 @@ residual pool from these predictions with no new fits. No random numbers are
 used and nothing else in the result changes. Default \code{FALSE}.}
 
 \item{verbose}{display progress. Defaults to FALSE.}
+
+\item{cuts}{early cuts, which save time in a large search. A numeric vector of shares, named by a number of
+folds. With \code{c("1" = 0.66, "2" = 0.4, "5" = 0.2)} the best 66 percent of the configurations go
+on after 1 fold, the best 40 percent after 2 folds and the best 20 percent after 5 folds. The shares
+are of all configurations, and the choice is made among those scored on every fold. The others have
+missing values in \code{candidates$mse} and \code{cv_by_fold}. Cannot be used with \code{keep_oof} or
+\code{overfit_ratio}. \code{NULL} (default) scores every configuration on every fold.}
 
 \item{...}{additional parameters to be passed to \code{xgb.train}.}
 
