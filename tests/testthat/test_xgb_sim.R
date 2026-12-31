@@ -81,6 +81,7 @@ test_that("the simulation is the default only where the EA term can be built", {
   ## calls that do not fit the simulation fall back too
   expect_message(suppressWarnings(run(ea_noise_var = "vy", area_pool = "out_of_fold")), "does not fit it")
   ## no bootstrap: no message
+  withr::local_options(povmap.xgb_untuned_message = FALSE)   # about the hyperparameters, not the bootstrap
   expect_no_message(suppressWarnings(run(bootstrap = FALSE)))
 })
 

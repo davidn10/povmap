@@ -24,18 +24,19 @@
 #' variable: "no", "log", "arcsin", "log.shift", or "logit". Defaults to \code{"no"}.
 #' @param folds number of cross-validation folds. Defaults to 10.
 #' @param L number of Monte-Carlo simulations for back-transformation. Defaults to 100.
-#' @param nrounds maximum number of boosting iterations. Defaults to 100.
-#' @param max_depth maximum depth of a tree. Defaults to 4.
-#' @param colsample_bytree subsample ratio of columns per tree. Defaults to 0.6.
-#' @param colsample_bylevel subsample ratio of columns per level. Defaults to 0.6.
-#' @param colsample_bynode subsample ratio of columns per node. Defaults to 0.6.
-#' @param subsample subsample ratio of training instances. Defaults to 0.6.
-#' @param min_child_weight minimum sum of instance weight in a child. Defaults to 1.
-#' @param eta step size shrinkage. Defaults to 0.3.
-#' @param gamma minimum loss reduction for partitioning. Defaults to 0.
-#' @param max_delta_step maximum delta step. Defaults to 0.
-#' @param lambda L2 regularization term. Defaults to 1.
-#' @param alpha L1 regularization term. Defaults to 0.
+#' @param nrounds maximum number of boosting iterations. The default is 518, see the section on
+#' default hyperparameters in \code{\link{xgb}}. The same rule fills the values that a call leaves out.
+#' @param max_depth maximum depth of a tree. The default is 8.
+#' @param colsample_bytree subsample ratio of columns per tree. The default is 0.749.
+#' @param colsample_bylevel subsample ratio of columns per level. The default is 1.
+#' @param colsample_bynode subsample ratio of columns per node. The default is 1.
+#' @param subsample subsample ratio of training instances. The default is 0.577.
+#' @param min_child_weight minimum sum of instance weight in a child. The default is 8.15.
+#' @param eta step size shrinkage. The default is 0.0105.
+#' @param gamma minimum loss reduction for partitioning. The default is 0.
+#' @param max_delta_step maximum delta step. The default is 0.
+#' @param lambda L2 regularization term. The default is 0.0495.
+#' @param alpha L1 regularization term. The default is 0.
 #' @param na.rm if TRUE, observations with NA values are removed. Defaults to FALSE.
 #' @param seed integer seed for reproducibility. Defaults to 123.
 #' @param rescale_weights if TRUE, rescales sample weights within each domain so
@@ -53,8 +54,8 @@
 #'   does (weighted average of the configurations' domain estimates, benchmarked
 #'   once if a benchmark is passed), so the held-out predictions are those of the
 #'   averaged estimator. The same set is used in every fold; it is not re-selected
-#'   within folds. The scalar hyperparameter arguments must then be left at their
-#'   defaults. \code{NULL} (default): a single configuration, as before. The
+#'   within folds. The scalar hyperparameter arguments must then be left out.
+#'   \code{NULL} (default): a single configuration, as before. The
 #'   result then also contains \code{configs}.
 #' @param ... additional parameters passed to \code{xgb}.
 #'
@@ -90,18 +91,18 @@ xgb_cv <- function(fixed,
                    transformation = "no",
                    folds = 10,
                    L = 100,
-                   nrounds = 100,
-                   max_depth = 4,
-                   colsample_bytree = 0.6,
-                   colsample_bylevel = 0.6,
-                   colsample_bynode = 0.6,
-                   subsample = 0.6,
-                   min_child_weight = 1,
-                   eta = 0.3,
-                   gamma = 0,
-                   max_delta_step = 0,
-                   lambda = 1,
-                   alpha = 0,
+                   nrounds = NULL,
+                   max_depth = NULL,
+                   colsample_bytree = NULL,
+                   colsample_bylevel = NULL,
+                   colsample_bynode = NULL,
+                   subsample = NULL,
+                   min_child_weight = NULL,
+                   eta = NULL,
+                   gamma = NULL,
+                   max_delta_step = NULL,
+                   lambda = NULL,
+                   alpha = NULL,
                    na.rm = FALSE,
                    seed = 123,
                    rescale_weights = TRUE,
@@ -153,7 +154,7 @@ xgb_cv <- function(fixed,
   # xgb(configs = ) does; the scalar hyperparameters are then not passed to xgb()
   hp_cv <- names(.xgb_xgb_defaults())
   if (!is.null(configs)) {
-    given <- intersect(names(match.call())[-1], hp_cv)
+    given <- hp_cv[!vapply(mget(hp_cv, envir = environment()), is.null, TRUE)]
     if (length(given))
       stop("with configs, leave the hyperparameter arguments at their defaults (given: ",
            paste(given, collapse = ", "), ").", call. = FALSE)

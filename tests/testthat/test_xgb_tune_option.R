@@ -19,8 +19,10 @@ test_that("the untuned message appears only when every hyperparameter is left at
   skip_if_not_installed("xgboost")
   d <- make_pool_data()
   expect_message(tune_call(d), "not tuned to this sample")
-  expect_no_message(tune_call(d, nrounds = 100))      # a default value given on purpose
-  expect_no_message(tune_call(d, learning_rate = 0.2))
+  expect_message(tune_call(d, nrounds = 100), "names some hyperparameters. The others are max_depth = 4", fixed = TRUE)
+  m <- testthat::capture_messages(tune_call(d, learning_rate = 0.2))
+  expect_match(paste(m, collapse = ""), "nrounds = 100"); expect_no_match(paste(m, collapse = ""), "[^_]eta = ")
+  expect_no_message(do.call(tune_call, c(list(d), povmap:::.XGB_DEFAULT_SET)))
   expect_no_message(tune_call(d, configs = cfg_a))
   expect_message(tune_call(d, transformation = "logistic"), "does not support transformation = \"logistic\"", fixed = TRUE)
   withr::local_options(povmap.xgb_untuned_message = FALSE)
@@ -32,7 +34,7 @@ test_that("tune = FALSE is the plain call, and the message uses no random number
   d <- make_pool_data()
   e0 <- quiet_call(d, bootstrap = TRUE)
   expect_identical(strip(quiet_call(d, bootstrap = TRUE, tune = FALSE, tune_args = list())), strip(e0))
-  given <- povmap:::.xgb_xgb_defaults()
+  given <- povmap:::.XGB_DEFAULT_SET
   expect_identical(strip(do.call(quiet_call, c(list(d, bootstrap = TRUE), given))), strip(e0))
   expect_false("tune" %in% names(e0))
 })

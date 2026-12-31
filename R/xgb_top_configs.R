@@ -172,12 +172,22 @@ xgb_top_configs <- function(tune, rule = c("one_se_paired", "one_se", "k_best", 
   Reduce(`+`, rl) / length(rl)
 }
 
-## xgb()'s twelve hyperparameter arguments and their defaults, read from its formals
-.xgb_xgb_defaults <- function() {
-  f <- formals(xgb)
-  hp <- c("nrounds", "max_depth", "colsample_bytree", "colsample_bylevel", "colsample_bynode",
-          "subsample", "min_child_weight", "eta", "gamma", "max_delta_step", "lambda", "alpha")
-  stats::setNames(lapply(hp, function(h) eval(f[[h]])), hp)
+## The hyperparameters xgb() uses when a call names none of them (xgboost only). They belong together: the low learning
+## rate needs the many rounds. So a call that names some of them is not completed from this set.
+.XGB_DEFAULT_SET <- list(nrounds = 518, max_depth = 8, colsample_bytree = 0.749, colsample_bylevel = 1, colsample_bynode = 1,
+                         subsample = 0.577, min_child_weight = 8.15, eta = 0.0105, gamma = 0, max_delta_step = 0,
+                         lambda = 0.0495, alpha = 0)
+
+## The values that complete a call, or a row of configs, that names only some hyperparameters. LightGBM uses them throughout.
+.xgb_xgb_defaults <- function()
+  list(nrounds = 100, max_depth = 4, colsample_bytree = 0.6, colsample_bylevel = 0.6, colsample_bynode = 0.6,
+       subsample = 0.6, min_child_weight = 1, eta = 0.3, gamma = 0, max_delta_step = 0, lambda = 1, alpha = 0)
+
+## The twelve values of an xgb() call. hp: the arguments, NULL where not named. given: the names set, by argument or in `...`.
+.xgb_resolve_hp <- function(hp, given, engine) {
+  base <- if (!length(given) && engine == "xgboost") .XGB_DEFAULT_SET else .xgb_xgb_defaults()
+  for (h in names(base)) if (!is.null(hp[[h]])) base[[h]] <- hp[[h]]
+  base
 }
 
 ## the twelve hyperparameters, as xgb_tune names them

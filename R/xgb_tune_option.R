@@ -44,9 +44,21 @@
   invisible(NULL)
 }
 
+## The search of tune = TRUE: 50 random settings, with the weak ones dropped after 1, 2 and 5 folds. It applies unless
+## tune_args names the search, a grid or values of a hyperparameter, which then make the search as in xgb_tune().
+.xgb_tune_search <- function(tune_args) {
+  if (any(c("search", "grid", .xgb_hp_names) %in% names(tune_args))) return(tune_args)
+  wide <- list(search = "random", n_iter = 50, cuts = .XGB_TUNE_CUTS)
+  ## the options that need every candidate on every fold
+  if (isTRUE(tune_args$keep_oof) || isTRUE(tune_args$overfit_ratio)) wide$cuts <- NULL
+  c(tune_args, wide[setdiff(names(wide), names(tune_args))])
+}
+.XGB_TUNE_CUTS <- c("1" = 0.66, "2" = 0.4, "5" = 0.2)
+
 ## Runs the search on the estimation sample and returns the xgb_tune() result.
 .xgb_run_tune <- function(tune_args, fixed, smp_data, smp_weights, domains, transformation, rescale_weights, variance_y,
                           seed, cpus, dots) {
+  tune_args <- .xgb_tune_search(tune_args)
   args <- list(fixed = fixed, smp_data = as.data.frame(smp_data), smp_weights = smp_weights, domains = domains,
                transformation = transformation, rescale_weights = rescale_weights, variance_y = variance_y)
   if (!"seed" %in% names(tune_args)) args["seed"] <- list(seed)
@@ -57,17 +69,29 @@
   do.call(xgb_tune, c(args, tune_args, dots))
 }
 
-## The message of a call that leaves every hyperparameter at its default.
-.xgb_untuned_message <- function(gb, transformation) {
+## The message of a call that leaves some or all hyperparameters out.
+.xgb_untuned_message <- function(gb, transformation, given = character(0)) {
   if (!isTRUE(getOption("povmap.xgb_untuned_message", TRUE))) return(invisible(NULL))
+  if (length(given)) {
+    if (gb$engine != "xgboost") return(invisible(NULL))
+    alias <- c(learning_rate = "eta", min_split_loss = "gamma", reg_lambda = "lambda", reg_alpha = "alpha")
+    named <- ifelse(given %in% names(alias), alias[given], given)
+    d <- .xgb_xgb_defaults()
+    d <- d[setdiff(names(d), named)]
+    if (length(d))
+      message("xgb(): the call names some hyperparameters. The others are ", paste(names(d), unlist(d), sep = " = ", collapse = ", "),
+              ". A call that names none uses a different set, see the section on default hyperparameters in ?xgb. ",
+              "options(povmap.xgb_untuned_message = FALSE) turns this message off.")
+    return(invisible(NULL))
+  }
   how <- if (gb$engine != "xgboost") {
     "xgb_tune() fits xgboost only, so values for this engine have to be chosen another way."
   } else if (!transformation %in% .xgb_tune_transformations) {
     paste0("xgb_tune() does not support transformation = \"", transformation, "\", so they have to be chosen another way.")
   } else if (!is.null(gb$early_stopping_rounds)) {
-    "xgb_tune() chooses them by cross-validation."
+    "For final results, consider a wide search by cross-validation with xgb_tune(search = \"random\")."
   } else {
-    "tune = TRUE, or xgb_tune(), chooses them by cross-validation."
+    "For final results, consider tune = TRUE, a wide search by cross-validation."
   }
   message("xgb(): the hyperparameters are the package defaults and were not tuned to this sample. ", how,
           " options(povmap.xgb_untuned_message = FALSE) turns this message off.")
