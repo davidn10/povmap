@@ -9,6 +9,14 @@ group_sums_cpp <- function(X, g, n_groups) {
     .Call(`_povmap_group_sums_cpp`, X, g, n_groups)
 }
 
+leaf_pack_cpp <- function(leaf, bytes) {
+    .Call(`_povmap_leaf_pack_cpp`, leaf, bytes)
+}
+
+leaf_refresh_cpp <- function(leaf, bytes, nt, nn, y, w, base, eta, lambda, alpha, max_delta_step, pred, npred) {
+    .Call(`_povmap_leaf_refresh_cpp`, leaf, bytes, nt, nn, y, w, base, eta, lambda, alpha, max_delta_step, pred, npred)
+}
+
 omp_default_threads_cpp <- function(n) {
     .Call(`_povmap_omp_default_threads_cpp`, n)
 }

@@ -411,13 +411,15 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   from that configuration's fit and its refit uses that configuration's
 #'   hyperparameters, so the intervals include the uncertainty in the choice of
 #'   configuration. The replicate random-number streams are the same as without
-#'   \code{configs}. When \code{configs} is used, the scalar hyperparameter
+#'   \code{configs}. That is the residual bootstrap, which a call with \code{configs} uses unless
+#'   \code{bootstrap_method = "simulation"} is given. See there for the simulation, whose intervals describe
+#'   the average itself. When \code{configs} is used, the scalar hyperparameter
 #'   arguments must be left out. \code{NULL} (default) fits the
 #'   single configuration given by the hyperparameter arguments, as before; a
 #'   one-row \code{configs} gives exactly the same result as passing those
 #'   values as arguments. The result then also contains \code{configs} (with
 #'   normalised weights), \code{config_draws} (the configuration used by each
-#'   bootstrap replicate), \code{ind_by_config} (each configuration's
+#'   bootstrap replicate, \code{NULL} for simulation intervals that use all of them), \code{ind_by_config} (each configuration's
 #'   unbenchmarked domain estimate) and \code{models} (each configuration's
 #'   fitted booster; \code{model} is the first one's).
 #' @param config_seed integer seed for the bootstrap's configuration draws.
@@ -648,7 +650,7 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   al. 2006). Ignored by xgboost, which has no such option.
 #' @param bootstrap_method the interval method. \code{"simulation"} (described below) is the default when its EA term can be built, that is
 #'   when \code{bootstrap = TRUE}, \code{ea_noise_var} is given, \code{sub_domains} is the EA (one sample row each) and the
-#'   call fits its limits. Otherwise, when \code{bootstrap_method} is left unset, \code{xgb()} uses \code{"povmap"} with a
+#'   call fits its limits and has no \code{configs}. Otherwise, when \code{bootstrap_method} is left unset, \code{xgb()} uses \code{"povmap"} with a
 #'   message, so earlier calls give the results they gave before. \code{"povmap"} is the residual bootstrap described above.
 #'   \code{"mdn"} is the residual bootstrap of Merfeld, Dang and Newhouse (2025), as in the replication
 #'   script \code{xgbootstrap_weightedbs.R} of their REStat package. It is opt-in, for transformations
@@ -684,8 +686,12 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   \code{Mean} is \code{xgb()}'s point estimate, \code{var} is the mean squared deviation of the \code{B} draws from it,
 #'   and the interval is the draws' percentile interval, with \code{\link[stats]{quantile}(type = 6)}. R's default
 #'   rule would be too narrow with few draws. Diagnostics are in \code{sim_diag}. It is for transformations
-#'   \code{"no"} and \code{"arcsin"}, with \code{gbm_engine = "xgboost"} and no early stopping, benchmarking or
-#'   \code{configs}. It takes about 15 leaf refreshes per replication.
+#'   \code{"no"} and \code{"arcsin"}, with \code{gbm_engine = "xgboost"} and no early stopping or benchmarking.
+#'   It takes about 11 leaf refreshes per replication (one per domain fold and one for the point fit).
+#'   With \code{configs} the simulation has to be asked for. Its intervals then describe the averaged estimate. The
+#'   model part, the out-of-fold residuals and the leaf refreshes are averages over the configurations with their
+#'   weights, so the variance components are those of the average's errors. The averaging is done on the
+#'   transformed scale. See \code{sim_configs} and the running time there.
 #'   The unconditional default is conservative where the sample is informative. In the REStat check (Burkina Faso,
 #'   Mozambique and two Tanzania outcomes, 15 samples each, 18 and 19 December 2026), conditional draws covered domains
 #'   with two or more sampled EAs at 79 to 87 percent. Unconditional draws improved the interval score of these domains
@@ -724,6 +730,16 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' @param sim_folds with \code{bootstrap_method = "simulation"}, the number of domain folds for the boosters that give the out-of-fold residuals and, with \code{sim_condition = TRUE}, the sampled domains' model part. Defaults to 10.
 #' @param sim_condition with \code{bootstrap_method = "simulation"}, whether sampled domains are drawn given their own residuals. \code{FALSE} (the default since 1.0.8.9029) draws every domain like an unsampled one, from the point fit with area and EA effects that do not use the domain's residuals. This is conservative where the sample is informative, that is where the area variance is large relative to the EA and sampling noise. \code{TRUE} gives the conditional draws of 1.0.8.9023 to 1.0.8.9028. Unsampled domains get the same draws under both settings. See \code{bootstrap_method}.
 #' @param sim_detail with \code{bootstrap_method = "simulation"}, \code{TRUE} adds \code{sim_diag$detail} for checks against census truth. It holds each census cell's domain, population weight and the base of the draws on the model scale, and each sample row's transformed outcome, out-of-fold prediction and noise variance. Defaults to \code{FALSE}.
+#' @param sim_configs with \code{bootstrap_method = "simulation"} and several \code{configs}, which configurations each
+#'   replication refreshes. \code{"all"} (the default) refreshes every one and averages the changes, as the point estimate
+#'   averages the predictions. \code{"one"} refreshes a single one, drawn with its weight, and is a cheaper approximation
+#'   for very large censuses. The draws are centred on the averaged estimate either way. In synthetic tests the intervals
+#'   of \code{"one"} were 0 to 2 percent wider, with the same interval score. The refreshes of averaged settings
+#'   run in compiled code that stores each booster's leaf positions, up to 1000 MB per worker.
+#'   \code{options(povmap.xgb_sim_cache_mb = )} changes the limit. Boosters beyond it are refreshed by xgboost, which is
+#'   much slower and gives the same draws up to rounding. With eight settings of about 1,900 rounds on average, 480 sample rows and
+#'   \code{B = 200}, a call took about 2 minutes on one core with 8,000 census rows and about 30 minutes with 100,000,
+#'   where the default limit was too small. A single setting is always refreshed by xgboost and took 10 and 16 minutes.
 #' @param clip clipping of the area estimates to the valid range of the mean of the outcome.
 #'   \code{"auto"} (the default) takes the range from the outcome of the estimation sample:
 #'   \eqn{[0, 1]} when every value lies in \eqn{[0, 1]} (a share, a headcount or FGT rate, a
@@ -766,8 +782,9 @@ ht_var_weighted_mean <- function(y, w, g) {
 #' @param tune_args with \code{tune = TRUE}, a named list of further arguments of \code{\link{xgb_tune}()},
 #'   for example \code{list(folds = 5, max_depth = 2:5)}. With \code{search},
 #'   \code{grid} or values of a hyperparameter in it, the search is the one
-#'   \code{xgb_tune()} would run with these arguments, without the early cuts. A longer search is
-#'   \code{list(n_iter = 150)}. A search over your own ranges is, for example,
+#'   \code{xgb_tune()} would run with these arguments, without the early cuts. \code{list(n_iter = 150)} tries
+#'   more settings and keeps the early cuts. The full search is \code{list(n_iter = 150, cuts = NULL)}. In one test its
+#'   error was about 1 percent lower, and it took about 11 times as long. A search over your own ranges is, for example,
 #'   \code{list(bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
 #'   min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
 #'   lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
@@ -927,6 +944,7 @@ xgb <- function(fixed,
                 sim_folds = 10L,
                 sim_condition = FALSE,
                 sim_detail = FALSE,
+                sim_configs = c("all", "one"),
                 clip = "auto",
                 tune = FALSE,
                 tune_args = list(),
@@ -961,6 +979,7 @@ xgb <- function(fixed,
   deflate_from <- match.arg(deflate_from)
   bootstrap_method_default <- missing(bootstrap_method)
   bootstrap_method <- match.arg(bootstrap_method)
+  sim_configs <- match.arg(sim_configs)
   for (a in c("sim_condition", "sim_detail")) {
     v <- get(a)
     if (!is.logical(v) || length(v) != 1L || is.na(v)) stop(a, " must be TRUE or FALSE.", call. = FALSE)
@@ -976,8 +995,10 @@ xgb <- function(fixed,
         why <- "no ea_noise_var was given"
       } else if (missing(sub_domains) || is.null(sub_domains) || anyDuplicated(as.character(smp_data[[sub_domains]]))) {
         why <- "sub_domains is not the EA (one sample row per sub-domain)"
+      } else if (!is.null(configs)) {
+        why <- "with configs they are used only on request"
       } else {
-        chk <- tryCatch(.xgb_check_sim(bootstrap_type, benchmark, configs, transformation, interval_scale, boot_estimates,
+        chk <- tryCatch(.xgb_check_sim(bootstrap_type, benchmark, transformation, interval_scale, boot_estimates,
                                        area_pool, sub_pool, area_deflate, sub_deflate, pool_tune, mdn_explicit, gb),
                         error = function(e) conditionMessage(e))
         if (is.character(chk)) why <- sub("^bootstrap_method = \"simulation\" ", "the call does not fit it: it ", chk)
@@ -1004,7 +1025,7 @@ xgb <- function(fixed,
     stop("draw_weights is used only with bootstrap_method = \"mdn\".", call. = FALSE)
   }
   if (bootstrap_method == "simulation") {
-    .xgb_check_sim(bootstrap_type, benchmark, configs, transformation, interval_scale, boot_estimates,
+    .xgb_check_sim(bootstrap_type, benchmark, transformation, interval_scale, boot_estimates,
                    area_pool, sub_pool, area_deflate, sub_deflate, pool_tune, mdn_explicit, gb)
     area_pool <- "in_sample"; sub_pool <- "in_sample"
     for (a in c("psu", "ea_noise_var")) {
@@ -1925,13 +1946,33 @@ xgb <- function(fixed,
       rep(as.numeric(ea_noise_var), nrow(fwk$smp_data))
     if (!is.null(s2) && (anyNA(s2) || any(s2 < 0))) stop("ea_noise_var must be non-negative, without NA.", call. = FALSE)
     ## the draws refresh the first booster only: bagging (n_bag > 1) applies to the point estimate, as in megb()
-    bsts <- if (inherits(gb_fit, "povmap_gb")) gb_fit$models[1] else list(gb_fit)
+    first <- function(f) { m <- f$model; if (inherits(m, "povmap_gb")) m$models[[1]] else m }
+    hat_t <- as.numeric(sp$hat_t)
+    if (is.null(configs)) {
+      sim_models <- list(list(booster = first(xgb_model), params = params, nrounds = nrounds, weight = 1))
+    } else {
+      ## averaged settings: configurations with weight zero take no part. The centre is the average on the model scale.
+      use <- which(configs$weight > 0)
+      sim_models <- lapply(use, function(k) list(booster = first(cfg_fits[[k]]), params = cfg_params[[k]],
+                                                 nrounds = configs$nrounds[k], weight = configs$weight[k]))
+      cells <- as.character(sp[[fwk$sub_domains]])
+      hat_t <- Reduce(`+`, lapply(use, function(k) {
+        q <- cfg_fits[[k]]$sub_predictions
+        if (!identical(as.character(q[[fwk$sub_domains]]), cells)) stop("internal: the configurations' census cells are not in the same order.")
+        configs$weight[k] * as.numeric(q$hat_t)
+      }))
+      if (length(use) > 1L && sim_configs == "one")
+        config_draws <- .megb_with_seed(as.integer(if (!is.null(config_seed)) config_seed else if (!is.null(seed)) seed else
+                                                     sample.int(.Machine$integer.max, 1L)),
+                                        sample.int(length(use), B, replace = TRUE, prob = configs$weight[use]))
+    }
     S <- .megb_with_seed(if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else as.integer(seed) + 104729L,
-      .xgb_sim_setup(bsts, params, nrounds, X_smp_xgb, transform_outcome(sub_domains_direct$outcome)$y, w_train, w_dom,
+      .xgb_sim_setup(sim_models, X_smp_xgb, transform_outcome(sub_domains_direct$outcome)$y, w_train, w_dom,
                      dom_s, sub_domains_direct[[sub_domains]], X_pop_xgb, sp[[fwk$domains]], sp[[fwk$sub_domains]],
-                     as.numeric(sp[[fwk$pop_weights]]), as.numeric(sp$hat_t), transformation, sim_folds, s2,
+                     as.numeric(sp[[fwk$pop_weights]]), hat_t, transformation, sim_folds, s2,
                      if (is.null(psu)) NULL else fwk$smp_data[[psu]], domains_pred$domains, condition = sim_condition))
-    sim <- .xgb_sim_draws(S, B, seed, cores = cpus)
+    sim <- .xgb_sim_draws(S, B, seed, cores = cpus, cfg_draws = config_draws)
+    if (!is.null(configs)) config_draws <- if (!is.null(config_draws)) use[config_draws] else if (length(use) == 1L) rep(use, B)
     if (!is.null(area_clip)) {
       clip_rep$simulation <- c(values = sum(!is.na(sim$theta)), .clip_count(sim$theta, area_clip))
       sim$theta <- .clip_values(sim$theta, area_clip)
@@ -2122,7 +2163,8 @@ xgb <- function(fixed,
   if (!is.null(configs)) {
     result$configs <- configs
     result$config_draws <- if (bootstrap == TRUE) {
-      if (is.null(config_draws)) rep(1L, B) else config_draws
+      ## the simulation refreshes every configuration in each draw (sim_configs = "all"), so there is nothing to record
+      if (is.null(config_draws) && bootstrap_method != "simulation") rep(1L, B) else config_draws
     } else NULL
     by_cfg <- data.frame(Domain = result$ind$Domain)
     for (k in seq_len(nrow(configs)))

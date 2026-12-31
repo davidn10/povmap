@@ -1,3 +1,11 @@
+# povmap 1.0.8.9068 (development): simulation intervals of xgb() for averaged settings
+
+* **New.** `xgb(configs = , bootstrap_method = "simulation")` works. It gives simulation intervals for the average of several tuned settings, the point estimate that `configs` reports, also with `n_bag` above 1. Until now the simulation refused `configs`. The model part, the held-out residuals and the leaf refreshes are averaged over the settings with their weights.
+* **What does not change.** Results with a single setting are the same to the last digit. No default changes. A call with `configs` that leaves `bootstrap_method` out still uses the residual bootstrap, also when `ea_noise_var` is given, and the message now says that the simulation is available on request. `tune = TRUE` still uses its single best setting.
+* **Running time.** With averaged settings the leaf refreshes run in compiled code. On a small census eight settings took less time than one does. On a large census they can take longer. The stored positions take up to 1000 MB per worker, see `options(povmap.xgb_sim_cache_mb = )`.
+* **New argument `sim_configs`.** `"all"` (the default) refreshes every setting in each draw. `"one"` refreshes one of them, which is faster on very large censuses and gave almost the same intervals in tests.
+* The help of `tune_args` now says how to run the full search with 150 settings.
+
 # povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
 
 * **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.
