@@ -702,8 +702,9 @@ arguments out of the call. \code{configs}, \code{pool_tune}, \code{early_stoppin
 transformations \code{"log.shift"} and \code{"logistic"} are not available with it.
 The search draws 50 settings from the wide ranges of \code{xgb_tune(search = "random")} and drops the weak
 ones early, see its argument \code{cuts}. Consider it for final results. Tuning on one sample does not
-always help. In simulations with survey data it was clearly more accurate than the default
-hyperparameters for some surveys, and a few percent less accurate for others.
+always help. In simulations with survey data, its error against the default hyperparameters ranged
+from about a quarter lower to a few percent higher. It differed between surveys, and between the
+sampled and unsampled areas of the same survey.
 \code{FALSE} (the default) does not tune, and a message says so when every hyperparameter is left out.
 \code{options(povmap.xgb_untuned_message = FALSE)} turns that message off.}
 
