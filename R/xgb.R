@@ -682,7 +682,8 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   \code{ea_noise_var} every census cell also gets an EA error with variance \eqn{\sigma_a^2}, as in the J3 bootstrap of
 #'   \code{megb()}. Under \code{sim_condition = TRUE} a sampled cell's EA error is drawn given its own residual.
 #'   \code{Mean} is \code{xgb()}'s point estimate, \code{var} is the mean squared deviation of the \code{B} draws from it,
-#'   and the interval is the draws' percentile interval. Diagnostics are in \code{sim_diag}. It is for transformations
+#'   and the interval is the draws' percentile interval, with \code{\link[stats]{quantile}(type = 6)}. R's default
+#'   rule would be too narrow with few draws. Diagnostics are in \code{sim_diag}. It is for transformations
 #'   \code{"no"} and \code{"arcsin"}, with \code{gbm_engine = "xgboost"} and no early stopping, benchmarking or
 #'   \code{configs}. It takes about 15 leaf refreshes per replication.
 #'   The unconditional default is conservative where the sample is informative. In the REStat check (Burkina Faso,
@@ -1937,12 +1938,14 @@ xgb <- function(fixed,
     }
     pt <- domains_pred[, "hat_pc"]
     al <- (1 - conf_level) / 2
+    ## type = 6: the bounds sit at ranks p (B + 1), so a new value from the same distribution falls inside with probability
+    ## conf_level. R's default (type = 7) puts them further in, and covers about 93 percent at B = 100 and 94 at B = 200.
     result <- list(
       ind = data.frame(Domain = domains_pred$domains, Mean = pt, Mean_agg = domains_pred[, "hat"]),
       var = data.frame(Domain = domains_pred$domains, Mean = rowMeans((sim$theta - pt)^2)),
       CI  = data.frame(Domain = domains_pred$domains,
-                       Lower = apply(sim$theta, 1, stats::quantile, probs = al, names = FALSE),
-                       Upper = apply(sim$theta, 1, stats::quantile, probs = 1 - al, names = FALSE)),
+                       Lower = apply(sim$theta, 1, stats::quantile, probs = al, type = 6, names = FALSE),
+                       Upper = apply(sim$theta, 1, stats::quantile, probs = 1 - al, type = 6, names = FALSE)),
       yhat=data.frame(sub_domains_direct[,c(sub_domains,"hat")]),
       model = xgb_fit,
       smp_data =  smp_data,

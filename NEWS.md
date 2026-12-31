@@ -1,3 +1,8 @@
+# povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
+
+* **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.
+* **What changes.** Only `Lower` and `Upper` of simulation intervals, which get a little wider. Point estimates, variances and draws are the same. The residual bootstrap and the `"mdn"` bootstrap of `xgb()`, and all intervals of `megb()`, do not change.
+
 # povmap 1.0.8.9066 (development): new default hyperparameters for xgb(), and a wide search for tune = TRUE
 
 * **Default change in `xgb()` and `xgb_cv()`.** An xgboost call that names no hyperparameter now uses 518 rounds, depth 8, `eta` 0.0105, `min_child_weight` 8.15, `subsample` 0.577, `colsample_bytree` 0.749, `colsample_bylevel` and `colsample_bynode` 1, and `lambda` 0.0495. The other values stay 0. Estimates, variances and intervals of such calls change. In simulations on surveys of several countries the new values were more accurate on average. A fit takes about ten times as long. A call with simulation intervals takes about five to seven times as long, and on a large census it went from about 3 to 22 minutes on one core with `B = 100`.

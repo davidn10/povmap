@@ -34,7 +34,8 @@ test_that("xgb(bootstrap_method = \"simulation\") keeps the point estimate and r
   th <- e$replicates$estimate
   expect_equal(dim(th), c(nrow(e$ind), 30L))
   expect_equal(e$var$Mean, rowMeans((th - e$ind$Mean)^2))
-  expect_equal(e$CI$Lower, apply(th, 1, quantile, 0.025, names = FALSE))
+  expect_equal(e$CI$Lower, apply(th, 1, quantile, 0.025, type = 6, names = FALSE))
+  expect_equal(e$CI$Upper, apply(th, 1, quantile, 0.975, type = 6, names = FALSE))
   expect_equal(e$sim_diag$shift$Shift, rowMeans(th) - e$ind$Mean)
   expect_true(all(th >= 0 & th <= 1))
   expect_true(all(e$var$Mean > 0))
