@@ -778,6 +778,8 @@ set was tested with xgboost only.
 The first set was chosen by cross-validation on survey data and tested in simulations on surveys
 of several countries, where it was more accurate than the second set on average. It is no substitute for
 tuning, see \code{tune}. A fit takes about ten times as long as with the second set.
+With simulation intervals a call took about five to seven times as long in tests. In a test on a
+large census the median went from about 3 to 22 minutes on one core, with 100 draws.
 }
 
 \section{Out-of-fold residual pools, usage}{
