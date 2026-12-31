@@ -39,6 +39,39 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// leaf_pack_cpp
+RawVector leaf_pack_cpp(NumericMatrix leaf, int bytes);
+RcppExport SEXP _povmap_leaf_pack_cpp(SEXP leafSEXP, SEXP bytesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type leaf(leafSEXP);
+    Rcpp::traits::input_parameter< int >::type bytes(bytesSEXP);
+    rcpp_result_gen = Rcpp::wrap(leaf_pack_cpp(leaf, bytes));
+    return rcpp_result_gen;
+END_RCPP
+}
+// leaf_refresh_cpp
+List leaf_refresh_cpp(RawVector leaf, int bytes, int nt, int nn, NumericVector y, NumericVector w, double base, double eta, double lambda, double alpha, double max_delta_step, List pred, NumericVector npred);
+RcppExport SEXP _povmap_leaf_refresh_cpp(SEXP leafSEXP, SEXP bytesSEXP, SEXP ntSEXP, SEXP nnSEXP, SEXP ySEXP, SEXP wSEXP, SEXP baseSEXP, SEXP etaSEXP, SEXP lambdaSEXP, SEXP alphaSEXP, SEXP max_delta_stepSEXP, SEXP predSEXP, SEXP npredSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< RawVector >::type leaf(leafSEXP);
+    Rcpp::traits::input_parameter< int >::type bytes(bytesSEXP);
+    Rcpp::traits::input_parameter< int >::type nt(ntSEXP);
+    Rcpp::traits::input_parameter< int >::type nn(nnSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< double >::type base(baseSEXP);
+    Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type lambda(lambdaSEXP);
+    Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
+    Rcpp::traits::input_parameter< double >::type max_delta_step(max_delta_stepSEXP);
+    Rcpp::traits::input_parameter< List >::type pred(predSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type npred(npredSEXP);
+    rcpp_result_gen = Rcpp::wrap(leaf_refresh_cpp(leaf, bytes, nt, nn, y, w, base, eta, lambda, alpha, max_delta_step, pred, npred));
+    return rcpp_result_gen;
+END_RCPP
+}
 // omp_default_threads_cpp
 int omp_default_threads_cpp(int n);
 RcppExport SEXP _povmap_omp_default_threads_cpp(SEXP nSEXP) {
@@ -54,6 +87,8 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_povmap_ebp_indicators_cpp", (DL_FUNC) &_povmap_ebp_indicators_cpp, 6},
     {"_povmap_group_sums_cpp", (DL_FUNC) &_povmap_group_sums_cpp, 3},
+    {"_povmap_leaf_pack_cpp", (DL_FUNC) &_povmap_leaf_pack_cpp, 2},
+    {"_povmap_leaf_refresh_cpp", (DL_FUNC) &_povmap_leaf_refresh_cpp, 13},
     {"_povmap_omp_default_threads_cpp", (DL_FUNC) &_povmap_omp_default_threads_cpp, 1},
     {NULL, NULL, 0}
 };
