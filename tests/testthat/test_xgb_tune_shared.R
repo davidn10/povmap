@@ -21,7 +21,7 @@ test_that("the shared search feeds the averaged settings to xgb()", {
   f <- xs_fit(tune = TRUE, tune_rule = "shared", tune_args = xs_args)
   expect_identical(f$tune$rule, "shared")
   expect_lte(nrow(f$configs), 2); expect_equal(sum(f$configs$weight), 1)
-  expect_true(all(f$tune$table$subsample == 0.75) && all(f$tune$table$colsample_bytree == 0.75) && all(f$tune$table$max_depth[1:4] == 6))
+  expect_true(all(f$tune$table$subsample == 1) && all(f$tune$table$colsample_bytree == 0.75) && all(f$tune$table$max_depth[1:4] == 6))
   ## the same as a call that is given the chosen settings
   g <- xs_fit(configs = f$tune$configs[c("nrounds", "max_depth", "colsample_bytree", "colsample_bylevel", "colsample_bynode", "subsample",
                                          "min_child_weight", "eta", "gamma", "max_delta_step", "lambda", "alpha", "weight")], n_bag = 2)

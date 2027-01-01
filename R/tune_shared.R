@@ -23,7 +23,7 @@
   spec <- switch(what,
     megb = list(engine = "lightgbm", n_iter = 50L, max_depth = c(1, 2, 3, 4, 6), subsample = 1, colsample_bytree = 1,
                 simple = TRUE, max_settings = 3L, runs = 1L, faster_final = TRUE),
-    xgb  = list(engine = "xgboost", n_iter = 50L, max_depth = 6, subsample = 0.75, colsample_bytree = 0.75,
+    xgb  = list(engine = "xgboost", n_iter = 50L, max_depth = 6, subsample = 1, colsample_bytree = 0.75,
                 simple = TRUE, max_settings = 8L, runs = 5L, faster_final = TRUE))
   if (!is.list(tune_args) || (length(tune_args) && (is.null(names(tune_args)) || any(!nzchar(names(tune_args))) || anyDuplicated(names(tune_args)))))
     stop("tune_args must be a list in which every element has its own name.", call. = FALSE)

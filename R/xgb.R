@@ -799,7 +799,7 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   \code{xgb_tune()} argument.
 #'   With \code{tune_rule = "shared"}, \code{tune_args} changes the values of that search instead. \code{n_iter} is the
 #'   number of random settings (50), \code{max_depth} their tree depth (6), \code{subsample} and \code{colsample_bytree}
-#'   the shares of rows and covariates in each tree (0.75), \code{simple} whether the simple setting takes part
+#'   the shares of rows and covariates in each tree (1 and 0.75), \code{simple} whether the simple setting takes part
 #'   (\code{TRUE}), \code{max_settings} the largest number of settings averaged (8), \code{runs} the fits per setting (5),
 #'   and \code{faster_final} whether the final fits use twice the learning rate and half the rounds, as the search does
 #'   (\code{TRUE}).
