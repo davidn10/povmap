@@ -1,6 +1,6 @@
 # Interval test of the shared tuning search on census truth. Rules are in CRITERIA_intervals.md. One core per cell.
 # Version for xgb(): point fits leave out psu and ea_noise_var (used for intervals only), and the bounds are kept under both percentile rules.
-# Load povmap 1.0.8.9070 (commit 0b391ee) first. Set OMP_NUM_THREADS=1 before R starts.
+# Load povmap 1.0.8.9071 (commit 720926f) first. Set OMP_NUM_THREADS=1 before R starts.
 # get_cell(setting, rep) returns a list with
 #   call    the arguments of the project's own final megb() (or xgb()) call for this replicate, as in the saved current run, with its bootstrap, B and noise
 #           variance, but without tuning or tree settings (tune, tune_grid, gradient_params, n_bag, early_stopping, tune_bags, configs)

@@ -1,14 +1,14 @@
 # Interval test of xgb() with the shared tuning search in RESTAT. Rules are in CRITERIA_restat.md. One core per fit.
-# Load povmap 1.0.8.9070 (commit 0b391ee) first. Set OMP_NUM_THREADS=1 before R starts.
+# Load povmap 1.0.8.9071 (commit 720926f) first. Set OMP_NUM_THREADS=1 before R starts.
 # common, truth: as in the simulation check of December 30 (cov_field.R), for one setting and sample, with ea_noise_var.
 # saved: the area rows of that check, arm "new" (setting, sample, arm, domain, sampled, truth, estimate, var, lower, upper, method, sec).
-run_shared <- function(common, truth, sample_id, setting, dir, B = 100) {
+run_shared <- function(common, truth, sample_id, setting, dir, B = 100, tune_args = list()) {   # tune_args: the depths of the search, if they differ from those of the build
   f <- file.path(dir, sprintf("shared_%s_%03d.rds", gsub("[^A-Za-z0-9]", "_", setting), sample_id)); if (file.exists(f)) return(readRDS(f)$rows)
   if (Sys.getenv("OMP_NUM_THREADS") != "1") stop("set OMP_NUM_THREADS=1 before R starts"); dir.create(dir, FALSE, TRUE)
   own <- c("tune", "tune_rule", "tune_args", "configs", "n_bag", "bootstrap", "bootstrap_method", "B", "seed", "cpus", "gbm_engine", "nrounds", "max_depth", "eta")
   if (length(b <- intersect(names(common), own))) stop("leave these out of common: ", paste(b, collapse = ", "))
   t0 <- proc.time()[["elapsed"]]
-  e <- suppressWarnings(suppressMessages(do.call(povmap::xgb, c(common, list(tune = TRUE, tune_rule = "shared", gbm_engine = "xgboost", bootstrap = TRUE, B = B, cpus = 1, conf_level = 0.95, seed = sample_id, keep_replicates = TRUE)))))
+  e <- suppressWarnings(suppressMessages(do.call(povmap::xgb, c(common, list(tune = TRUE, tune_rule = "shared", tune_args = tune_args, gbm_engine = "xgboost", bootstrap = TRUE, B = B, cpus = 1, conf_level = 0.95, seed = sample_id, keep_replicates = TRUE)))))
   sec <- proc.time()[["elapsed"]] - t0; if (!identical(e$bootstrap_method, "simulation")) stop("not simulation intervals: ", e$bootstrap_method)
   dom <- intersect(as.character(e$ind$Domain), names(truth)); k <- function(x, v = "Mean") x[[v]][match(dom, as.character(x$Domain))]
   th <- e$replicates$estimate[match(dom, as.character(e$replicates$domains)), , drop = FALSE]
