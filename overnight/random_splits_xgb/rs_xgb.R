@@ -1,6 +1,7 @@
 # xgb() with the trees and the search of megb(): LightGBM with random splits. Made-up samples, one core, point estimates only.
 # Rscript rs_xgb.R <libraries, separated by commas> <folder with this file> <folders with saved files of ../better_search/better.R, or -; then ; and folders with the saved .rds files of xgb()'s faster search (B5050)> <output folder> <row numbers of samples.csv> <arms: old, depth, full, both, plain>
 # The searches are those of better.R with the same seed, so they are taken from its files when saved there. Only the final fits differ: xgb() has no random effect.
+# FITSEED=1 gives the final fits another seed, with the same search, for read_jumps.R.
 # n5, n1, f5 and f1 are as in ../same_final_fits: five runs or one, chosen values or faster trees. The comparison is xgb()'s current candidate, up to eight settings with five runs each.
 a<-commandArgs(TRUE); .libPaths(c(strsplit(a[1],",")[[1]],.libPaths())); Sys.setenv(OMP_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1",MKL_NUM_THREADS="1")
 suppressMessages(library(povmap)); options(povmap.skip_xgb_version_check=TRUE,fastmegb.lgb_cv="lean"); source(file.path(a[2],"designs.R")); S0<-read.csv(file.path(a[2],"samples.csv")); inn<-a[3]; out<-a[4]; dir.create(out,FALSE,TRUE)
@@ -18,11 +19,11 @@ lsearch<-function(d,seed,dep=6,share=.75,own=FALSE){ s<-as.data.frame(d$smp); cl
   list(cand=cand,E=E,n=nn,fin=sort(c(al,51L)),fold=setNames(fa,u),sec=sum(sec[used])) }
  run(50) }
 DEP<-c(1,2,3,4,6); ARM<-list(old=list(6,.75),depth=list(DEP,.75),full=list(6,1),both=list(DEP,1),plain=list(DEP,1,TRUE)); use<-strsplit(a[6],",")[[1]]; stopifnot(use%in%names(ARM))
-pt<-strsplit(strsplit(a[3],";",fixed=TRUE)[[1]],",")
+OFF<-as.integer(Sys.getenv("FITSEED","0")); pt<-strsplit(strsplit(a[3],";",fixed=TRUE)[[1]],",")
 for(i in as.integer(strsplit(a[5],",")[[1]])){ g<-S0$g[i]; s<-S0$s[i]; n<-sprintf("%s_%d.rds",g,s); o<-file.path(out,n); if(file.exists(o)) next; d<-mkd(g,s)
  if(nrow(d$smp)!=S0$n[i]||abs(sum(as.numeric(d$smp$y))-S0$sy[i])>1e-6) stop("sample ",g," ",s," differs"); f<-file.path(pt[[2]],n); f<-f[file.exists(f)]; if(length(f)!=1) stop("sample ",g," ",s,": ",length(f)," saved files of xgb()"); z<-readRDS(f)$B5050; dm<-rownames(z$byset); base<-drop(z$byset%*%wA(z$E[,z$fin,drop=FALSE]*z$n/mean(z$n)))
  sf<-file.path(pt[[1]],n); sf<-sf[file.exists(sf)]; SV<-list(); for(w in sf) SV<-c(SV,lapply(readRDS(w)$arms,`[[`,"x"))
- est<-function(cfg,bag){ t0<-proc.time()[[3]]; r<-q(do.call(povmap::xgb,c(list(fixed=d$fx,smp_data=d$smp,pop_data=d$pop,seed=s,n_bag=bag,bootstrap=FALSE,area_pool="in_sample",gbm_engine="lightgbm",extra_trees=TRUE,configs=cfg),d$call))); M<-if(nrow(cfg)==1) matrix(r$ind$Mean,dimnames=list(as.character(r$ind$Domain),NULL)) else { m<-as.matrix(r$ind_by_config[grep("^Mean_config",names(r$ind_by_config))]); rownames(m)<-as.character(r$ind_by_config$Domain); m }; list(M=unname(M[dm,,drop=FALSE]),sec=proc.time()[[3]]-t0) }
+ est<-function(cfg,bag){ t0<-proc.time()[[3]]; r<-q(do.call(povmap::xgb,c(list(fixed=d$fx,smp_data=d$smp,pop_data=d$pop,seed=s+OFF,n_bag=bag,bootstrap=FALSE,area_pool="in_sample",gbm_engine="lightgbm",extra_trees=TRUE,configs=cfg),d$call))); M<-if(nrow(cfg)==1) matrix(r$ind$Mean,dimnames=list(as.character(r$ind$Domain),NULL)) else { m<-as.matrix(r$ind_by_config[grep("^Mean_config",names(r$ind_by_config))]); rownames(m)<-as.character(r$ind_by_config$Domain); m }; list(M=unname(M[dm,,drop=FALSE]),sec=proc.time()[[3]]-t0) }
  R<-lapply(setNames(use,use),function(v){ x<-SV[[v]]; got<-!is.null(x); if(!got) x<-lsearch(d,s,ARM[[v]][[1]],ARM[[v]][[2]],length(ARM[[v]])>2); E<-x$E[,x$fin,drop=FALSE]*x$n/mean(x$n); w<-wA(E); top<-which(w>0); top<-top[order(colMeans(E)[top])]; cf<-x$cand[x$fin[top],,drop=FALSE]; names(cf)[names(cf)=="nround"]<-"nrounds"; fa<-cf; fa$eta<-pmin(1,2*fa$eta); fa$nrounds<-pmax(1,round(fa$nrounds/2))
   list(cf=cf,score=sqrt(colMeans(E)[top]),search=sum(x$sec,na.rm=TRUE),got=got,fits=list(n5=est(cf,5),n1=est(cf,1),f5=est(fa,5),f1=est(fa,1))) })
  saveRDS(list(g=g,s=s,arms=R,dom=dm,base=base,bscore=sqrt(min(colMeans(z$E[,z$fin,drop=FALSE]*z$n/mean(z$n)))),truth=d$truth,sampled=d$sampled,unit=d$unit),o); cat(g,s,paste(use,"saved",sapply(R,`[[`,"got"),"search",round(sapply(R,`[[`,"search")),"n5",round(sapply(R,function(r) r$fits$n5$sec)),"settings",sapply(R,function(r) nrow(r$cf))),"\n") }
