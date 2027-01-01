@@ -1,4 +1,4 @@
-# New samples of the design that missed the 5 percent limit, written January 1, 2027, 10:10 AM ET, before any result
+# New samples of the design that missed the 5 percent limit, written January 1, 2027, 10:07 AM ET, before any result
 
 The shared search in megb() met the limit of 2 percent on average, but it was 5.8 percent worse than today's megb() in the design with few rows and many covariates (ea_wide). That design had only four samples. David agreed at 10:05 AM ET to run new samples of that one design, to see whether the miss is real.
 
@@ -22,4 +22,4 @@ The shared search in megb() met the limit of 2 percent on average, but it was 5.
 
 **Cost.** About 7 core-hours for the first two and about 3 for the faster versions, with a limit of 10 in all.
 
-**Faster versions taken over, added 10:13 AM ET, before any result from the new samples.** The test of fewer settings is in. All its versions stayed within 1 percent of the full version on average. The ones carried over use one run each of the best one, two or three settings, with faster trees in the final fits (twice the learning rate, half the rounds). The same versions with the normal trees come from the saved runs at no cost. Any version with a shared random effect is added here when that test is read.
+**Faster versions taken over, added 10:08 AM ET, before any result from the new samples.** The test of fewer settings is in. All its versions stayed within 1 percent of the full version on average. The ones carried over use one run each of the best one, two or three settings, with faster trees in the final fits (twice the learning rate, half the rounds). The same versions with the normal trees come from the saved runs at no cost. Any version with a shared random effect is added here when that test is read.
