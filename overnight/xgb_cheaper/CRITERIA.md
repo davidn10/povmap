@@ -22,3 +22,7 @@ The fastest arm that passes goes on, judged by the mean over designs of its time
 # Added January 1, 2027, 5:22 AM ET, before any fit of the 36 samples
 
 David agreed at 5:18 AM ET that the screen and the confirmation run on his Linux server. Only one sample (syn 301) has been run, in the cloud, to check the script. Today's rule and the 64-bin search with all seven parameters are refitted there too, so that every error and time comes from one machine. Time is the sum of the search fits and the final fit. Nothing else changes.
+
+# Added January 1, 2027, 5:28 AM ET, before any result of the screen
+
+The 64-bin search with all seven parameters did not pass its own test, so the fallback is today's search. That version is also run on the 39 other samples, as information for David. It is not a second chance under the first test.
