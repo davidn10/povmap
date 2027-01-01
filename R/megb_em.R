@@ -136,6 +136,7 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
                     tune             = FALSE,
                     tune_grid        = NULL,
                     tune_cores       = NULL,
+                    tune_spec        = NULL,
                     ...) {
   # smp_weights_vec: numeric vector of observation weights for smp_data rows,
   # aligned to the same indexing as Y / X / smp_data. Forwarded to em_gb_lmm
@@ -205,7 +206,15 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
   # Optional choice of the boosting parameters by fastmegb::megb_tune(), on the same
   # outcome, design matrix, domains, weights and EM settings as the point fit.
   tune_result <- NULL
-  if (isTRUE(tune) && .megb_fm_engine(gbm_engine)) {
+  if (!is.null(tune_spec)) {
+    # tune_rule = "shared": the search works on the trees alone, and every chosen setting gets its own run of the EM.
+    tune_result <- .tune_shared(Y, X, smp_data[[dom_name]], smp_weights_vec, spec = tune_spec, seed = seed,
+                                cores = .megb_tune_cores(tune_cores))
+    sb <- .megb_shared_bags(tune_result, gradient_params)
+    tune_result$tune_bags <- "shared"; tune_result$bags <- sb$record
+    gradient_params <- sb$bags[[1L]]
+    bag_params <- sb$bags; n_bag <- length(bag_params)
+  } else if (isTRUE(tune) && .megb_fm_engine(gbm_engine)) {
     tune_result <- .megb_tune_params(Y, X, smp_data[[dom_name]], smp_weights_vec, gradient_params,
                                      cv_folds, early_stopping, cv_nfold, em_maxit, em_tol,
                                      em_stop, em_combine, tune_grid, tune_cores, seed,
@@ -214,12 +223,14 @@ megb_em <- function(Y, X, dom_name, smp_data, pop_data,
   }
   # The settings of each run of the EM (n_bag), recorded in megb_model$tune$bags. With
   # tune_bags = "finalists" the runs take the tuner's finalists, the chosen one first.
+  if (is.null(tune_spec)) {
   bag_params <- .megb_tune_bag_params(tune_result, tune_bags, n_bag, gbm_engine)
   if (!is.null(tune_result) && !isTRUE(tune_result$failed) && !is.null(attr(bag_params, "record"))) {
     tune_result$tune_bags <- tune_bags
     tune_result$bags <- attr(bag_params, "record")
   }
   if (!identical(tune_bags, "finalists")) bag_params <- NULL
+  }
 
   model <- .megb_point_fit(
     Y                = Y,

@@ -157,13 +157,7 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
     message("tune = TRUE needs a fastmegb version with megb_tune(); the installed version has none, so the parameters are not tuned.")
     return(NULL)
   }
-  if (is.null(tune_cores)) {
-    tune_cores <- getOption("fastmegb.tune_cores")
-    if (is.null(tune_cores)) {
-      nc <- tryCatch(parallel::detectCores(), error = function(e) NA_integer_)
-      tune_cores <- if (is.na(nc)) 1L else as.integer(min(8L, max(1L, nc - 1L)))
-    }
-  }
+  tune_cores <- .megb_tune_cores(tune_cores)
   grid <- if (is.null(tune_grid)) fastmegb::megb_tune_grid() else tune_grid
   # The tuner predicts held-out domains from the fold models, so they are kept.
   ctl <- .megb_control(cv_folds, early_stopping, cv_nfold, TRUE, em_maxit, em_tol, em_stop, em_combine,
@@ -345,4 +339,12 @@ predict.povmap_ri <- function(object, newdata = NULL, allow.new.levels = TRUE, .
 .megb_first_run_last <- function(fit) {
   m <- if (is.null(fit$member_bags)) fit$members else fit$members[fit$member_bags == 1L]
   m[[length(m)]]
+}
+
+# The number of cores for tuning: the argument, the fastmegb option, or up to 8 cores, one fewer than the machine has.
+.megb_tune_cores <- function(tune_cores) {
+  if (is.null(tune_cores)) tune_cores <- getOption("fastmegb.tune_cores")
+  if (!is.null(tune_cores)) return(tune_cores)
+  nc <- tryCatch(parallel::detectCores(), error = function(e) NA_integer_)
+  if (is.na(nc)) 1L else as.integer(min(8L, max(1L, nc - 1L)))
 }

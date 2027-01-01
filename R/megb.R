@@ -168,6 +168,22 @@
 #' @param tune_cores number of cores for tuning. \code{NULL} (default) uses
 #'   \code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
 #'   than the machine has. The result does not depend on it.
+#' @param tune_rule which tuning search runs with \code{tune = TRUE}. \code{"fastmegb"} (the default,
+#'   \code{getOption("megb.tune_rule", "fastmegb")}) is \code{fastmegb::megb_tune()}, described under \code{tune}.
+#'   \code{"shared"} (opt-in, from 1 Jan 2027) is a search that \code{\link{xgb}()} is to share. It works on the trees
+#'   alone, without the random effect. It scores 50 random settings, \code{xgb()}'s default settings and one simple setting
+#'   by the error of held-out area means, with areas weighted by their sample rows, and drops weak random settings early.
+#'   The settings within one standard error of the best, at most 3, each get one run of the EM with a fixed number of
+#'   rounds, and the estimate and the bootstrap average these runs. The search itself sets \code{n_bag},
+#'   \code{early_stopping}, \code{tune_bags} and the boosting parameters, so the call must leave them out. It needs the
+#'   LightGBM engine, at least 10 sampled areas and a fastmegb from 1 Jan 2027 or later. The result is in
+#'   \code{megb_model$tune}, with the chosen settings in \code{configs} and every candidate in \code{table}.
+#' @param tune_args with \code{tune_rule = "shared"}, a named list that changes the values of the search. \code{n_iter} is
+#'   the number of random settings (50), \code{max_depth} their tree depths (1, 2, 3, 4 and 6), \code{subsample} and
+#'   \code{colsample_bytree} the shares of rows and covariates in each tree (1), \code{simple} whether the simple setting
+#'   takes part (\code{TRUE}), \code{max_settings} the largest number of settings averaged (3), \code{runs} the runs of the
+#'   EM for each setting (1), and \code{faster_final} whether the final fits use twice the learning rate and half the
+#'   rounds, as the search does (\code{TRUE}).
 #' @param n_bag number of runs of the EM whose predictions are averaged (bagging over the
 #'   random cross-validation folds, fastmegb \code{megb_control(n_bag = )}). Defaults to
 #'   \code{getOption("megb.n_bag", 5L)}. Each run draws its own folds, so the point estimates
@@ -817,6 +833,8 @@ megb <- function(fixed,
                  tune             = getOption("megb.tune", TRUE),
                  tune_grid        = NULL,
                  tune_cores       = NULL,
+                 tune_rule        = getOption("megb.tune_rule", "fastmegb"),
+                 tune_args        = list(),
                  clip             = "auto",
                  clip_units       = FALSE,
                  n_bag            = getOption("megb.n_bag", 5L),
@@ -831,6 +849,8 @@ megb <- function(fixed,
   # probability (the historical default before weights were plumbed through).
 
   out_call        <- match.call()
+  # what the call itself sets, for tune_rule = "shared" (missing() is FALSE once an argument is changed below)
+  call_sets <- c(n_bag = !missing(n_bag), early_stopping = !missing(early_stopping), tune_bags = !missing(tune_bags), tune_grid = !is.null(tune_grid))
   if (!is.numeric(n_bag) || length(n_bag) != 1L || is.na(n_bag) || n_bag < 1 || n_bag != round(n_bag))
     stop("n_bag must be a whole number of at least 1.")
   n_bag <- as.integer(n_bag)
@@ -960,6 +980,17 @@ megb <- function(fixed,
   if (!is.null(tune_cores) && (!is.numeric(tune_cores) || length(tune_cores) != 1L ||
                                is.na(tune_cores) || tune_cores < 1 || tune_cores != round(tune_cores)))
     stop("tune_cores must be a whole number of at least 1.")
+  # tune_rule = "shared": the search that xgb() has too, see R/tune_shared.R. It fits with a fixed number of rounds and
+  # decides the number of runs itself.
+  tune_rule <- match.arg(tune_rule, c("fastmegb", "shared"))
+  tune_spec <- NULL
+  if (!tune && missing(tune_rule)) tune_rule <- "fastmegb"
+  if (tune_rule == "shared") {
+    if (!tune) stop("tune_rule = \"shared\" needs tune = TRUE.")
+    tune_spec <- .megb_shared_check(tune_args, explicit = names(call_sets)[call_sets], gradient_params, gbm_engine, cv_folds, uncertainty)
+    early_stopping <- FALSE
+    tune_bags <- "chosen"
+  } else if (length(tune_args)) stop("tune_args is used only with tune_rule = \"shared\".")
   if (!is.logical(perturb_benchmark) || length(perturb_benchmark) != 1L || is.na(perturb_benchmark))
     stop("perturb_benchmark must be TRUE or FALSE.")
   if (perturb_benchmark) {
@@ -1147,6 +1178,7 @@ megb <- function(fixed,
     tune_cores      = tune_cores,
     n_bag           = n_bag,
     tune_bags       = tune_bags,
+    tune_spec       = tune_spec,
     ...
   )
 

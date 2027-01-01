@@ -1,3 +1,9 @@
+# povmap 1.0.8.9069 (development): a shared tuning search for megb(), opt-in
+
+* **New.** `megb(tune_rule = "shared")` runs a tuning search that `xgb()` is to share. It scores 50 random settings, the default settings of `xgb()` and one simple setting by the error of held-out area means. Up to three settings close to the best then get one run each, and the estimate and the bootstrap average these runs. `tune_args` changes the values of the search.
+* **What does not change.** The default is still `tune_rule = "fastmegb"`, and its results are the same as before.
+* It needs a fastmegb version from 1 January 2027 or later, because earlier versions drop boosting rounds also with `early_stopping = FALSE`. `megb()` stops with a message if the installed version is older.
+
 # povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
 
 * **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.
