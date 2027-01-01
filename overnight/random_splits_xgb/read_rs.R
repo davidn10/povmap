@@ -1,0 +1,9 @@
+# Reads random splits in xgb(), without fits. Rscript read_rs.R <output folder(s) of rs_xgb.R, separated by commas>
+L<-lapply(unlist(lapply(strsplit(commandArgs(TRUE)[1],",")[[1]],list.files,pattern="rds$",full.names=TRUE)),readRDS); V<-c("n5","n1","f5","f1")
+sm<-function(x,g){ m<-tapply(x,g,mean); v<-tapply(x,g,function(u) if(length(u)>1) var(u)/length(u) else NA); c(mean(m),sqrt(sum(v))/length(m)) }
+sets<-list(all=rep(TRUE,length(L)),first36=sapply(L,`[[`,"s")<307,other99=sapply(L,`[[`,"s")>=307)
+for(k in names(sets)) if(any(sets[[k]])){ Q<-L[sets[[k]]]; g<-sapply(Q,`[[`,"g"); cat("\n=====",k,length(Q),"samples",paste(names(table(g)),table(g)),"| percent against xgb()'s current candidate\n")
+ for(u in c("all","smp","uns")){ cat("--",u,"areas\n"); for(v in unique(unlist(lapply(Q,function(z) names(z$arms))))) for(cap in c(8,3)) for(f in if(cap==8) "n5" else V){ h<-sapply(Q,function(z) v%in%names(z$arms)); if(sum(h)<2&&length(Q)>1) next
+  X<-t(sapply(Q[h],function(z){ i<-z$dom%in%z$sampled; if(u=="all") i[]<-TRUE; if(u=="uns") i<-!i; tr<-as.numeric(z$truth[z$dom]); r<-function(e) sqrt(mean((e-tr)[i]^2))*z$unit; M<-z$arms[[v]]$fits[[f]]$M; c(r(z$base),r(rowMeans(M[,seq_len(min(cap,ncol(M))),drop=FALSE]))) })); gh<-g[h]; x<-100*(X[,2]-X[,1])/ave(X[,1],gh); m<-sm(x,gh); d<-tapply(x,gh,mean)
+  cat(sprintf("%-5s cap %d %s n %3d %6.2f (%.2f) upper %5.2f worst design %5.1f worst sample %5.1f |",v,cap,f,length(x),m[1],m[2],m[1]+1.645*m[2],max(d),max(x)),paste(names(d),round(d,1)),"\n") } } }
+cat("\nmean seconds\n"); for(v in names(L[[1]]$arms)){ Q<-L[sapply(L,function(z) v%in%names(z$arms))]; cat(v,"search",round(mean(sapply(Q,function(z) z$arms[[v]]$search))),paste(V,round(sapply(V,function(f) mean(sapply(Q,function(z) z$arms[[v]]$fits[[f]]$sec))),1)),"| tuning error of the best setting against xgboost's",round(mean(sapply(Q,function(z) z$arms[[v]]$score[1]/z$bscore)),3),"\n") }
