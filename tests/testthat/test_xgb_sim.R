@@ -181,3 +181,116 @@ test_that("simulation draws are the same on cpus workers, and the EA likelihood'
   expect_identical(b$replicates$estimate, a$replicates$estimate)
   expect_identical(b$CI, a$CI); expect_identical(b$var, a$var)
 })
+
+# Averaged settings (configs with several rows), 31 December 2026.
+cfg_sim <- data.frame(nrounds = c(15, 40, 25), max_depth = c(2, 3, 5), eta = c(0.3, 0.1, 0.2), min_child_weight = c(1, 5, 12),
+                      lambda = c(1, 0.1, 20), alpha = c(0, 0.2, 0), max_delta_step = c(0, 0.3, 0), subsample = 0.6,
+                      colsample_bytree = 0.6, weight = c(0.5, 0.3, 0.2))
+cfg_fit <- function(d, configs, ...) {
+  a <- utils::modifyList(list(fixed = y ~ x1 + x2, smp_data = d$smp, smp_weights = "wt", pop_data = d$pop, pop_weights = "npop",
+                              domains = "dom", sub_domains = "sub", transformation = "arcsin", bootstrap = TRUE, B = 12, L = 10,
+                              seed = 11, ea_noise_var = "vy", bootstrap_method = "simulation", keep_replicates = TRUE,
+                              sim_detail = TRUE), list(...))
+  a$configs <- configs
+  suppressWarnings(suppressMessages(utils::capture.output(res <- do.call(povmap::xgb, a))))
+  res
+}
+draws <- function(r) r$replicates$estimate
+
+test_that("the compiled leaf refresh gives xgboost's predictions", {
+  skip_if_not_installed("xgboost")
+  set.seed(4); X <- matrix(rnorm(900), 300); y <- X[, 1] + rnorm(300); X2 <- matrix(rnorm(300), 100)
+  for (p in list(list(max_depth = 3, eta = 0.3), list(max_depth = 9, eta = 0.1, min_child_weight = 0.5, lambda = 0.01),
+                 list(max_depth = 4, eta = 0.2, min_child_weight = 15, alpha = 0.5, max_delta_step = 0.3, subsample = 0.6))) {
+    p$nthread <- 1; w0 <- rexp(300)
+    b <- xgboost::xgb.train(params = p, data = xgboost::xgb.DMatrix(X, label = y, weight = w0), nrounds = 40, verbose = 0)
+    r <- povmap:::.xgb_refresh_ref(b, X, y, w0, p, 40, list(X2, X), 1e9)
+    expect_false(is.null(r$cache))
+    for (w in list(w0, w0 * tabulate(sample.int(300, 300, TRUE), 300)))
+      expect_equal(povmap:::.xgb_refresh_pred(r$cache, y = y, w = w), povmap:::.xgb_refresh_pred(NULL, b, X, y, w, p, 40, list(X2, X)),
+                   tolerance = 1e-6)
+    ## settings the formula does not cover, and no memory: xgboost does the refresh
+    expect_null(povmap:::.xgb_refresh_ref(b, X, y, w0, c(p, objective = "reg:squarederror"), 40, list(X2), 1e9)$cache)
+    expect_null(povmap:::.xgb_refresh_ref(b, X, y, w0, p, 40, list(X2), 1000)$cache)
+  }
+})
+
+test_that("a deep model's leaf positions are stored in two bytes", {
+  skip_if_not_installed("xgboost")
+  set.seed(5); X <- matrix(rnorm(3000), 1500); y <- rnorm(1500); p <- list(max_depth = 12, eta = 0.3, min_child_weight = 0, lambda = 0, nthread = 1)
+  b <- xgboost::xgb.train(params = p, data = xgboost::xgb.DMatrix(X, label = y), nrounds = 3, verbose = 0)
+  r <- povmap:::.xgb_refresh_ref(b, X, y, rep(1, 1500), p, 3, list(X), 1e9)
+  expect_identical(as.integer(r$cache$bytes), 2L)
+  w <- tabulate(sample.int(1500, 1500, TRUE), 1500)
+  expect_equal(povmap:::.xgb_refresh_pred(r$cache, y = y, w = w), povmap:::.xgb_refresh_pred(NULL, b, X, y, w, p, 3, list(X)), tolerance = 1e-6)
+})
+
+test_that("simulation intervals of averaged settings describe the average", {
+  skip_if_not_installed("xgboost")
+  d <- make_pool_data()
+  one <- lapply(1:3, function(k) cfg_fit(d, cfg_sim[k, ])); w <- cfg_sim$weight
+  mix <- function(f) as.numeric(sapply(one, f) %*% w)
+  for (nb in c(1, 2)) {
+    r <- cfg_fit(d, cfg_sim, n_bag = nb)
+    expect_identical(r$bootstrap_method, "simulation")
+    ## the point estimate is that of the call without intervals
+    expect_equal(r$ind$Mean, cfg_fit(d, cfg_sim, bootstrap = FALSE, ea_noise_var = NULL, bootstrap_method = "povmap", n_bag = nb)$ind$Mean)
+    expect_equal(r$var$Mean, rowMeans((draws(r) - r$ind$Mean)^2))
+    ## held-out residuals and, without bagging, the centre of the draws are the weighted averages
+    expect_equal(r$sim_diag$detail$rows$oof, mix(function(e) e$sim_diag$detail$rows$oof), tolerance = 1e-6)
+    if (nb == 1) expect_equal(r$sim_diag$detail$cells$base, mix(function(e) e$sim_diag$detail$cells$base), tolerance = 1e-6)
+  }
+  ## one configuration, by row or by argument, is the single-setting simulation
+  h <- as.list(cfg_sim[1, setdiff(names(cfg_sim), "weight")])
+  s <- do.call(cfg_fit, c(list(d, NULL), h))
+  expect_identical(draws(one[[1]]), draws(s)); expect_identical(one[[1]]$CI, s$CI)
+  ## copies of one configuration average to that configuration
+  expect_equal(draws(cfg_fit(d, cfg_sim[c(2, 2), ])), draws(cfg_fit(d, cfg_sim[c(2, 2, 2), ])), tolerance = 1e-10)
+  ## a configuration with weight zero takes no part
+  z <- transform(cfg_sim, weight = c(0.5, 0.5, 0))
+  expect_equal(draws(cfg_fit(d, z)), draws(cfg_fit(d, z[1:2, ])), tolerance = 1e-10)
+  expect_identical(cfg_fit(d, transform(cfg_sim[1:2, ], weight = c(1, 0)))$CI, s$CI)
+})
+
+test_that("draws of averaged settings do not depend on the compiled refresh, with bagging and conditioning too", {
+  skip_if_not_installed("xgboost")
+  d <- make_pool_data()
+  for (cond in c(FALSE, TRUE)) {
+    a <- cfg_fit(d, cfg_sim, sim_condition = cond, n_bag = 2, transformation = "no")
+    withr::with_options(list(povmap.xgb_sim_cache_mb = 0), b <- cfg_fit(d, cfg_sim, sim_condition = cond, n_bag = 2, transformation = "no"))
+    expect_equal(draws(a), draws(b), tolerance = 1e-6)
+    ## bagging moves the centre only, unless sampled domains are conditioned on fold boosters, which have no bags
+    b1 <- cfg_fit(d, cfg_sim, sim_condition = cond, n_bag = 1, transformation = "no")
+    if (!cond) expect_equal(draws(a) - a$ind$Mean, draws(b1) - b1$ind$Mean, tolerance = 1e-6)
+  }
+})
+
+test_that("averaged settings use the simulation only on request, and the draws are the same on workers", {
+  skip_if_not_installed("xgboost")
+  d <- make_pool_data()
+  a <- list(fixed = y ~ x1 + x2, smp_data = d$smp, smp_weights = "wt", pop_data = d$pop, pop_weights = "npop", domains = "dom",
+            sub_domains = "sub", transformation = "arcsin", bootstrap = TRUE, B = 6, L = 10, seed = 11, configs = cfg_sim)
+  expect_message(utils::capture.output(f <- suppressWarnings(do.call(povmap::xgb, c(a, ea_noise_var = "vy")))), "only on request")
+  utils::capture.output(g <- suppressWarnings(suppressMessages(do.call(povmap::xgb, c(a, bootstrap_method = "povmap")))))
+  expect_identical(f$CI, g$CI); expect_identical(f$config_draws, g$config_draws)
+  skip_on_cran()
+  skip_on_os("windows")
+  skip_if(exists(".__DEVTOOLS__", envir = asNamespace("povmap"), inherits = FALSE), "povmap is loaded from source")
+  expect_identical(draws(cfg_fit(d, cfg_sim, B = 6, cpus = 2)), draws(cfg_fit(d, cfg_sim, B = 6)))
+})
+
+test_that("sim_configs = \"one\" refreshes the drawn configuration around the average", {
+  skip_if_not_installed("xgboost")
+  d <- make_pool_data()
+  a <- cfg_fit(d, cfg_sim); o <- cfg_fit(d, cfg_sim, sim_configs = "one")
+  expect_null(a$config_draws)
+  expect_length(o$config_draws, 12L); expect_true(all(o$config_draws %in% 1:3) && length(unique(o$config_draws)) > 1)
+  expect_identical(o$ind, a$ind); expect_identical(o$sim_diag$detail, a$sim_diag$detail)
+  expect_false(isTRUE(all.equal(draws(o), draws(a))))
+  ## copies of one configuration: refreshing one or all is the same
+  same <- cfg_sim[c(3, 3), ]
+  expect_equal(draws(cfg_fit(d, same, sim_configs = "one")), draws(cfg_fit(d, same)), tolerance = 1e-10)
+  ## the draws of the configurations follow config_seed, and zero weights are never drawn
+  expect_false(identical(cfg_fit(d, cfg_sim, sim_configs = "one", config_seed = 5)$config_draws, o$config_draws))
+  expect_true(all(cfg_fit(d, transform(cfg_sim, weight = c(0, 0.5, 0.5)), sim_configs = "one")$config_draws %in% 2:3))
+})

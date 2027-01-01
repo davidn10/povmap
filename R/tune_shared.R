@@ -217,3 +217,12 @@
   attr(bags, "settings") <- cf[idx, c("max_depth", "min_child_weight", "eta", "nrounds", "lambda")]
   list(bags = bags, record = rec)
 }
+
+## xgb(tune_rule = "shared"): the checks that need no data, and the specification.
+.xgb_shared_check <- function(tune, tune_args, n_bag_given, hp_given, configs, pool_tune, gb, transformation) {
+  if (!isTRUE(tune)) stop("tune_rule = \"shared\" needs tune = TRUE.", call. = FALSE)
+  if (n_bag_given) stop("tune_rule = \"shared\" sets n_bag itself, so leave it out of the call. Use tune_args = list(runs = ) instead.", call. = FALSE)
+  spec <- .tune_shared_spec("xgb", tune_args)
+  .xgb_check_tune(TRUE, list(), hp_given, configs, pool_tune, gb, transformation)
+  spec
+}

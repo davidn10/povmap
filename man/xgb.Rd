@@ -80,8 +80,10 @@ xgb(
   sim_folds = 10L,
   sim_condition = FALSE,
   sim_detail = FALSE,
+  sim_configs = c("all", "one"),
   clip = "auto",
   tune = FALSE,
+  tune_rule = c("best", "shared"),
   tune_args = list(),
   ...
 )
@@ -327,13 +329,15 @@ seeded by \code{config_seed}; the replicate's simulated population comes
 from that configuration's fit and its refit uses that configuration's
 hyperparameters, so the intervals include the uncertainty in the choice of
 configuration. The replicate random-number streams are the same as without
-\code{configs}. When \code{configs} is used, the scalar hyperparameter
+\code{configs}. That is the residual bootstrap, which a call with \code{configs} uses unless
+\code{bootstrap_method = "simulation"} is given. See there for the simulation, whose intervals describe
+the average itself. When \code{configs} is used, the scalar hyperparameter
 arguments must be left out. \code{NULL} (default) fits the
 single configuration given by the hyperparameter arguments, as before; a
 one-row \code{configs} gives exactly the same result as passing those
 values as arguments. The result then also contains \code{configs} (with
 normalised weights), \code{config_draws} (the configuration used by each
-bootstrap replicate), \code{ind_by_config} (each configuration's
+bootstrap replicate, \code{NULL} for simulation intervals that use all of them), \code{ind_by_config} (each configuration's
 unbenchmarked domain estimate) and \code{models} (each configuration's
 fitted booster; \code{model} is the first one's).}
 
@@ -583,7 +587,7 @@ al. 2006). Ignored by xgboost, which has no such option.}
 
 \item{bootstrap_method}{the interval method. \code{"simulation"} (described below) is the default when its EA term can be built, that is
 when \code{bootstrap = TRUE}, \code{ea_noise_var} is given, \code{sub_domains} is the EA (one sample row each) and the
-call fits its limits. Otherwise, when \code{bootstrap_method} is left unset, \code{xgb()} uses \code{"povmap"} with a
+call fits its limits and has no \code{configs}. Otherwise, when \code{bootstrap_method} is left unset, \code{xgb()} uses \code{"povmap"} with a
 message, so earlier calls give the results they gave before. \code{"povmap"} is the residual bootstrap described above.
 \code{"mdn"} is the residual bootstrap of Merfeld, Dang and Newhouse (2025), as in the replication
 script \code{xgbootstrap_weightedbs.R} of their REStat package. It is opt-in, for transformations
@@ -619,8 +623,12 @@ effect is drawn given its residuals. Unsampled domains get the same draws under 
 \code{Mean} is \code{xgb()}'s point estimate, \code{var} is the mean squared deviation of the \code{B} draws from it,
 and the interval is the draws' percentile interval, with \code{\link[stats]{quantile}(type = 6)}. R's default
 rule would be too narrow with few draws. Diagnostics are in \code{sim_diag}. It is for transformations
-\code{"no"} and \code{"arcsin"}, with \code{gbm_engine = "xgboost"} and no early stopping, benchmarking or
-\code{configs}. It takes about 15 leaf refreshes per replication.
+\code{"no"} and \code{"arcsin"}, with \code{gbm_engine = "xgboost"} and no early stopping or benchmarking.
+It takes about 11 leaf refreshes per replication (one per domain fold and one for the point fit).
+With \code{configs} the simulation has to be asked for. Its intervals then describe the averaged estimate. The
+model part, the out-of-fold residuals and the leaf refreshes are averages over the configurations with their
+weights, so the variance components are those of the average's errors. The averaging is done on the
+transformed scale. See \code{sim_configs} and the running time there.
 The unconditional default is conservative where the sample is informative. In the REStat check (Burkina Faso,
 Mozambique and two Tanzania outcomes, 15 samples each, 18 and 19 December 2026), conditional draws covered domains
 with two or more sampled EAs at 79 to 87 percent. Unconditional draws improved the interval score of these domains
@@ -668,6 +676,17 @@ proportion to \eqn{w_j h_j}.}
 
 \item{sim_detail}{with \code{bootstrap_method = "simulation"}, \code{TRUE} adds \code{sim_diag$detail} for checks against census truth. It holds each census cell's domain, population weight and the base of the draws on the model scale, and each sample row's transformed outcome, out-of-fold prediction and noise variance. Defaults to \code{FALSE}.}
 
+\item{sim_configs}{with \code{bootstrap_method = "simulation"} and several \code{configs}, which configurations each
+replication refreshes. \code{"all"} (the default) refreshes every one and averages the changes, as the point estimate
+averages the predictions. \code{"one"} refreshes a single one, drawn with its weight, and is a cheaper approximation
+for very large censuses. The draws are centred on the averaged estimate either way. In synthetic tests the intervals
+of \code{"one"} were 0 to 2 percent wider, with the same interval score. The refreshes of averaged settings
+run in compiled code that stores each booster's leaf positions, up to 1000 MB per worker.
+\code{options(povmap.xgb_sim_cache_mb = )} changes the limit. Boosters beyond it are refreshed by xgboost, which is
+much slower and gives the same draws up to rounding. With eight settings of about 1,900 rounds on average, 480 sample rows and
+\code{B = 200}, a call took about 2 minutes on one core with 8,000 census rows and about 30 minutes with 100,000,
+where the default limit was too small. A single setting is always refreshed by xgboost and took 10 and 16 minutes.}
+
 \item{clip}{clipping of the area estimates to the valid range of the mean of the outcome.
 \code{"auto"} (the default) takes the range from the outcome of the estimation sample:
 \eqn{[0, 1]} when every value lies in \eqn{[0, 1]} (a share, a headcount or FGT rate, a
@@ -709,14 +728,30 @@ sampled and unsampled areas of the same survey.
 \code{FALSE} (the default) does not tune, and a message says so when every hyperparameter is left out.
 \code{options(povmap.xgb_untuned_message = FALSE)} turns that message off.}
 
+\item{tune_rule}{which search runs with \code{tune = TRUE}. \code{"best"} (the default) is the one described under
+\code{tune}, and the model uses its best setting. \code{"shared"} (opt-in, from 1 Jan 2027) is the search of
+\code{\link{megb}(tune_rule = "shared")}. It scores 50 random settings, the default settings and one simple setting
+by the error of held-out area means, with areas weighted by their sample rows, and drops weak random settings early.
+The settings within one standard error of the best, at most 8, are averaged as with \code{configs}. The default
+interval method is the one a call without \code{configs} gets, and simulation intervals describe the average.
+\code{n_bag} is set by the search, so leave it out. The result is in \code{tune}, with every candidate in
+\code{tune$table}.}
+
 \item{tune_args}{with \code{tune = TRUE}, a named list of further arguments of \code{\link{xgb_tune}()},
 for example \code{list(folds = 5, max_depth = 2:5)}. With \code{search},
 \code{grid} or values of a hyperparameter in it, the search is the one
-\code{xgb_tune()} would run with these arguments, without the early cuts. A longer search is
-\code{list(n_iter = 150)}. A search over your own ranges is, for example, \code{list(bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
+\code{xgb_tune()} would run with these arguments, without the early cuts. \code{list(n_iter = 150)} tries
+more settings and keeps the early cuts. The full search is \code{list(n_iter = 150, cuts = NULL)}. In one test its
+error was about 1 percent lower, and it took about 11 times as long. A search over your own ranges is, for example, \code{list(bounds = list(eta = c(0.01, 0.3), nround = c(50, 1500), max_depth = c(1, 12),
 min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
 lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
-\code{xgb_tune()} argument.}
+\code{xgb_tune()} argument.
+With \code{tune_rule = "shared"}, \code{tune_args} changes the values of that search instead. \code{n_iter} is the
+number of random settings (50), \code{max_depth} their tree depth (6), \code{subsample} and \code{colsample_bytree}
+the shares of rows and covariates in each tree (0.75), \code{simple} whether the simple setting takes part
+(\code{TRUE}), \code{max_settings} the largest number of settings averaged (8), \code{runs} the fits per setting (5),
+and \code{faster_final} whether the final fits use twice the learning rate and half the rounds, as the search does
+(\code{TRUE}).}
 
 \item{...}{additional parameters to be passed to \code{xgboost}.}
 

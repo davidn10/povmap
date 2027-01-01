@@ -1,8 +1,21 @@
+# povmap 1.0.8.9070 (development): the shared tuning search for xgb(), opt-in
+
+* **New.** `xgb(tune = TRUE, tune_rule = "shared")` runs the search of `megb(tune_rule = "shared")`. Up to eight settings close to the best are averaged, and simulation intervals describe the average. `tune_args` changes the values of the search.
+* **What does not change.** The default is still `tune_rule = "best"`, and its results are the same as before.
+
 # povmap 1.0.8.9069 (development): a shared tuning search for megb(), opt-in
 
 * **New.** `megb(tune_rule = "shared")` runs a tuning search that `xgb()` is to share. It scores 50 random settings, the default settings of `xgb()` and one simple setting by the error of held-out area means. Up to three settings close to the best then get one run each, and the estimate and the bootstrap average these runs. `tune_args` changes the values of the search.
 * **What does not change.** The default is still `tune_rule = "fastmegb"`, and its results are the same as before.
 * It needs a fastmegb version from 1 January 2027 or later, because earlier versions drop boosting rounds also with `early_stopping = FALSE`. `megb()` stops with a message if the installed version is older.
+
+# povmap 1.0.8.9068 (development): simulation intervals of xgb() for averaged settings
+
+* **New.** `xgb(configs = , bootstrap_method = "simulation")` works. It gives simulation intervals for the average of several tuned settings, the point estimate that `configs` reports, also with `n_bag` above 1. Until now the simulation refused `configs`. The model part, the held-out residuals and the leaf refreshes are averaged over the settings with their weights.
+* **What does not change.** Results with a single setting are the same to the last digit. No default changes. A call with `configs` that leaves `bootstrap_method` out still uses the residual bootstrap, also when `ea_noise_var` is given, and the message now says that the simulation is available on request. `tune = TRUE` still uses its single best setting.
+* **Running time.** With averaged settings the leaf refreshes run in compiled code. On a small census eight settings took less time than one does. On a large census they can take longer. The stored positions take up to 1000 MB per worker, see `options(povmap.xgb_sim_cache_mb = )`.
+* **New argument `sim_configs`.** `"all"` (the default) refreshes every setting in each draw. `"one"` refreshes one of them, which is faster on very large censuses and gave almost the same intervals in tests.
+* The help of `tune_args` now says how to run the full search with 150 settings.
 
 # povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
 
