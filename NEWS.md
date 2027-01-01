@@ -1,3 +1,8 @@
+# povmap 1.0.8.9071 (development): leaf refreshes of xgb()'s simulation intervals with xgboost before 3.4
+
+* **Fix.** With `bootstrap_method = "simulation"`, each draw recomputes the leaf values of the trees on a resample. xgboost versions before 3.4 set a leaf to zero when its resampled weight fell below `min_child_weight`. This added noise to the draws, and with averaged settings it also switched off the faster compiled refresh. The refresh no longer uses `min_child_weight`, as xgboost 3.4 already does.
+* **What changes.** SEs and intervals of `bootstrap_method = "simulation"` with xgboost before 3.4. Point estimates, other bootstraps, `megb()`, and results with xgboost 3.4 are the same.
+
 # povmap 1.0.8.9070 (development): the shared tuning search for xgb(), opt-in
 
 * **New.** `xgb(tune = TRUE, tune_rule = "shared")` runs the search of `megb(tune_rule = "shared")`. Up to eight settings close to the best are averaged, and simulation intervals describe the average. `tune_args` changes the values of the search.

@@ -60,7 +60,9 @@
   p <- params
   p$subsample <- NULL; p$colsample_bytree <- NULL; p$colsample_bylevel <- NULL; p$colsample_bynode <- NULL
   p$tree_method <- NULL
-  p <- utils::modifyList(p, list(process_type = "update", updater = "refresh", refresh_leaf = TRUE,
+  ## min_child_weight = 0: the trees keep their shapes. xgboost before 3.4 would otherwise set a leaf to zero when its
+  ## resampled weight falls below min_child_weight, which adds noise to the draws.
+  p <- utils::modifyList(p, list(process_type = "update", updater = "refresh", refresh_leaf = TRUE, min_child_weight = 0,
                                  verbosity = 0, nthread = 1))
   xgboost::xgb.train(params = p, data = xgboost::xgb.DMatrix(X, label = y, weight = w, nthread = 1), nrounds = nrounds,
                      xgb_model = bst, verbose = 0)
@@ -72,7 +74,7 @@
 # predictions agree with xgboost's to about single precision. A booster whose settings the formula does not cover, whose
 # refresh differs from xgboost's in two checks, or whose positions do not fit in the memory limit
 # (options(povmap.xgb_sim_cache_mb = 1000), per worker) is refreshed by xgboost. A single configuration always is, so
-# its results are those of earlier versions to the last bit.
+# its results do not depend on the compiled code.
 .xgb_leaf_cache <- function(bst, X, Xp, y, w, params, nrounds, budget) {
   ok <- c("max_depth", "colsample_bytree", "colsample_bylevel", "colsample_bynode", "subsample", "min_child_weight", "eta",
           "gamma", "max_delta_step", "lambda", "alpha", "nthread", "seed", "verbosity", "tree_method", "max_bin")

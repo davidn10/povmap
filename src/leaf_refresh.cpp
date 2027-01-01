@@ -1,8 +1,8 @@
 // Leaf refresh of an xgboost squared-error model from stored leaf positions (R/xgb_sim.R). The trees keep their shapes,
 // so the leaf each row falls into never changes. xgboost's "refresh" updater recomputes the leaf values tree by tree on
 // new weights, and only needs the sums of gradients and weights by leaf. The arithmetic follows xgboost: predictions,
-// gradients and leaf values in single precision, sums in double precision. As in its refresh updater, min_child_weight
-// does not empty a leaf whose weight has become small (checked for each fit, see .xgb_leaf_cache()).
+// gradients and leaf values in single precision, sums in double precision. min_child_weight does
+// not empty a leaf whose weight has become small, as in .xgb_refresh() (compared for each fit, see .xgb_refresh_ref()).
 #include <Rcpp.h>
 #include <vector>
 #include <cstdint>
