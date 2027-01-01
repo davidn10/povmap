@@ -20,3 +20,5 @@ The shared search is 5.6 percent worse than today's megb() in the design with fe
 **Cost.** About 7 core-hours for step 1 and about 6 for step 2, with a limit of 15 in all.
 
 **Number of settings.** The test in ../two_effects_four_trees is in. Three separate settings gave the smallest jumps between seeds, and the version with a shared random effect was clearly worse on jumps. Three settings are therefore the main version, and one and two are read as well.
+
+**Step 1 result and step 2, added 11:25 AM ET, before any result from step 2.** "both" has the lowest error on average (0.75 percent, standard error 0.40) and in its worst design (1.8 percent), so it is taken. Mixed depths made xgb() 1.8 percent worse on average and 8.5 percent worse in one design, so xgb() keeps depth 6. "full" also stays within the limits (1.24 and 3.5 percent). It differs from xgb() in the sampling only, so it is confirmed next to "both" as the version closer to xgb(). David decides between them if both pass.
