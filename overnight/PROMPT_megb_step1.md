@@ -2,6 +2,8 @@ From: Povmap edits and release (Compare how megb and xgb() are set up) | To: Col
 
 # megb test, step 1. Fixed settings against your saved final megb run
 
+**Read `PROMPT_megb_step1_update.md` too.** It replaces the stop in step 2 for settings tuned on another replicate.
+
 Start time: **after the version 3 XGB check has finished.**
 Go-ahead: **given by David on December 31, about 9:30 PM ET.** His words were "I approve running it in Colombia after the XGB check: 60 fits, limit 30 core-hours, up to 10 free Linux cores."
 
@@ -193,11 +195,16 @@ run_cell <- function(get_cell, setting, sample_id, dir, again) {
 # Steps 1 and 2. The first cell runs alone, then the first replicate of the other outcomes, then the rest. Each of these first
 # cells also repeats its saved fit. The total is projected before every batch, and the run stops if it is above the limit.
 # Every cell runs in its own forked process on one core (Linux), so that no fit happens in this process before a fork.
-run_all <- function(get_cell, settings, dir, samples = SAMPLES, limit_hours = 30, cores = 1L) {
+# reused_ok = TRUE accepts saved results whose settings were tuned on one other sample. That sample must be recorded, must be the
+# same for all cells of an outcome, and must not be among the samples of the test.
+run_all <- function(get_cell, settings, dir, samples = SAMPLES, limit_hours = 30, cores = 1L, reused_ok = FALSE) {
   if (Sys.getenv("OMP_NUM_THREADS") != "1") stop("set OMP_NUM_THREADS=1 before R starts")
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   k <- check_saved(get_cell, settings, samples)
-  if (!all(k$own_tune)) stop(sum(!k$own_tune), " of ", nrow(k), " saved results use settings tuned on another sample, or the sample ",
+  one_source <- all(tapply(k$tuned_sample, k$setting, function(v) length(unique(v)) == 1L))
+  outside <- !anyNA(k$tuned_sample) && one_source && !any(k$tuned_sample %in% as.character(samples))
+  if (reused_ok && !all(k$own_tune) && !outside) stop("the tuning sample is not recorded, differs between cells, or is part of the test. STOP AND REPORT.")
+  if (!all(k$own_tune) && !reused_ok) stop(sum(!k$own_tune), " of ", nrow(k), " saved results use settings tuned on another sample, or the sample ",
                              "is not recorded. STOP AND REPORT. This is not megb() as it runs today.")
   k$first <- k$sample == samples[1]; k <- k[order(!k$first, match(k$sample, samples), match(k$setting, settings)), ]
   n <- nrow(k); f <- length(settings); out <- vector("list", n); sec <- used <- rep(NA_real_, n)
