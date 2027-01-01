@@ -1,4 +1,4 @@
-# Better searches for megb(), written January 1, 2027, 11:05 AM ET, before any result from the 36 samples
+# Better searches for megb(), written January 1, 2027, 11:01 AM ET, before any result from the 36 samples
 
 The shared search is 5.6 percent worse than today's megb() in the design with few rows and many covariates (../wide_design). A look at the tuning errors of four older samples of that design (ea_wide, seeds 301 to 304) suggests two causes. The search only tries trees of depth 6. It also samples rows and covariates, although the trees already have random splits. Without sampling the tuning error was lower at nearly every depth.
 

@@ -1,0 +1,5 @@
+# Compares two searches for xgb() on the same samples, without fits. Rscript pair_xgb.R <folder(s) with the new csv files> <new, e.g. D50> <folder(s) with the saved csv files> <saved, e.g. B50 or B5050>
+a<-commandArgs(TRUE); rd<-function(f,v){ x<-do.call(rbind,lapply(unlist(lapply(strsplit(f,",")[[1]],list.files,pattern="csv$",full.names=TRUE)),function(z) read.csv(z)[c("g","s","v","all","smp","uns","search","final")])); x[x$v%in%strsplit(v,",")[[1]],] }
+m<-merge(rd(a[1],a[2]),rd(a[3],a[4]),by=c("g","s")); m<-m[!duplicated(m[c("g","s")]),]; cat(nrow(m),"samples\n"); g<-m$g
+for(u in c("all","smp","uns")){ n<-m[[paste0(u,".x")]]; o<-m[[paste0(u,".y")]]; x<-100*(n-o)/ave(o,g); d<-tapply(x,g,mean); v<-tapply(x,g,function(z) if(length(z)>1) var(z)/length(z) else NA); cat(sprintf("%s areas %6.2f (%.2f) worst design %.1f worst sample %.1f |",u,mean(d),sqrt(sum(v))/length(d),max(d),max(x)),paste(names(d),round(d,1)),"\n") }
+cat("seconds, search",round(mean(m$search.x)),"against",round(mean(m$search.y)),"| final",round(mean(m$final.x)),"against",round(mean(m$final.y)),"\n")
