@@ -26,3 +26,12 @@ David agreed at 5:18 AM ET that the screen and the confirmation run on his Linux
 # Added January 1, 2027, 5:28 AM ET, before any result of the screen
 
 The 64-bin search with all seven parameters did not pass its own test, so the fallback is today's search. That version is also run on the 39 other samples, as information for David. It is not a second chance under the first test.
+
+# 50 or 25 settings with the faster trees, written January 1, 2027, 6:10 AM ET
+
+David leaned toward 50 settings at 5:56 AM ET, if the extra accuracy is real. Both are now full candidates. No result of the confirmation has been read. The screen has been read, and it is what raised the question. There 25 settings had 1.3 percent more error than 50 (standard error 0.9), or 0.5 (0.4) without one sample. The screen is therefore left out of this choice.
+
+1. Each must first pass the confirmation on its own, with the limits above.
+2. The choice uses their paired difference on the 39 confirmation samples and the 60 new samples together, under the averaging version that is chosen.
+3. David's view is that about 1 percent less error is worth about twice the search time. So 50 is taken if its gain is at least 1 percent times the base-2 logarithm of the ratio of their times.
+4. If that threshold lies within one standard error of the gain, it is a close call. It goes to David with a recommendation for 50, because he leans that way and the run time is still feasible.
