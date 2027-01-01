@@ -16,3 +16,10 @@ David asked at 8:23 AM ET whether fewer models can be averaged. The reason is ru
 5. Until megb() has been read, the xgb() result alone changes nothing.
 
 The same search is used as in the procedure chosen today.
+
+Addition of 8:30 AM ET, still before any result by cap. David approved both megb() tests at 8:25 AM ET, with a limit of 12 core-hours.
+
+- The megb() versions are 1 setting with 1, 2 or 5 runs, 2 or 3 settings with 1 or 2 runs each, and 5 or 8 settings with 1 run each. The baseline "cap of 8" is the saved average with at least 5 runs in all.
+- Each version is also read with faster trees in the final fits, at twice the learning rate and half the rounds. It follows the same rule. At equal qualification the time decides.
+- The settings come from the search with 50 random settings. They are the same for every version.
+- A single setting picked by its score is allowed to win. So is a version with fewer runs.
