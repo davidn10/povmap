@@ -1,6 +1,6 @@
 # How the RESTAT interval test of xgb() will be read
 
-Written January 1, 2027, 6:15 PM ET, before any result. Nothing runs until David approves it.
+Written January 1, 2027, 6:06 PM ET, before any result. Nothing runs until David approves it.
 
 **Question.** Do xgb()'s SEs and intervals stay as good when the shared tuning search picks the settings in each sample and averages up to eight of them?
 
