@@ -41,6 +41,9 @@ xgb_tune(
   cpus = 1,
   verbose = TRUE,
   cuts = NULL,
+  even_folds = FALSE,
+  area_weights = c("equal", "sample_size"),
+  reference = NULL,
   ...
 )
 }
@@ -251,6 +254,21 @@ on after 1 fold, the best 40 percent after 2 folds and the best 20 percent after
 are of all configurations, and the choice is made among those scored on every fold. The others have
 missing values in \code{candidates$mse} and \code{cv_by_fold}. Cannot be used with \code{keep_oof} or
 \code{overfit_ratio}. \code{NULL} (default) scores every configuration on every fold.}
+
+\item{even_folds}{logical. \code{TRUE} spreads the clusters over the folds at random but evenly, so the
+numbers of clusters in any two folds differ by at most one. \code{FALSE} (default) puts each cluster in a
+random fold, as before.}
+
+\item{area_weights}{how areas count in the score. \code{"equal"} (default) counts each held-out area once and
+each fold once, as before. \code{"sample_size"} counts an area by its number of sample rows, over all folds
+together.}
+
+\item{reference}{a configuration added to the search as its last candidate, or \code{NULL} (default) for none.
+\code{"default"} is the set that \code{\link{xgb}} uses when a call names no hyperparameter. Otherwise a list or
+a one-row data.frame that names all twelve hyperparameters. The early \code{cuts} never drop it. Its row
+is returned in \code{reference_row}. With \code{reference} or \code{area_weights = "sample_size"}, and
+\code{keep_candidates = TRUE}, the result also has \code{area_errors}, the squared error of every held-out
+area under every candidate, which \code{\link{xgb_top_configs}(rule = "reference")} needs.}
 
 \item{...}{additional parameters to be passed to \code{xgb.train}.}
 

@@ -14,11 +14,12 @@
 }
 
 ## Checks tune and tune_args before any fit.
-.xgb_check_tune <- function(tune, tune_args, hp_given, configs, pool_tune, gb, transformation) {
+.xgb_check_tune <- function(tune, tune_args, hp_given, configs, pool_tune, gb, transformation, tune_rule = "best", bootstrap = FALSE) {
   if (!is.logical(tune) || length(tune) != 1L || is.na(tune)) stop("tune must be TRUE or FALSE.", call. = FALSE)
   if (!is.list(tune_args)) stop("tune_args must be a list of arguments of xgb_tune().", call. = FALSE)
   if (!tune) {
     if (length(tune_args)) stop("tune_args is used only with tune = TRUE.", call. = FALSE)
+    if (tune_rule != "best") stop("tune_rule is used only with tune = TRUE.", call. = FALSE)
     return(invisible(NULL))
   }
   bad <- function(...) stop("tune = TRUE ", ..., call. = FALSE)
@@ -31,6 +32,13 @@
   if (!is.null(gb$early_stopping_rounds)) bad("chooses the number of rounds, so leave early_stopping_rounds NULL.")
   if (!transformation %in% .xgb_tune_transformations)
     bad("supports transformation ", paste(.xgb_tune_transformations, collapse = ", "), ", as xgb_tune() does.")
+  if (tune_rule == "reference") {
+    if (!identical(bootstrap, FALSE))
+      stop("tune_rule = \"reference\" gives point estimates only so far, so set bootstrap = FALSE.", call. = FALSE)
+    if (identical(tune_args$keep_candidates, FALSE) || ("reference" %in% names(tune_args) && is.null(tune_args$reference)) ||
+        identical(tune_args$score_scale, "training"))
+      stop("tune_rule = \"reference\" needs a reference, keep_candidates = TRUE and a score by area in tune_args.", call. = FALSE)
+  }
   if (length(tune_args)) {
     nms <- names(tune_args)
     if (is.null(nms) || any(!nzchar(nms)) || anyDuplicated(nms)) stop("Every element of tune_args needs its own name.", call. = FALSE)
@@ -46,7 +54,12 @@
 
 ## The search of tune = TRUE: 50 random settings, with the weak ones dropped after 1, 2 and 5 folds. It applies unless
 ## tune_args names the search, a grid or values of a hyperparameter, which then make the search as in xgb_tune().
-.xgb_tune_search <- function(tune_args) {
+## tune_rule = "reference" adds the default hyperparameters as a candidate, even folds and areas weighted by sample size.
+.xgb_tune_search <- function(tune_args, tune_rule = "best") {
+  if (tune_rule == "reference") {
+    shared <- list(even_folds = TRUE, area_weights = "sample_size", reference = "default")
+    tune_args <- c(tune_args, shared[setdiff(names(shared), names(tune_args))])
+  }
   if (any(c("search", "grid", .xgb_hp_names) %in% names(tune_args))) return(tune_args)
   wide <- list(search = "random", n_iter = 50, cuts = .XGB_TUNE_CUTS)
   ## the options that need every candidate on every fold
@@ -57,8 +70,8 @@
 
 ## Runs the search on the estimation sample and returns the xgb_tune() result.
 .xgb_run_tune <- function(tune_args, fixed, smp_data, smp_weights, domains, transformation, rescale_weights, variance_y,
-                          seed, cpus, dots) {
-  tune_args <- .xgb_tune_search(tune_args)
+                          seed, cpus, dots, tune_rule = "best") {
+  tune_args <- .xgb_tune_search(tune_args, tune_rule)
   args <- list(fixed = fixed, smp_data = as.data.frame(smp_data), smp_weights = smp_weights, domains = domains,
                transformation = transformation, rescale_weights = rescale_weights, variance_y = variance_y)
   if (!"seed" %in% names(tune_args)) args["seed"] <- list(seed)

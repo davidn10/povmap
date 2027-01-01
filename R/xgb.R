@@ -772,6 +772,16 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
 #'   lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
 #'   \code{xgb_tune()} argument.
+#' @param tune_rule with \code{tune = TRUE}, how the search is used. \code{"best"} (default) fits the configuration
+#'   with the lowest cross-validation error, as before. \code{"reference"} is provisional and gives point
+#'   estimates only, so it needs \code{bootstrap = FALSE}. It adds the default hyperparameters to the search as
+#'   a reference, spreads the areas evenly over the folds and weights each area's error by its number of
+#'   sample rows. The reference stays unless the best tuned configuration beats it by more than one paired
+#'   standard error over areas. In that case up to eight configurations within one such standard error of the
+#'   best are fitted and their estimates averaged with equal weights, as with \code{configs}. The configurations used are
+#'   returned in \code{configs} and the outcome of the test in \code{tune$selection}. \code{tune_args} can replace
+#'   \code{even_folds}, \code{area_weights} and \code{reference}, see \code{\link{xgb_tune}()} and
+#'   \code{\link{xgb_top_configs}()}.
 #' @section Default hyperparameters:
 #' The default hyperparameters are a set, because a low learning rate needs many rounds.
 #' A call that names none of them uses \code{nrounds = 518}, \code{max_depth = 8}, \code{eta = 0.0105},
@@ -930,6 +940,7 @@ xgb <- function(fixed,
                 clip = "auto",
                 tune = FALSE,
                 tune_args = list(),
+                tune_rule = c("best", "reference"),
                 ...){
 
   #1. Initialize
@@ -948,7 +959,8 @@ xgb <- function(fixed,
              min_child_weight = min_child_weight, eta = eta, gamma = gamma, max_delta_step = max_delta_step,
              lambda = lambda, alpha = alpha)
   hp_given <- .xgb_hp_given(c(names(hp)[!vapply(hp, is.null, TRUE)], ...names()))
-  .xgb_check_tune(tune, tune_args, hp_given, configs, pool_tune, gb, transformation)
+  tune_rule <- match.arg(tune_rule)
+  .xgb_check_tune(tune, tune_args, hp_given, configs, pool_tune, gb, transformation, tune_rule, bootstrap)
   if (!tune && is.null(configs)) .xgb_untuned_message(gb, transformation, hp_given)
   hp <- .xgb_resolve_hp(hp, hp_given, gb$engine)
   for (h in names(hp)) assign(h, hp[[h]])
@@ -1154,9 +1166,14 @@ xgb <- function(fixed,
   if (tune) {
     tuned <- .xgb_run_tune(tune_args, fixed = fixed, smp_data = fwk$smp_data, smp_weights = smp_weights, domains = domains,
                            transformation = transformation, rescale_weights = rescale_weights, variance_y = variance_y,
-                           seed = seed, cpus = cpus, dots = list(...))
+                           seed = seed, cpus = cpus, dots = list(...), tune_rule = tune_rule)
     nrounds <- tuned$nround
     for (h in setdiff(names(.xgb_xgb_defaults()), "nrounds")) assign(h, tuned[[h]])
+    if (tune_rule == "reference") {
+      ## from here on the call runs as one with the chosen configurations in `configs`
+      configs <- xgb_top_configs(tuned, rule = "reference")
+      tuned$selection <- attr(configs, "reference")
+    }
   }
 
   set.seed(seed)

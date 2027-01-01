@@ -1,3 +1,10 @@
+# povmap 1.0.8.9067.1 (trial branch): optional tuning rule that keeps the default settings of xgb() unless tuning clearly beats them
+
+* **No default changes.** Calls that do not use the new arguments give the results of 1.0.8.9067.
+* **New argument `tune_rule` of `xgb()`.** `xgb(tune = TRUE, tune_rule = "reference", bootstrap = FALSE)` adds the default hyperparameters to the search. They stay unless the best tuned configuration beats them by more than one paired standard error over areas. Otherwise up to eight configurations close to the best are averaged. The rule is provisional and gives point estimates only.
+* **New arguments of `xgb_tune()`.** `even_folds` gives folds of equal size, `area_weights = "sample_size"` weights each area's error by its number of sample rows, and `reference` adds a configuration that the early cuts never drop.
+* **New rule of `xgb_top_configs()`.** `rule = "reference"` applies the test described above. It is the test that `megb()` uses in its tuning.
+
 # povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
 
 * **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.

@@ -83,6 +83,7 @@ xgb(
   clip = "auto",
   tune = FALSE,
   tune_args = list(),
+  tune_rule = c("best", "reference"),
   ...
 )
 }
@@ -717,6 +718,17 @@ for example \code{list(folds = 5, max_depth = 2:5)}. With \code{search},
 min_child_weight = c(1, 50), subsample = c(0.5, 1), colsample_bytree = c(0.3, 1),
 lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first value of their
 \code{xgb_tune()} argument.}
+
+\item{tune_rule}{with \code{tune = TRUE}, how the search is used. \code{"best"} (default) fits the configuration
+with the lowest cross-validation error, as before. \code{"reference"} is provisional and gives point
+estimates only, so it needs \code{bootstrap = FALSE}. It adds the default hyperparameters to the search as
+a reference, spreads the areas evenly over the folds and weights each area's error by its number of
+sample rows. The reference stays unless the best tuned configuration beats it by more than one paired
+standard error over areas. In that case up to eight configurations within one such standard error of the
+best are fitted and their estimates averaged with equal weights, as with \code{configs}. The configurations used are
+returned in \code{configs} and the outcome of the test in \code{tune$selection}. \code{tune_args} can replace
+\code{even_folds}, \code{area_weights} and \code{reference}, see \code{\link{xgb_tune}()} and
+\code{\link{xgb_top_configs}()}.}
 
 \item{...}{additional parameters to be passed to \code{xgboost}.}
 

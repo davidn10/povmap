@@ -202,6 +202,18 @@
 #'   are of all configurations, and the choice is made among those scored on every fold. The others have
 #'   missing values in \code{candidates$mse} and \code{cv_by_fold}. Cannot be used with \code{keep_oof} or
 #'   \code{overfit_ratio}. \code{NULL} (default) scores every configuration on every fold.
+#' @param even_folds logical. \code{TRUE} spreads the clusters over the folds at random but evenly, so the
+#'   numbers of clusters in any two folds differ by at most one. \code{FALSE} (default) puts each cluster in a
+#'   random fold, as before.
+#' @param area_weights how areas count in the score. \code{"equal"} (default) counts each held-out area once and
+#'   each fold once, as before. \code{"sample_size"} counts an area by its number of sample rows, over all folds
+#'   together.
+#' @param reference a configuration added to the search as its last candidate, or \code{NULL} (default) for none.
+#'   \code{"default"} is the set that \code{\link{xgb}} uses when a call names no hyperparameter. Otherwise a list or
+#'   a one-row data.frame that names all twelve hyperparameters. The early \code{cuts} never drop it. Its row
+#'   is returned in \code{reference_row}. With \code{reference} or \code{area_weights = "sample_size"}, and
+#'   \code{keep_candidates = TRUE}, the result also has \code{area_errors}, the squared error of every held-out
+#'   area under every candidate, which \code{\link{xgb_top_configs}(rule = "reference")} needs.
 #' @param ... additional parameters to be passed to \code{xgb.train}.
 #'
 #' @return An object of class \code{xgb}, \code{emdi}, containing the optimal
@@ -270,6 +282,9 @@ xgb_tune <- function(fixed,
                      cpus = 1, 
                      verbose = TRUE,
                      cuts = NULL,
+                     even_folds = FALSE,
+                     area_weights = c("equal", "sample_size"),
+                     reference = NULL,
                      ...){
 
   # Pinned-version guard (see BUILD_PIN_xgb.txt) -- fail before any model fit
@@ -345,6 +360,13 @@ xgb_tune <- function(fixed,
   if (!is.null(seed)) set.seed(seed)
 
   cuts <- .xgb_check_cuts(cuts, keep_oof, overfit_ratio)
+  area_weights <- match.arg(area_weights)
+  reference <- .xgb_check_reference(reference)
+  if (!is.logical(even_folds) || length(even_folds) != 1L || is.na(even_folds)) stop("even_folds must be TRUE or FALSE.", call. = FALSE)
+  if (score_scale == "training" && area_weights != "equal")
+    stop("score_scale = \"training\" has no areas to weight, so leave area_weights at \"equal\".", call. = FALSE)
+  if (!is.null(early_stopping_rounds) && !is.null(reference))
+    stop("reference has its own number of rounds, so it can't be used with early_stopping_rounds.", call. = FALSE)
 
   # Folds
   #_____________________________________________________________________________
@@ -352,7 +374,8 @@ xgb_tune <- function(fixed,
   colnames(cluster_col) <- paste0(cluster)
   cluster_unique <- data.frame(unique(cluster_col[,1]))
   colnames(cluster_unique) <- paste0(cluster)
-  cluster_unique$fold <- sample(x = 1:folds, size = nrow(cluster_unique), replace = TRUE)
+  cluster_unique$fold <- if (even_folds) sample(rep_len(seq_len(folds), nrow(cluster_unique))) else
+    sample(x = 1:folds, size = nrow(cluster_unique), replace = TRUE)
   ## The draw can leave a fold without clusters. There is nothing to score in it, so the folds that have clusters are
   ## numbered 1, 2, ... in the same order and the search runs on those. Without an empty fold nothing changes here.
   filled <- sort(unique(cluster_unique$fold))
@@ -431,6 +454,9 @@ xgb_tune <- function(fixed,
     names(tunegrid) <- known
   }
 
+  if (!is.null(reference)) tunegrid <- rbind(tunegrid, reference[names(tunegrid)])
+  ref_row <- if (!is.null(reference)) nrow(tunegrid)
+
   ## Parallel backend, shared by every search mode.
   cl <- parallel::makeCluster(cpus)
   doParallel::registerDoParallel(cl)
@@ -455,14 +481,16 @@ xgb_tune <- function(fixed,
                      rescale_weights = rescale_weights, het = het,
                      fit_seed = fit_seed, y_resp = y_resp, back = back,
                      keep_oof = isTRUE(keep_oof) && isTRUE(keep_candidates),
-                     train_loss = score_scale == "training", cuts = cuts)
+                     train_loss = score_scale == "training", cuts = cuts,
+                     area_errors = (!is.null(reference) || area_weights != "equal") && score_scale != "training",
+                     by_size = area_weights == "sample_size", protect = ref_row)
 
   sc <- do.call(.xgb_score_configs, c(list(tunegrid = tunegrid), score_args))
   OPT <- sc$OPT; ITER <- sc$ITER; domain_labels_list <- sc$domain_labels
 
   # Optimal values
   #_____________________________________________________________________________
-  mean_mse <- apply(OPT, 1, FUN = mean)
+  mean_mse <- if (is.null(sc$fold_n)) apply(OPT, 1, FUN = mean) else .xgb_fold_mean(OPT, sc$fold_n)
   best_row <- which.min(mean_mse)
   mse_min  <- mean_mse[best_row]
 
@@ -487,6 +515,10 @@ xgb_tune <- function(fixed,
   # Variance of domain-level mean outcomes pooled across all folds
   all_domain_labels <- unlist(domain_labels_list)
   var_labels <- var(all_domain_labels)
+  if (area_weights == "sample_size") {   # the same weights as in the score
+    n_lab <- sc$area_errors$areas$n
+    var_labels <- sum(n_lab * (all_domain_labels - stats::weighted.mean(all_domain_labels, n_lab))^2) / sum(n_lab)
+  }
   r2_oos <- if (score_scale == "training") NA_real_ else 1 - mse_min / var_labels
 
   final_output <- list(nround_opt, max_depth_opt, colsample_bytree_opt, colsample_bylevel_opt,
@@ -511,6 +543,10 @@ xgb_tune <- function(fixed,
     final_output$candidates      <- cand
     final_output$cv_by_fold      <- OPT
     final_output$fold_assignment <- cluster_unique
+    ## NULL with the default arguments: existing results gain no element
+    final_output$area_errors <- sc$area_errors
+    final_output$reference_row <- ref_row
+    if (area_weights != "equal") final_output$area_weights <- area_weights
     if (isTRUE(keep_oof)) {
       final_output$oof <- list(
         pred = sc$oof_pred, fold = cluster_col$fold, folds = folds,

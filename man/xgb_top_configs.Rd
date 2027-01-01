@@ -6,7 +6,7 @@
 \usage{
 xgb_top_configs(
   tune,
-  rule = c("one_se_paired", "one_se", "k_best", "least_overfit", "one_se_ratio"),
+  rule = c("one_se_paired", "one_se", "k_best", "least_overfit", "one_se_ratio", "reference"),
   k = 5,
   floor = 1,
   cap = 8,
@@ -42,7 +42,12 @@ Ties go to the better score. \code{"one_se_ratio"}: the configurations of
 that set whose ratio is at most \code{max_ratio}, averaged with equal
 weights (at most \code{cap} of them, best scores first); when fewer than two
 qualify, the single configuration with the lowest ratio, as for
-\code{"least_overfit"}. Both need the ratios, see \code{ratio}.}
+\code{"least_overfit"}. Both need the ratios, see \code{ratio}.
+\code{"reference"}: the reference configuration alone, unless the best tuned one beats it by more than
+one paired standard error over areas. Then every tuned configuration whose mean difference from the best
+is at most one such standard error, at most \code{cap} of them. Each area's squared error counts as in the
+search (\code{area_weights}). Only configurations scored on every fold take part. It needs one
+\code{xgb_tune} result with a \code{reference}. \code{\link{megb}} uses the same test.}
 
 \item{k}{number of configurations for \code{rule = "k_best"}.}
 
@@ -93,7 +98,9 @@ a data.frame with one row per selected configuration, best first:
   score among all candidates). The ratio rules add \code{overfit_ratio}. It can
   be passed to \code{xgb(configs = )} as it is. The ratio rules also set the
   attribute \code{rows} (the row of each selected configuration in the
-  candidates) and \code{ratio_pool} (the pool of \code{overfit_ratio}).
+  candidates) and \code{ratio_pool} (the pool of \code{overfit_ratio}). The rule \code{"reference"} sets the
+attribute \code{reference}, a list with \code{kept} (\code{TRUE} if the reference stays), \code{best_row},
+\code{difference} (the best tuned score minus the score of the reference) and \code{se} (its standard error).
 }
 \description{
 Configuration averaging fits several near-equivalent tuned configurations

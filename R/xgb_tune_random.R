@@ -176,7 +176,9 @@
                                early_stopping_rounds = NULL, nrounds_max = 3000,
                                seed = NULL, dots = list(), rescale_weights = TRUE,
                                het = NULL, fit_seed = seed, y_resp = NULL, back = NULL, keep_oof = FALSE, train_loss = FALSE,
-                               cuts = NULL) {
+                               cuts = NULL, area_errors = FALSE, by_size = FALSE, protect = NULL) {
+  ## area_errors: also return the squared error of every area. by_size: areas count by their number of sample rows.
+  ## protect: rows of tunegrid that the early cuts never drop.
   ## scoring labels: the transformed outcome, or the raw one when scored on the response scale
   Y_score <- if (is.null(y_resp)) Y_smp[, 1] else y_resp
   dom_all <- X_smp[[paste0(domains)]]
@@ -224,11 +226,14 @@
   ## Without cuts there is one stage with every configuration and fold. With early cuts the folds are scored in stages, and
   ## after each stage the configurations with the lowest mean score so far go on.
   cut_at <- as.integer(names(cuts)); stages <- unique(c(cut_at[cut_at < folds], folds))
-  res <- NULL; alive <- seq_len(nrow_g)
+  res <- NULL; alive <- seq_len(nrow_g); as_list <- keep_oof || area_errors
+  ## sample rows by fold: with by_size the mean over folds is then the mean over all sample rows
+  fold_n <- if (by_size) as.numeric(table(factor(cluster_col$fold, levels = seq_len(folds)))) else NULL
+  err <- vector("list", folds)
   for (s in seq_along(stages)) {
   to <- stages[s]
   tasks <- expand.grid(row = alive, fold = (if (s == 1L) 1L else stages[s - 1L] + 1L):to)
-  part <- foreach::foreach(t = seq_len(nrow(tasks)), .combine = if (keep_oof) c else rbind,
+  part <- foreach::foreach(t = seq_len(nrow(tasks)), .combine = if (as_list) c else rbind,
                           .packages = "xgboost") %dopar% {
     row <- tasks$row[t]; fold <- tasks$fold[t]
     fi <- fold_info[[fold]]
@@ -274,9 +279,18 @@
     g   <- split(dh, dh$domains)
     mh  <- sapply(g, function(z) stats::weighted.mean(z$hat, w = z$wts))
     ml  <- sapply(g, function(z) stats::weighted.mean(z$labels, w = z$wts))
-    loss <- if (train_loss) sum(fi$w_hold * (Y_smp[fi$hold, ] - hat_raw)^2) / sum(fi$w_hold) else mean((ml - mh)^2)
+    loss <- if (train_loss) sum(fi$w_hold * (Y_smp[fi$hold, ] - hat_raw)^2) / sum(fi$w_hold) else
+      if (by_size) stats::weighted.mean((ml - mh)^2, vapply(g, nrow, 1)) else mean((ml - mh)^2)
     v <- c(row = row, fold = fold, mse = loss, best_iter = best_iter)
-    if (keep_oof) list(list(v = v, hat = hat_raw)) else v
+    if (as_list) list(list(v = v, hat = if (keep_oof) hat_raw, err = if (area_errors) (ml - mh)^2, n = if (area_errors) vapply(g, nrow, 1))) else v
+  }
+  if (area_errors) {
+    for (r in part) {
+      f <- r$v[["fold"]]
+      if (is.null(err[[f]])) err[[f]] <- list(domain = names(r$err), n = unname(r$n), e = matrix(NA_real_, length(r$err), nrow_g))
+      err[[f]]$e[, r$v[["row"]]] <- r$err
+    }
+    if (!keep_oof) part <- do.call(rbind, lapply(part, `[[`, "v"))
   }
   if (length(stages) == 1L) {
     res <- part
@@ -287,7 +301,9 @@
   if (to < folds) {
     OPT[part[, 1:2, drop = FALSE]] <- part[, 3]
     n_keep <- min(length(alive), max(1L, round(cuts[[as.character(to)]] * nrow_g)))
-    alive <- alive[order(rowMeans(OPT[alive, seq_len(to), drop = FALSE]))[seq_len(n_keep)]]
+    if (!is.null(protect)) n_keep <- min(length(alive), max(1L, round(cuts[[as.character(to)]] * (nrow_g - length(protect)))))
+    alive <- alive[order(.xgb_fold_mean(OPT[alive, seq_len(to), drop = FALSE], fold_n[seq_len(to)]))[seq_len(n_keep)]]
+    alive <- union(alive, protect)
   }
   }
   oof_pred <- NULL
@@ -302,5 +318,28 @@
     OPT[res[k, 1], res[k, 2]]  <- res[k, 3]
     ITER[res[k, 1], res[k, 2]] <- res[k, 4]
   }
-  list(OPT = OPT, ITER = ITER, domain_labels = domain_labels_list, oof_pred = oof_pred)
+  out <- list(OPT = OPT, ITER = ITER, domain_labels = domain_labels_list, oof_pred = oof_pred)
+  if (by_size) out$fold_n <- fold_n
+  if (area_errors)
+    out$area_errors <- list(areas = do.call(rbind, lapply(seq_len(folds), function(f) data.frame(domain = err[[f]]$domain, fold = f, n = err[[f]]$n))),
+                            sq_error = do.call(rbind, lapply(err, `[[`, "e")))
+  out
+}
+
+## Mean of each configuration's fold scores, or the mean weighted by the folds' sample rows.
+.xgb_fold_mean <- function(cv, fold_n = NULL)
+  if (is.null(fold_n)) rowMeans(cv) else as.numeric(cv %*% (fold_n / sum(fold_n)))
+
+## The reference configuration of xgb_tune(): "default" or a list or one-row data.frame that names all twelve values.
+.xgb_check_reference <- function(reference) {
+  if (is.null(reference)) return(NULL)
+  if (identical(reference, "default")) reference <- .XGB_DEFAULT_SET
+  reference <- as.list(reference)
+  names(reference)[names(reference) == "nrounds"] <- "nround"
+  miss <- setdiff(.xgb_hp_names, names(reference)); extra <- setdiff(names(reference), .xgb_hp_names)
+  if (length(miss) || length(extra) || any(lengths(reference) != 1L) || !all(vapply(reference, function(v) is.numeric(v) && is.finite(v), TRUE)))
+    stop("reference must be \"default\" or name one value for each of the twelve hyperparameters",
+         if (length(miss)) paste0(" (missing: ", paste(miss, collapse = ", "), ")"),
+         if (length(extra)) paste0(" (not recognised: ", paste(extra, collapse = ", "), ")"), ".", call. = FALSE)
+  as.data.frame(lapply(reference[.xgb_hp_names], as.numeric))
 }

@@ -30,6 +30,11 @@
 #'   weights (at most \code{cap} of them, best scores first); when fewer than two
 #'   qualify, the single configuration with the lowest ratio, as for
 #'   \code{"least_overfit"}. Both need the ratios, see \code{ratio}.
+#'   \code{"reference"}: the reference configuration alone, unless the best tuned one beats it by more than
+#'   one paired standard error over areas. Then every tuned configuration whose mean difference from the best
+#'   is at most one such standard error, at most \code{cap} of them. Each area's squared error counts as in the
+#'   search (\code{area_weights}). Only configurations scored on every fold take part. It needs one
+#'   \code{xgb_tune} result with a \code{reference}. \code{\link{megb}} uses the same test.
 #' @param k number of configurations for \code{rule = "k_best"}.
 #' @param floor,cap the set is filled up to \code{floor} configurations with the
 #'   next best by score, and cut to the \code{cap} best by score. Defaults 1 (the set is not padded) and 8.
@@ -72,10 +77,12 @@
 #'   score among all candidates). The ratio rules add \code{overfit_ratio}. It can
 #'   be passed to \code{xgb(configs = )} as it is. The ratio rules also set the
 #'   attribute \code{rows} (the row of each selected configuration in the
-#'   candidates) and \code{ratio_pool} (the pool of \code{overfit_ratio}).
+#'   candidates) and \code{ratio_pool} (the pool of \code{overfit_ratio}). The rule \code{"reference"} sets the
+#'   attribute \code{reference}, a list with \code{kept} (\code{TRUE} if the reference stays), \code{best_row},
+#'   \code{difference} (the best tuned score minus the score of the reference) and \code{se} (its standard error).
 #' @seealso \code{\link{xgb_tune}}, \code{\link{xgb}}
 #' @export
-xgb_top_configs <- function(tune, rule = c("one_se_paired", "one_se", "k_best", "least_overfit", "one_se_ratio"),
+xgb_top_configs <- function(tune, rule = c("one_se_paired", "one_se", "k_best", "least_overfit", "one_se_ratio", "reference"),
                             k = 5, floor = 1, cap = 8, ratio = NULL,
                             ratio_pool = c("total", "domain", "within_domain"), max_ratio = 2, ratio_cap = 40) {
   ratio_pool <- match.arg(ratio_pool)
@@ -83,6 +90,10 @@ xgb_top_configs <- function(tune, rule = c("one_se_paired", "one_se", "k_best", 
   tunes <- if (!is.null(tune$candidates) || !is.null(tune$cv_by_fold)) list(tune) else tune
   if (!is.list(tunes) || !length(tunes))
     stop("tune must be an xgb_tune result or a list of xgb_tune results.", call. = FALSE)
+  if (rule == "reference") {
+    if (length(tunes) != 1) stop("rule = \"reference\" takes one xgb_tune result.", call. = FALSE)
+    return(.xgb_reference_set(tunes[[1]], cap))
+  }
   hp <- .xgb_hp_names
   for (t in tunes) {
     if (is.null(t$candidates) || is.null(t$cv_by_fold))
@@ -159,6 +170,30 @@ xgb_top_configs <- function(tune, rule = c("one_se_paired", "one_se", "k_best", 
     attr(out, "rows") <- inset
     attr(out, "ratio_pool") <- ratio_pool
   }
+  out
+}
+
+## rule = "reference" of xgb_top_configs(). The test is that of megb_tune() in fastmegb: each area's squared error times its
+## weight, divided by the mean weight, compared area by area with its standard error.
+.xgb_reference_set <- function(tune, cap) {
+  stopifnot(cap >= 1)
+  ref <- tune$reference_row; ae <- tune$area_errors
+  if (is.null(ref) || is.null(ae) || is.null(tune$candidates))
+    stop("rule = \"reference\" needs an xgb_tune result run with reference and keep_candidates = TRUE.", call. = FALSE)
+  n <- if (identical(tune$area_weights, "sample_size")) ae$areas$n else rep(1, nrow(ae$areas))
+  E <- ae$sq_error * n / mean(n)
+  score <- colMeans(E); done <- which(is.finite(score))
+  if (!ref %in% done) stop("the reference has no finite cross-validation score.", call. = FALSE)
+  ord <- done[order(score[done])]; tuned <- setdiff(ord, ref)
+  if (!length(tuned)) stop("no tuned configuration has a finite cross-validation score.", call. = FALSE)
+  vs <- function(rows, base) { d <- E[, rows, drop = FALSE] - E[, base]; list(m = colMeans(d), se = apply(d, 2, stats::sd) / sqrt(nrow(d))) }
+  b <- tuned[1]; r <- vs(b, ref); kept <- !(r$m < -r$se)
+  rows <- if (kept) ref else { w <- vs(tuned, b); near <- w$m <= w$se; near[1] <- TRUE; utils::head(tuned[near], cap) }
+  out <- tune$candidates[rows, .xgb_hp_names, drop = FALSE]
+  names(out)[names(out) == "nround"] <- "nrounds"
+  out$weight <- 1 / nrow(out); out$cv_score <- score[rows]; out$rank <- match(rows, ord); rownames(out) <- NULL
+  attr(out, "rows") <- rows
+  attr(out, "reference") <- list(kept = kept, best_row = b, difference = unname(r$m), se = unname(r$se))
   out
 }
 
