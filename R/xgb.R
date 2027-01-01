@@ -1195,7 +1195,7 @@ xgb <- function(fixed,
 
   tuned <- NULL
   if (tune_rule == "shared") {
-    tuned <- .tune_shared(transform_outcome(fwk$Y_smp)$y, as.matrix(X_smp_xgb), fwk$X_smp[[domains]], fwk$smp_weights_vec,
+    tuned <- .tune_shared(as.numeric(unlist(transform_outcome(fwk$Y_smp)$y, use.names = FALSE)), as.matrix(X_smp_xgb), fwk$X_smp[[domains]], fwk$smp_weights_vec,
                           het = if (is.null(variance_y)) NULL else fwk$smp_data[[variance_y]]^-0.5, spec = tune_spec, seed = seed,
                           cores = cpus, rescale_weights = rescale_weights)
     ## from here on the call runs as one with the chosen settings in `configs`
