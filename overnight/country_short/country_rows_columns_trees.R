@@ -1,4 +1,5 @@
 # Follow-up in xgb() only: which sampling helps, rows or columns? Arms r75c100 (75% of rows), r100c75 (75% of covariates), r75c75 (both). r100c100 equals xgb_new8_simple of country_short.R.
+# r75c75 also refits the chosen settings with normal final trees (r75c75_simple8_normal), the same five runs.
 # All arms have depth 6, the fixed and the simple setting, the same search and the same faster final fits. The shares hold for every setting, also the fixed one. Based on Point estimates only, one core per cell. It changes nothing in the packages.
 # Load povmap (and fastmegb for megb()) first. Set OMP_NUM_THREADS=1 before R starts.
 # get_cell(setting, sample) returns a list with
@@ -62,9 +63,9 @@ run_cell <- function(get_cell, setting, sample, arm, dir) {
   if (arm == "megb_now") { V$megb_now <- est_of(quiet(povmap::megb, c(cm, list(mse = FALSE, tune = TRUE, tune_cores = 1, seed = sample))), dom); sec$megb_now <- clock() - t0 } else {
     z <- search(cm, arm, 1000L + sample); ts <- clock() - t0; wt <- z$n / mean(z$n); nF <- length(z$fin); sco <- apply(z$E[, z$fin, , drop = FALSE], 2:3, function(e) sum(e * z$n)); bf <- apply(sco, 1, which.min)
     E4 <- z$E[, z$fin, 4] * wt; Eb <- sapply(seq_len(nF), function(j) z$E[, z$fin[j], bf[j]] * wt); al <- seq_len(nF); nb <- al[z$fin != 52]; top <- function(E, S, cap) S[near(E[, S, drop = FALSE], cap)]
-    P <- if (grepl("^r\\d+c\\d+$", arm)) list(simple8 = list(top(E4, al, 8), "4"), simple3 = list(top(E4, al, 3), "4")) else switch(arm, xgb75 = list(earlier = list(top(E4, al, 8), "n")), xgb = list(new8_simple = list(top(E4, al, 8), "4"), new8 = list(top(E4, nb, 8), "4"), new3_simple = list(top(E4, al, 3), "4"), new3 = list(top(E4, nb, 3), "4")),
+    P <- if (grepl("^r\\d+c\\d+$", arm)) c(list(simple8 = list(top(E4, al, 8), "4"), simple3 = list(top(E4, al, 3), "4")), if (arm == "r75c75") list(simple8_normal = list(top(E4, al, 8), "n"))) else switch(arm, xgb75 = list(earlier = list(top(E4, al, 8), "n")), xgb = list(new8_simple = list(top(E4, al, 8), "4"), new8 = list(top(E4, nb, 8), "4"), new3_simple = list(top(E4, al, 3), "4"), new3 = list(top(E4, nb, 3), "4")),
                 megb = list(new3_simple = list(top(E4, al, 3), "4"), new3 = list(top(E4, nb, 3), "4"), new3_rounds = list(top(Eb, al, 3), "b")))
-    mem <- list(); one <- function(j, kind) { f <- if (kind == "b") bf[j] else 4; key <- paste(j, f); if (!is.null(mem[[key]])) return(mem[[key]]); t1 <- clock(); p <- (if (kind == "n") z$cand else z$final)[z$fin[j], ]; names(p)[names(p) == "nround"] <- "nrounds"; p$nrounds <- max(1, round(FR[f] * p$nrounds))
+    mem <- list(); one <- function(j, kind) { f <- if (kind == "b") bf[j] else 4; key <- paste(j, f, kind == "n"); if (!is.null(mem[[key]])) return(mem[[key]]); t1 <- clock(); p <- (if (kind == "n") z$cand else z$final)[z$fin[j], ]; names(p)[names(p) == "nround"] <- "nrounds"; p$nrounds <- max(1, round(FR[f] * p$nrounds))
       r <- if (arm == "megb") all_rounds(quiet(povmap::megb, c(cm, list(mse = FALSE, tune = FALSE, early_stopping = FALSE, n_bag = 1, seed = sample, gradient_params = as.list(p[setdiff(names(p), "colsample_bylevel")]))))) else
         quiet(povmap::xgb, c(cm, list(configs = p, gbm_engine = "xgboost", n_bag = if (kind == "n" || (grepl("^r\\d", arm) && arm != "r100c100")) 5 else 1, bootstrap = FALSE, area_pool = "in_sample", seed = sample)))
       if (arm == "megb" && r$megb_model$best_iter[1] != p$nrounds) stop("megb() did not keep all rounds"); mem[[key]] <<- list(e = est_of(r, dom), s = clock() - t1); mem[[key]] }
