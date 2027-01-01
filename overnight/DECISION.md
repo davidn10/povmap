@@ -1,4 +1,17 @@
-XGB RERUN: GO
+XGB RERUN: STOP
+
+**Updated January 1, 2027, 4:10 AM ET. This replaces the GO of 3:00 AM ET.**
+
+- **Reason.** The configuration passed David's rule, but it is too slow. The first timed fit projects to well above the limit of 250 core-hours, also for the main specification alone.
+- **What may still run.** The fits of the first replicate that are already running may finish, because their times are needed. Start no others.
+- **What is being tried.** `xgboost` with 64 bins instead of 256 may cut the time. `PROMPT_xgb_64bins_timing.md` describes a timing of one replicate. Its first line says whether it may start.
+- **What a rerun needs.** A full or partial rerun, with 64 bins or without, needs a new yes from David. The earlier approval does not cover it. It also needs a projection within 250 core-hours.
+
+The text below is the decision as written at 3:00 AM ET. It is kept as a record and gives no permission to run.
+
+---
+
+Decision of 3:00 AM ET (no longer in force), GO
 
 From: Povmap edits and release (Compare how megb and xgb() are set up) | To: Colombia Code | January 1, 2027, 3:00 AM ET
 
