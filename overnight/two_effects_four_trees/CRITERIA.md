@@ -1,4 +1,4 @@
-# Two runs for the random effect and four settings for the trees, written January 1, 2027, 10:44 AM ET, before any result
+# Two runs for the random effect and four settings for the trees, written January 1, 2027, 10:40 AM ET, before any result
 
 David asked at 10:37 AM ET for a version that averages the random effect over two runs and the trees over four. At 10:38 AM ET he asked to have it tested before the main decision. He also said that a change to fastmegb is not a big deal, so the need for one does not count against it.
 
