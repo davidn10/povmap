@@ -1,5 +1,6 @@
 # A simple candidate and fewer rounds in megb()'s search. Made-up samples, one core, point estimates only. Every finalist is fitted, so that rules can be compared without new fits.
 # Rscript simple.R <libraries, separated by commas> <folder with this file> <- or folders with saved files of ../better_search/better.R (version "both")> <output folder> <row numbers of samples.csv> [<1 to run today's megb() too>]
+# With SHORT=1 only the fits that the rules both, simple, rounds and simple+rounds need are made. The other rules are then missing.
 # The ten random settings that reach all ten folds, the fixed settings and the simple candidate get one full run each, with the faster trees. Where a share of the rounds scored better, that is fitted too.
 a<-commandArgs(TRUE); .libPaths(c(strsplit(a[1],",")[[1]],.libPaths())); Sys.setenv(OMP_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1",MKL_NUM_THREADS="1")
 suppressMessages(library(povmap)); options(povmap.skip_xgb_version_check=TRUE,fastmegb.lgb_cv="lean"); source(file.path(a[2],"designs.R")); S0<-read.csv(file.path(a[2],"samples.csv")); inn<-a[3]; out<-a[4]; dir.create(out,FALSE,TRUE)
@@ -25,7 +26,7 @@ msearch<-function(d,seed){ s<-as.data.frame(d$smp); cl<-d$call; raw<-s$y; dom<-a
  al<-1:50; st<-list(1,2,3:5,6:10); for(j in 1:4){ for(k in st[[j]]) for(i in c(al,KE)) fit(i,k)
    if(j<4){ q<-fa<=max(st[[j]]); cc<-c(al,51); m<-colSums(E[q,cc,4,drop=FALSE]*nn[q])/sum(nn[q]); nk<-min(length(al),max(1L,round(SH[j]*50))); ord<-cc[order(m)][seq_len(min(nk,length(m)))]; al<-setdiff(ord,51) } }
  list(cand=cand,final=sc,E=E,n=nn,fin=sort(c(al,KE)),fold=setNames(fa,u),sec=sum(sec,na.rm=TRUE)) }
-for(i in as.integer(strsplit(a[5],",")[[1]])){ g<-S0$g[i]; s<-S0$s[i]; o<-file.path(out,sprintf("%s_%d.rds",g,s)); if(file.exists(o)) next; d<-mkd(g,s); cl<-d$call[c("smp_weights","pop_weights","domains","transformation")]
+short<-nzchar(Sys.getenv("SHORT")); for(i in as.integer(strsplit(a[5],",")[[1]])){ g<-S0$g[i]; s<-S0$s[i]; o<-file.path(out,sprintf("%s_%d.rds",g,s)); if(file.exists(o)) next; d<-mkd(g,s); cl<-d$call[c("smp_weights","pop_weights","domains","transformation")]
  if(nrow(d$smp)!=S0$n[i]||abs(sum(as.numeric(d$smp$y))-S0$sy[i])>1e-6) stop("sample ",g," ",s," differs")
  one<-function(...){ t0<-proc.time()[[3]]; f<-q(do.call(povmap::megb,c(list(fixed=d$fx,smp_data=d$smp,pop_data=d$pop,mse=FALSE,seed=s,...),cl))); list(e=setNames(f$ind$Mean,as.character(f$ind$Domain)),v=c(u=LAST$sigma_u^2,e=LAST$sigma_e^2),sec=proc.time()[[3]]-t0,n=f$megb_model$best_iter) }
  now<-if(length(a)>5&&a[6]=="1"){ utils::assignInNamespace(".lgb_cv_lean",own,ns="fastmegb"); r<-one(tune=TRUE,tune_cores=1); utils::assignInNamespace(".lgb_cv_lean",allr,ns="fastmegb"); r } else NULL
@@ -33,6 +34,9 @@ for(i in as.integer(strsplit(a[5],",")[[1]])){ g<-S0$g[i]; s<-S0$s[i]; o<-file.p
  t0<-proc.time()[[3]]; x<-msearch(d,s); ts<-proc.time()[[3]]-t0; if(!is.null(SV)) stopifnot(identical(as.integer(SV$x$fin),as.integer(setdiff(x$fin,52))),isTRUE(all.equal(SV$x$E[,51],x$E[,51,4])))
  sco<-apply(x$E,2:3,function(e) sum(e*x$n)/sum(x$n)); bf<-apply(sco[x$fin,,drop=FALSE],1,which.min); kk<-if(is.null(SV)) character() else key(SV$cf[seq_along(SV$full),])
  run<-function(c0,f){ if(f==4&&key(x$cand[c0,])%in%kk) return(SV$full[[match(key(x$cand[c0,]),kk)]]); p<-x$final[c0,setdiff(HP,"colsample_bylevel")]; names(p)[names(p)=="nround"]<-"nrounds"; p$nrounds<-max(1,round(FR[f]*p$nrounds)); r<-one(tune=FALSE,early_stopping=FALSE,n_bag=1,gradient_params=as.list(p)); stopifnot(r$n==p$nrounds); r }
- full<-lapply(x$fin,run,f=4); part<-lapply(seq_along(x$fin),function(j) if(bf[j]<4) run(x$fin[j],bf[j]) else NULL)
+ W<-x$n/mean(x$n); nF<-length(x$fin); E4<-x$E[,x$fin,4]*W; Eb<-sapply(seq_len(nF),function(j) x$E[,x$fin[j],bf[j]]*W); near3<-function(E,S){ E<-E[,S,drop=FALSE]; m<-colMeans(E); b<-which.min(m); v<-E-E[,b]; k<-colMeans(v)<=apply(v,2,sd)/sqrt(nrow(v)); k[b]<-TRUE; o<-order(m); head(S[o[k[o]]],3) }
+ nb<-seq_len(nF)[x$fin!=52]; al<-seq_len(nF); n4<-if(short) c(near3(E4,nb),near3(E4,al)) else al; nb2<-if(short) c(near3(Eb,nb),near3(Eb,al)) else al; n4<-union(n4,nb2[bf[nb2]==4]); none<-list(e=NA,v=c(NA,NA),sec=0,n=NA); run0<-run; run<-function(c0,f){ j<-match(c0,x$fin); if(f==4&&!j%in%n4||f<4&&!j%in%nb2) none else run0(c0,f) }
+ full<-lapply(x$fin,run,f=4); nm<-names(full[[n4[1]]]$e); full<-lapply(full,function(r) if(is.na(r$e[1])) { r$e<-setNames(rep(NA_real_,length(nm)),nm); r } else r); part<-lapply(seq_along(x$fin),function(j) if(bf[j]<4) run(x$fin[j],bf[j]) else NULL)
+ part<-lapply(part,function(r) if(!is.null(r)&&is.na(r$e[1])) { r$e<-setNames(rep(NA_real_,length(nm)),nm); r } else r)
  saveRDS(list(g=g,s=s,now=now,x=x,bf=bf,full=full,part=part,search=ts,truth=d$truth,sampled=d$sampled,unit=d$unit),o); cat(g,s,"search",round(ts),"fits",round(sum(sapply(full,`[[`,"sec"))),"with fewer rounds",sum(bf<4),round(sum(unlist(lapply(part,`[[`,"sec")))),"rank of the simple candidate",rank(sco[x$fin,4])[length(x$fin)],"of",length(x$fin),"\n") }
 cat("finished\n")
