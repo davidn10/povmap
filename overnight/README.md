@@ -1,0 +1,11 @@
+# Overnight files, December 31, 2026
+
+These files are for a trial. They do not change any default of povmap, and the branch is not meant to be merged.
+
+| File | What it is |
+|---|---|
+| `PROMPT_megb_step1.md` | Prompt for the first megb test, with its script at the end |
+| `megb_fixed_step1.R` | The same script on its own |
+| `DECISION.md` | The XGB rerun decision. Its first line is GO or STOP. Until it is here, nothing is decided |
+
+The optional `xgb()` code is in the package itself on this branch, as version 1.0.8.9067.1.

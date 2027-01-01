@@ -19,3 +19,4 @@ CONTRIBUTING.md
 ^CRAN-SUBMISSION$
 ^README\.Rmd$
 (^|/)\.claude($|/)
+^overnight$
