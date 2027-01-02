@@ -685,7 +685,8 @@ run in compiled code that stores each booster's leaf positions, up to 1000 MB pe
 \code{options(povmap.xgb_sim_cache_mb = )} changes the limit. Boosters beyond it are refreshed by xgboost, which is
 much slower and gives the same draws up to rounding. With eight settings of about 1,900 rounds on average, 480 sample rows and
 \code{B = 200}, a call took about 2 minutes on one core with 8,000 census rows and about 30 minutes with 100,000,
-where the default limit was too small. A single setting is always refreshed by xgboost and took 10 and 16 minutes.}
+where the default limit was too small. A single setting is refreshed by xgboost, unless \code{tune_rule = "shared"}
+chose it, and took 10 and 16 minutes.}
 
 \item{clip}{clipping of the area estimates to the valid range of the mean of the outcome.
 \code{"auto"} (the default) takes the range from the outcome of the estimation sample:

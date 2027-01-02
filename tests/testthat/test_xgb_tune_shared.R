@@ -43,3 +43,12 @@ test_that("arguments the search decides are refused, and the default does not ch
   expect_error(xs_fit(tune = TRUE, tune_rule = "shared", tune_args = list(folds = 5)), "unknown names")
   expect_identical(eval(formals(xgb)$tune_rule)[1], "best")
 })
+
+test_that("a single setting of the shared search uses the compiled refresh, with the same draws as xgboost's refresh", {
+  skip_on_cran()
+  one <- utils::modifyList(xs_args, list(max_settings = 1))
+  f <- function() xs_fit(tune = TRUE, tune_rule = "shared", tune_args = one, bootstrap = TRUE, ea_noise_var = "s2", B = 6)
+  a <- f(); expect_identical(nrow(a$configs), 1L)
+  withr::with_options(list(povmap.xgb_sim_cache_mb = 0), b <- f())
+  expect_equal(a$var$Mean, b$var$Mean, tolerance = 1e-6); expect_equal(a$CI, b$CI, tolerance = 1e-6)
+})

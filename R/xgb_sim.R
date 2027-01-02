@@ -74,7 +74,7 @@
 # predictions agree with xgboost's to about single precision. A booster whose settings the formula does not cover, whose
 # refresh differs from xgboost's in two checks, or whose positions do not fit in the memory limit
 # (options(povmap.xgb_sim_cache_mb = 1000), per worker) is refreshed by xgboost. A single configuration always is, so
-# its results do not depend on the compiled code.
+# its results do not depend on the compiled code, unless the shared tuning search chose it (`compiled` in .xgb_sim_setup).
 .xgb_leaf_cache <- function(bst, X, Xp, y, w, params, nrounds, budget) {
   ok <- c("max_depth", "colsample_bytree", "colsample_bylevel", "colsample_bynode", "subsample", "min_child_weight", "eta",
           "gamma", "max_delta_step", "lambda", "alpha", "nthread", "seed", "verbosity", "tree_method", "max_bin")
@@ -147,7 +147,7 @@
 # domains.
 .xgb_sim_setup <- function(models, X_smp, y_t, w_train, w_dom, dom_smp, cell_smp,
                            X_pop, dom_pop, cell_pop, pw_pop, hat_pop, transformation, folds, s2, psu, domains_out,
-                           condition = FALSE) {
+                           condition = FALSE, compiled = length(models) > 1L) {
   condition <- isTRUE(condition)
   X_smp <- as.matrix(X_smp); storage.mode(X_smp) <- "double"
   X_pop <- as.matrix(X_pop); storage.mode(X_pop) <- "double"
@@ -169,7 +169,7 @@
   ## each configuration's fold boosters, their point predictions (held-out rows and held-out cells) and the refresh of
   ## all its boosters on all rows. Every configuration starts from the same random-number state, as in the point fit.
   rng <- get(".Random.seed", envir = globalenv())
-  budget <- if (length(models) > 1L) getOption("povmap.xgb_sim_cache_mb", 1000) * 2^20 else 0
+  budget <- if (compiled) getOption("povmap.xgb_sim_cache_mb", 1000) * 2^20 else 0
   models <- lapply(models, function(m) {
     assign(".Random.seed", rng, envir = globalenv())
     p1 <- m$params; p1$nthread <- 1
@@ -223,7 +223,7 @@
   ## base of the draws on the model scale: the fold booster for sampled domains' cells when conditioning, else the point fit
   base_pop <- as.numeric(hat_pop); if (condition) base_pop[pop_samp] <- popf0[pop_samp]
   list(condition = condition, cell_pop = as.character(cell_pop), cell_smp = as.character(cell_smp), s2_raw = s2,
-       base_pop = base_pop, models = models, wts = wts, averaged = length(models) > 1L, K = K, fold_row = fold_row, fold_pop = fold_pop,
+       base_pop = base_pop, models = models, wts = wts, averaged = compiled, K = K, fold_row = fold_row, fold_pop = fold_pop,
        X_smp = X_smp, X_pop = X_pop, y_t = y_t, w_train = w_train,
        w_dom = as.numeric(w_dom), dom_smp = dom_smp, up = up, hat_pop = as.numeric(hat_pop), popf0 = popf0,
        oof0 = oof0,

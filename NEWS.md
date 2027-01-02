@@ -1,3 +1,8 @@
+# povmap 1.0.8.9072 (development): faster simulation intervals when the shared search picks one setting
+
+* **Faster.** With `xgb(tune_rule = "shared", bootstrap_method = "simulation")` the leaf refreshes now run in compiled code also when the search picks a single setting. Before, only averaged settings used it. The random draws of that case change, its point estimates do not. Nothing else changes.
+* **Advice.** On a large census, raise `options(povmap.xgb_sim_cache_mb = )` above 1000 if memory allows. Settings that do not fit in the limit are refreshed by xgboost, which is much slower.
+
 # povmap 1.0.8.9071 (development): leaf refreshes of xgb()'s simulation intervals with xgboost before 3.4
 
 * **Fix.** With `bootstrap_method = "simulation"`, each draw recomputes the leaf values of the trees on a resample. xgboost versions before 3.4 set a leaf to zero when its resampled weight fell below `min_child_weight`. This added noise to the draws, and with averaged settings it also switched off the faster compiled refresh. The refresh no longer uses `min_child_weight`, as xgboost 3.4 already does.

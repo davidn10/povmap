@@ -739,7 +739,8 @@ ht_var_weighted_mean <- function(y, w, g) {
 #'   \code{options(povmap.xgb_sim_cache_mb = )} changes the limit. Boosters beyond it are refreshed by xgboost, which is
 #'   much slower and gives the same draws up to rounding. With eight settings of about 1,900 rounds on average, 480 sample rows and
 #'   \code{B = 200}, a call took about 2 minutes on one core with 8,000 census rows and about 30 minutes with 100,000,
-#'   where the default limit was too small. A single setting is always refreshed by xgboost and took 10 and 16 minutes.
+#'   where the default limit was too small. A single setting is refreshed by xgboost, unless \code{tune_rule = "shared"}
+#'   chose it, and took 10 and 16 minutes.
 #' @param clip clipping of the area estimates to the valid range of the mean of the outcome.
 #'   \code{"auto"} (the default) takes the range from the outcome of the estimation sample:
 #'   \eqn{[0, 1]} when every value lies in \eqn{[0, 1]} (a share, a headcount or FGT rate, a
@@ -1998,7 +1999,8 @@ xgb <- function(fixed,
       .xgb_sim_setup(sim_models, X_smp_xgb, transform_outcome(sub_domains_direct$outcome)$y, w_train, w_dom,
                      dom_s, sub_domains_direct[[sub_domains]], X_pop_xgb, sp[[fwk$domains]], sp[[fwk$sub_domains]],
                      as.numeric(sp[[fwk$pop_weights]]), hat_t, transformation, sim_folds, s2,
-                     if (is.null(psu)) NULL else fwk$smp_data[[psu]], domains_pred$domains, condition = sim_condition))
+                     if (is.null(psu)) NULL else fwk$smp_data[[psu]], domains_pred$domains, condition = sim_condition,
+                     compiled = length(sim_models) > 1L || tune_rule == "shared"))
     sim <- .xgb_sim_draws(S, B, seed, cores = cpus, cfg_draws = config_draws)
     if (!is.null(configs)) config_draws <- if (!is.null(config_draws)) use[config_draws] else if (length(use) == 1L) rep(use, B)
     if (!is.null(area_clip)) {
