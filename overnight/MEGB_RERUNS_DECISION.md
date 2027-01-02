@@ -1,6 +1,8 @@
 MEGB RERUNS: STOP
 
-Written January 1, 2027, 10:57 PM ET. No decision yet. This version has a stricter rule than the one of 10:36 PM.
+Written January 1, 2027, 11:00 PM ET. **No rerun starts tonight. This file will not change to GO.** David decides in the morning, and any rerun will use a new text.
+
+The rule below is kept as a record.
 
 - The first line is the decision. It is either `MEGB RERUNS: GO` or `MEGB RERUNS: STOP`.
 - It applies only to the two reruns whose texts David has pasted and which name this file. It gives no other permission.
