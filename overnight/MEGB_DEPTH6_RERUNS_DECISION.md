@@ -1,6 +1,10 @@
-MEGB DEPTH 6 RERUNS: STOP
+MEGB DEPTH 6 RERUNS: GO
 
-Written January 2, 2027, 12:52 AM ET. No decision yet.
+Decided January 2, 2027, 3:06 AM ET. All three conditions below hold.
+
+- **Interval test.** Complete. All four conditions pass in sampled and in unsampled areas.
+- **Made-up data.** Complete, 56 samples. Depth 6 is 0.4 percent worse on average over the designs and 1.7 percent in the worst one. In the design with few rows and many covariates the difference is 0.0 percent, with a standard error of 0.4.
+- **Text pasted.** Yes, for one of the two reruns. The other starts when David pastes its text.
 
 - The first line is the decision. It is either `MEGB DEPTH 6 RERUNS: GO` or `MEGB DEPTH 6 RERUNS: STOP`.
 - It applies only to the two reruns whose texts name this file and which David has pasted. It gives no other permission. The older file `MEGB_RERUNS_DECISION.md` stays at STOP.
