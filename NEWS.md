@@ -1,3 +1,39 @@
+# povmap 1.0.8.9073 (development): the shared search of megb() and xgb() is closer to one procedure
+
+* **Changed in `tune_rule = "shared"` only.** `xgb()` now averages at most 3 settings instead of 8, as `megb()` does. `megb()` now gives its random settings depth 6 instead of depths 1, 2, 3, 4 and 6, as `xgb()` does. The simple setting keeps depth 2, and the default setting of `xgb()` keeps depth 8.
+* **To get the earlier values** use `tune_args = list(max_settings = 8)` in `xgb()` and `tune_args = list(max_depth = c(1, 2, 3, 4, 6))` in `megb()`.
+* **What still differs.** `megb()` uses random splits and all covariates and fits each setting once. `xgb()` uses 75 percent of the covariates in each tree and fits each setting 5 times.
+* **What does not change.** `tune` and `tune_rule` keep their defaults, so calls that do not ask for the shared search give the same results as before.
+
+# povmap 1.0.8.9072 (development): faster simulation intervals when the shared search picks one setting
+
+* **Faster.** With `xgb(tune_rule = "shared", bootstrap_method = "simulation")` the leaf refreshes now run in compiled code also when the search picks a single setting. Before, only averaged settings used it. The random draws of that case change, its point estimates do not. Nothing else changes.
+* **Advice.** On a large census, raise `options(povmap.xgb_sim_cache_mb = )` above 1000 if memory allows. Settings that do not fit in the limit are refreshed by xgboost, which is much slower.
+
+# povmap 1.0.8.9071 (development): leaf refreshes of xgb()'s simulation intervals with xgboost before 3.4
+
+* **Fix.** With `bootstrap_method = "simulation"`, each draw recomputes the leaf values of the trees on a resample. xgboost versions before 3.4 set a leaf to zero when its resampled weight fell below `min_child_weight`. This added noise to the draws, and with averaged settings it also switched off the faster compiled refresh. The refresh no longer uses `min_child_weight`, as xgboost 3.4 already does.
+* **What changes.** SEs and intervals of `bootstrap_method = "simulation"` with xgboost before 3.4. Point estimates, other bootstraps, `megb()`, and results with xgboost 3.4 are the same.
+
+# povmap 1.0.8.9070 (development): the shared tuning search for xgb(), opt-in
+
+* **New.** `xgb(tune = TRUE, tune_rule = "shared")` runs the search of `megb(tune_rule = "shared")`. Up to eight settings close to the best are averaged, and simulation intervals describe the average. `tune_args` changes the values of the search.
+* **What does not change.** The default is still `tune_rule = "best"`, and its results are the same as before.
+
+# povmap 1.0.8.9069 (development): a shared tuning search for megb(), opt-in
+
+* **New.** `megb(tune_rule = "shared")` runs a tuning search that `xgb()` is to share. It scores 50 random settings, the default settings of `xgb()` and one simple setting by the error of held-out area means. Up to three settings close to the best then get one run each, and the estimate and the bootstrap average these runs. `tune_args` changes the values of the search.
+* **What does not change.** The default is still `tune_rule = "fastmegb"`, and its results are the same as before.
+* It needs a fastmegb version from 1 January 2027 or later, because earlier versions drop boosting rounds also with `early_stopping = FALSE`. `megb()` stops with a message if the installed version is older.
+
+# povmap 1.0.8.9068 (development): simulation intervals of xgb() for averaged settings
+
+* **New.** `xgb(configs = , bootstrap_method = "simulation")` works. It gives simulation intervals for the average of several tuned settings, the point estimate that `configs` reports, also with `n_bag` above 1. Until now the simulation refused `configs`. The model part, the held-out residuals and the leaf refreshes are averaged over the settings with their weights.
+* **What does not change.** Results with a single setting are the same to the last digit. No default changes. A call with `configs` that leaves `bootstrap_method` out still uses the residual bootstrap, also when `ea_noise_var` is given, and the message now says that the simulation is available on request. `tune = TRUE` still uses its single best setting.
+* **Running time.** With averaged settings the leaf refreshes run in compiled code. On a small census eight settings took less time than one does. On a large census they can take longer. The stored positions take up to 1000 MB per worker, see `options(povmap.xgb_sim_cache_mb = )`.
+* **New argument `sim_configs`.** `"all"` (the default) refreshes every setting in each draw. `"one"` refreshes one of them, which is faster on very large censuses and gave almost the same intervals in tests.
+* The help of `tune_args` now says how to run the full search with 150 settings.
+
 # povmap 1.0.8.9067 (development): simulation intervals of xgb() no longer too narrow with few draws
 
 * **Fix.** `xgb()` with `bootstrap_method = "simulation"`, the default when the call fits it, took its interval bounds from the draws with R's default quantile rule (`type = 7`). With a limited number of draws that rule puts the bounds too far in. Even for a correct model the 95 percent interval is expected to cover about 93 percent with `B = 100` and 94 percent with `B = 200`, the default. The bounds now use `type = 6`, which is expected to cover about 95 percent from `B = 39` on.

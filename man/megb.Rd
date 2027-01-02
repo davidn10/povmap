@@ -60,6 +60,8 @@ megb(
   tune = getOption("megb.tune", TRUE),
   tune_grid = NULL,
   tune_cores = NULL,
+  tune_rule = getOption("megb.tune_rule", "fastmegb"),
+  tune_args = list(),
   clip = "auto",
   clip_units = FALSE,
   n_bag = getOption("megb.n_bag", 5L),
@@ -573,6 +575,24 @@ the boosting used all \code{nrounds} rounds without stopping early.}
 \item{tune_cores}{number of cores for tuning. \code{NULL} (default) uses
 \code{getOption("fastmegb.tune_cores")} and otherwise up to 8 cores, one fewer
 than the machine has. The result does not depend on it.}
+
+\item{tune_rule}{which tuning search runs with \code{tune = TRUE}. \code{"fastmegb"} (the default,
+\code{getOption("megb.tune_rule", "fastmegb")}) is \code{fastmegb::megb_tune()}, described under \code{tune}.
+\code{"shared"} (opt-in, from 1 Jan 2027) is a search that \code{\link{xgb}()} is to share. It works on the trees
+alone, without the random effect. It scores 50 random settings, \code{xgb()}'s default settings and one simple setting
+by the error of held-out area means, with areas weighted by their sample rows, and drops weak random settings early.
+The settings within one standard error of the best, at most 3, each get one run of the EM with a fixed number of
+rounds, and the estimate and the bootstrap average these runs. The search itself sets \code{n_bag},
+\code{early_stopping}, \code{tune_bags} and the boosting parameters, so the call must leave them out. It needs the
+LightGBM engine, at least 10 sampled areas and a fastmegb from 1 Jan 2027 or later. The result is in
+\code{megb_model$tune}, with the chosen settings in \code{configs} and every candidate in \code{table}.}
+
+\item{tune_args}{with \code{tune_rule = "shared"}, a named list that changes the values of the search. \code{n_iter} is
+the number of random settings (50), \code{max_depth} their tree depth (6), \code{subsample} and
+\code{colsample_bytree} the shares of rows and covariates in each tree (1), \code{simple} whether the simple setting
+takes part (\code{TRUE}), \code{max_settings} the largest number of settings averaged (3), \code{runs} the runs of the
+EM for each setting (1), and \code{faster_final} whether the final fits use twice the learning rate and half the
+rounds, as the search does (\code{TRUE}).}
 
 \item{n_bag}{number of runs of the EM whose predictions are averaged (bagging over the
 random cross-validation folds, fastmegb \code{megb_control(n_bag = )}). Defaults to
