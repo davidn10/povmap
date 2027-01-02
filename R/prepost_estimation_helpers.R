@@ -128,7 +128,7 @@ ebp_reportdescriptives <- function(model,
   add_df <- unique(pop_df[, c("Domain", CV_level)])
 
   df <- merge(x = df, y = add_df[, c("Domain", CV_level)], by = "Domain")
-  df$CV <- df[,paste("MSE_",indicator,sep="")] / df[,indicator]
+  df$CV <- sqrt(df[,paste("MSE_",indicator,sep="")]) / df[,indicator]
 
   # compute the cvs for census and survey at CV_level level
   naivevar_dt <- direct
@@ -139,14 +139,14 @@ ebp_reportdescriptives <- function(model,
     sqrt(naivevar_dt$MSE[,indicator]) / naivevar_dt$ind[,indicator]
 
 
-  add_df <- data.frame(unique(df[[CV_level]]))
-  colnames(add_df) <- CV_level
-
-  add_df$sum_weights <- tapply(X = df$weights, INDEX = df[[CV_level]],
-                               FUN = sum, na.rm = TRUE)
-  add_df$sum_pop_weights <- tapply(X = df$pop_weights, INDEX = df[[CV_level]],
-                                   FUN = sum, na.rm = TRUE)
-  df <- merge(x = df, y = add_df, by = CV_level)
+  # totals by CV_level, matched to the rows by name (tapply() returns them in
+  # sorted order, not in the order of unique())
+  cv_group <- as.character(df[[CV_level]])
+  sum_weights <- tapply(X = df$weights, INDEX = cv_group, FUN = sum, na.rm = TRUE)
+  sum_pop_weights <- tapply(X = df$pop_weights, INDEX = cv_group, FUN = sum,
+                            na.rm = TRUE)
+  df$sum_weights <- as.numeric(sum_weights[cv_group])
+  df$sum_pop_weights <- as.numeric(sum_pop_weights[cv_group])
 
   povrate <- weighted.mean(x = df[,indicator], w = df$weights, na.rm = TRUE)
 
@@ -159,13 +159,15 @@ ebp_reportdescriptives <- function(model,
               by = "Domain")
 
 
+  cv_group <- as.character(df[[CV_level]])
+  ebp_cv <- tapply(X = df$CV * df$pop_weights, INDEX = cv_group, FUN = sum,
+                   na.rm = TRUE)
+  direct_cv <- tapply(X = df[,paste("Direct_",indicator,"_CV",sep="")] * df$weights,
+                      INDEX = cv_group, FUN = sum, na.rm = TRUE)
   cv_df <-
-    data.frame(indicator = paste0("CV for Area: ", unique(df[[CV_level]])),
-               ebp_cv = tapply(X = df$CV * df$pop_weights,
-                               INDEX = df[[CV_level]], FUN = sum, na.rm = TRUE),
-               direct_cv = tapply(X = df[,paste("Direct_",indicator,"_CV",sep="")] * df$weights,
-                                  INDEX = df[[CV_level]], FUN = sum,
-                                  na.rm = TRUE))
+    data.frame(indicator = paste0("CV for Area: ", names(ebp_cv)),
+               ebp_cv = as.numeric(ebp_cv),
+               direct_cv = as.numeric(direct_cv[names(ebp_cv)]))
 
   # compute number of households in census and survey
   basic_df <-
@@ -190,16 +192,15 @@ ebp_reportdescriptives <- function(model,
   basic_df$survey <- as.integer(basic_df$survey)
 
   # compute poverty numbers
-  smp_data$poor <- ifelse(model$framework$smp_data[[paste(model$fixed[2])]] <
-                            threshold, 1, 0)
-
-  smp_data[[weights]] <- smp_data[[weights]] /
-    sum(smp_data[[weights]], na.rm = TRUE)
+  # poverty indicator and weights from the same rows (model$framework$smp_data
+  # is sorted by domain, smp_data is not)
+  poor <- as.numeric(smp_df[[paste(model$fixed[2])]] < threshold)
+  survey_rate <- sum(poor * smp_df[[weights]]) / sum(smp_df[[weights]])
 
   pov_df <-
     data.frame(indicator = c("National Poverty Rate", "National Poverty Line"),
                model = c(povrate, threshold),
-               survey = c(sum(smp_data$poor * smp_data[[weights]]), threshold))
+               survey = c(survey_rate, threshold))
 
   row.names(cv_df) <- NULL
 
@@ -281,29 +282,31 @@ ebp_test_means <- function(varlist,
   smp_df <- data.frame(lapply(smp_df, as.numeric))
   pop_df <- data.frame(lapply(pop_df, as.numeric))
 
-  smp_means_df <- data.frame(smp_means = apply(X = smp_df[,varlist],
+  smp_means_df <- data.frame(smp_means = apply(X = smp_df[, varlist, drop = FALSE],
                                                MARGIN = 2,
                                                FUN = weighted.mean,
                                                w = smp_df[[weights]]),
-                             smp_sd = apply(X = smp_df[,varlist],
+                             smp_se = apply(X = smp_df[, varlist, drop = FALSE],
                                             MARGIN = 2,
-                                            FUN = weighted.sd,
+                                            FUN = weighted.mean.se,
                                             w = smp_df[[weights]]),
                              variable = varlist)
 
-  pop_means_df <- data.frame(pop_means = apply(X = pop_df[,varlist],
+  pop_means_df <- data.frame(pop_means = apply(X = pop_df[, varlist, drop = FALSE],
                                                MARGIN = 2,
                                                FUN = weighted.mean,
                                                w = pop_df[[pop_weights]]),
-                             pop_sd = apply(X = pop_df[,varlist],
+                             pop_se = apply(X = pop_df[, varlist, drop = FALSE],
                                             MARGIN = 2,
-                                            FUN = weighted.sd,
+                                            FUN = weighted.mean.se,
                                             w = pop_df[[pop_weights]]),
                              variable = varlist)
 
   means_df <- merge(smp_means_df, pop_means_df, by = "variable")
 
-  means_df$diff_sd <- sqrt((means_df$smp_sd)^2 + (means_df$pop_sd)^2)
+  # standard error of the difference of the two means (not the standard
+  # deviation of the variable)
+  means_df$diff_sd <- sqrt((means_df$smp_se)^2 + (means_df$pop_se)^2)
   means_df$diff <- means_df$pop_means - means_df$smp_means
   means_df$zscore <- means_df$diff / means_df$diff_sd
   means_df$pvalue <- 2 * (1 - pnorm(abs(means_df$zscore)))
@@ -344,7 +347,8 @@ ebp_test_means <- function(varlist,
 ebp_reportcoef_table <- function(model,
                                  decimals = 3) {
 
-  options(scipen = 999)
+  op <- options(scipen = 999)
+  on.exit(options(op))
 
   varname_dt <- as.data.frame(rownames(coef(summary(model$model))))
 
@@ -368,12 +372,10 @@ ebp_reportcoef_table <- function(model,
   
   
   coef_dt$Sig <- ifelse(coef_dt$`p-value` < 0.001, "***",
-                        ifelse(coef_dt$`p-value` < 0.05 &
-                                 coef_dt$`p-value` >= 0.001, "**",
-                               ifelse(coef_dt$`p-value` < 0.01 &
-                                        coef_dt$`p-value` >= 0.05, "*", "")))
+                        ifelse(coef_dt$`p-value` < 0.01, "**",
+                               ifelse(coef_dt$`p-value` < 0.05, "*", "")))
 
-  coef_dt$Value <- ifelse(coef_dt$Value < abs(0.0004999999),
+  coef_dt$Value <- ifelse(abs(coef_dt$Value) < 0.0004999999,
                           signif(coef_dt$Value, 2),
                           specify_decimal(coef_dt$Value, decimals))
 
@@ -484,7 +486,11 @@ ebp_report_byrank <- function(model,
                               head = TRUE,
                               indicator = "Head_Count"){
 
-  ### compute population totals
+  ### compute population totals (one unit per row if no pop_weights are given)
+  if (is.null(pop_weights)) {
+    pop_data$pop_weights <- rep(1, nrow(pop_data))
+    pop_weights <- "pop_weights"
+  }
   pop_data <- pop_data[, c(pop_domains, pop_weights)]
 
   result_dt <- tapply(X = pop_data[[pop_weights]],

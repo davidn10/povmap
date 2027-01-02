@@ -7,6 +7,17 @@ weighted.sd <- function(x, w){
   return(result)
 }
 
+# standard error of a weighted mean (linearisation, with-replacement
+# approximation; the same as survey::svymean() with ids = ~1)
+weighted.mean.se <- function(x, w){
+
+  n <- length(x)
+  m <- sum(w * x) / sum(w)
+  result <- sqrt(n / (n - 1) * sum(w^2 * (x - m)^2)) / sum(w)
+
+  return(result)
+}
+
 specify_decimal <- function(x, k) trimws(format(round(x, k), nsmall=k))
 
 create_calibmatrix <- function(x){
