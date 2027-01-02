@@ -733,7 +733,7 @@ sampled and unsampled areas of the same survey.
 \code{tune}, and the model uses its best setting. \code{"shared"} (opt-in, from 1 Jan 2027) is the search of
 \code{\link{megb}(tune_rule = "shared")}. It scores 50 random settings, the default settings and one simple setting
 by the error of held-out area means, with areas weighted by their sample rows, and drops weak random settings early.
-The settings within one standard error of the best, at most 8, are averaged as with \code{configs}. The default
+The settings within one standard error of the best, at most 3, are averaged as with \code{configs}. The default
 interval method is the one a call without \code{configs} gets, and simulation intervals describe the average.
 \code{n_bag} is set by the search, so leave it out. The result is in \code{tune}, with every candidate in
 \code{tune$table}.}
@@ -750,7 +750,7 @@ lambda = c(0.01, 100)))}. Settings not named in \code{bounds} keep the first val
 With \code{tune_rule = "shared"}, \code{tune_args} changes the values of that search instead. \code{n_iter} is the
 number of random settings (50), \code{max_depth} their tree depth (6), \code{subsample} and \code{colsample_bytree}
 the shares of rows and covariates in each tree (1 and 0.75), \code{simple} whether the simple setting takes part
-(\code{TRUE}), \code{max_settings} the largest number of settings averaged (8), \code{runs} the fits per setting (5),
+(\code{TRUE}), \code{max_settings} the largest number of settings averaged (3), \code{runs} the fits per setting (5),
 and \code{faster_final} whether the final fits use twice the learning rate and half the rounds, as the search does
 (\code{TRUE}).}
 

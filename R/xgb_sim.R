@@ -68,7 +68,7 @@
                      xgb_model = bst, verbose = 0)
 }
 
-# With averaged settings the refresh runs in compiled code (src/leaf_refresh.cpp) instead of xgboost, because up to eight
+# With averaged settings the refresh runs in compiled code (src/leaf_refresh.cpp) instead of xgboost, because several
 # configurations of thousands of rounds each would take hours. The leaf each row falls into never changes, so it is
 # stored once per booster (.xgb_leaf_cache) and only the leaf values are recomputed, by xgboost's own formula. The
 # predictions agree with xgboost's to about single precision. A booster whose settings the formula does not cover, whose

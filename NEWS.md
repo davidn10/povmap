@@ -1,3 +1,10 @@
+# povmap 1.0.8.9073 (development): the shared search of megb() and xgb() is closer to one procedure
+
+* **Changed in `tune_rule = "shared"` only.** `xgb()` now averages at most 3 settings instead of 8, as `megb()` does. `megb()` now gives its random settings depth 6 instead of depths 1, 2, 3, 4 and 6, as `xgb()` does. The simple setting keeps depth 2, and the default setting of `xgb()` keeps depth 8.
+* **To get the earlier values** use `tune_args = list(max_settings = 8)` in `xgb()` and `tune_args = list(max_depth = c(1, 2, 3, 4, 6))` in `megb()`.
+* **What still differs.** `megb()` uses random splits and all covariates and fits each setting once. `xgb()` uses 75 percent of the covariates in each tree and fits each setting 5 times.
+* **What does not change.** `tune` and `tune_rule` keep their defaults, so calls that do not ask for the shared search give the same results as before.
+
 # povmap 1.0.8.9072 (development): faster simulation intervals when the shared search picks one setting
 
 * **Faster.** With `xgb(tune_rule = "shared", bootstrap_method = "simulation")` the leaf refreshes now run in compiled code also when the search picks a single setting. Before, only averaged settings used it. The random draws of that case change, its point estimates do not. Nothing else changes.

@@ -588,7 +588,7 @@ LightGBM engine, at least 10 sampled areas and a fastmegb from 1 Jan 2027 or lat
 \code{megb_model$tune}, with the chosen settings in \code{configs} and every candidate in \code{table}.}
 
 \item{tune_args}{with \code{tune_rule = "shared"}, a named list that changes the values of the search. \code{n_iter} is
-the number of random settings (50), \code{max_depth} their tree depths (1, 2, 3, 4 and 6), \code{subsample} and
+the number of random settings (50), \code{max_depth} their tree depth (6), \code{subsample} and
 \code{colsample_bytree} the shares of rows and covariates in each tree (1), \code{simple} whether the simple setting
 takes part (\code{TRUE}), \code{max_settings} the largest number of settings averaged (3), \code{runs} the runs of the
 EM for each setting (1), and \code{faster_final} whether the final fits use twice the learning rate and half the

@@ -26,6 +26,10 @@ ts_ok <- function() isTRUE(get0(".keeps_all_rounds", envir = asNamespace("fastme
 test_that("the specification holds the choices and refuses wrong ones", {
   m <- .tune_shared_spec("megb"); x <- .tune_shared_spec("xgb")
   expect_identical(names(m), names(x))
+  ## the same in both functions, except for the engine, the covariates of each tree and the runs
+  same <- setdiff(names(m), c("engine", "colsample_bytree", "runs"))
+  expect_identical(m[same], x[same])
+  expect_identical(c(m$max_depth, m$max_settings), c(6, 3))
   expect_identical(.tune_shared_spec("megb", list(max_settings = 5))$max_settings, 5L)
   expect_error(.tune_shared_spec("megb", list(nsettings = 5)), "unknown names")
   expect_error(.tune_shared_spec("megb", list(subsample = 0)), "subsample")
